@@ -513,6 +513,7 @@ struct TaskEditor: View {
     private var colorBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
             FieldLabel(text: "Color")
+            ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(Pastel.allCases) { pastel in
                     Button {
@@ -531,6 +532,8 @@ struct TaskEditor: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+            .padding(.vertical, 2)
             }
         }
     }

@@ -352,6 +352,23 @@ struct MenuPlusCapsule<MenuContent: View>: View {
     }
 }
 
+/// Fades scrolled content out under the status bar.
+struct TopFade: View {
+    var color: Color = Theme.background
+
+    var body: some View {
+        LinearGradient(stops: [
+            Gradient.Stop(color: color, location: 0),
+            Gradient.Stop(color: color, location: 0.6),
+            Gradient.Stop(color: color.opacity(0), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: 16)
+        .frame(maxWidth: .infinity)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+    }
+}
+
 struct SheetHandle: View {
     var body: some View {
         Capsule()

@@ -48,6 +48,7 @@ struct DayView: View {
                 }
                 .onAppear { runDemoHook(proxy) }
             }
+            TopFade()
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)

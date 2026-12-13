@@ -43,6 +43,7 @@ struct ListsView: View {
                 .padding(.horizontal, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            TopFade()
         }
         .sheet(isPresented: $showNewList) {
             NewListSheet { id in selectedId = id }

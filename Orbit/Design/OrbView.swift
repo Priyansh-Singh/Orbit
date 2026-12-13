@@ -68,10 +68,13 @@ struct OrbView: View {
         .clipShape(Circle())
         .background(
             Circle()
-                .fill(palette.glow)
-                .blur(radius: size * 0.28)
-                .scaleEffect(1.12)
-                .opacity(glow ? 0.55 : 0)
+                .fill(RadialGradient(gradient: Gradient(colors: [palette.glow.opacity(0.6), palette.glow.opacity(0)]),
+                                     center: .center,
+                                     startRadius: size * 0.4,
+                                     endRadius: size * 0.85))
+                .frame(width: size * 1.7, height: size * 1.7)
+                .opacity(glow ? 1 : 0)
+                .allowsHitTesting(false)
         )
     }
 

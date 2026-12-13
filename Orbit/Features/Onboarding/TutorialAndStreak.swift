@@ -176,18 +176,19 @@ struct StreakStep: View {
     }
 
     private var orb: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x6B55D6).opacity(0.55), Color.clear]),
-                                     center: .center, startRadius: 40, endRadius: 230))
-                .frame(width: 460, height: 460)
-                .opacity(unlocked ? 1 : 0)
-            OrbView(palette: OrbPalette.of(0), size: 210, seed: 1, glow: unlocked)
-                .blur(radius: unlocked ? 0 : 22)
-                .scaleEffect(unlocked ? 1.0 : 0.9)
-                .rotationEffect(.degrees(drift ? 6 : -6))
-                .animation(.easeInOut(duration: 5).repeatForever(autoreverses: true), value: drift)
-        }
-        .frame(height: 280)
+        OrbView(palette: OrbPalette.of(0), size: 210, seed: 1, glow: unlocked)
+            .blur(radius: unlocked ? 0 : 22)
+            .scaleEffect(unlocked ? 1.0 : 0.9)
+            .rotationEffect(.degrees(drift ? 6 : -6))
+            .animation(.easeInOut(duration: 5).repeatForever(autoreverses: true), value: drift)
+            .background(
+                Circle()
+                    .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x6B55D6).opacity(0.5), Color.clear]),
+                                         center: .center, startRadius: 40, endRadius: 200))
+                    .frame(width: 400, height: 400)
+                    .opacity(unlocked ? 1 : 0)
+                    .allowsHitTesting(false)
+            )
+            .frame(height: 280)
     }
 }

@@ -13,6 +13,7 @@ struct JourneyView: View {
     var body: some View {
         ZStack(alignment: .top) {
             ScreenBackground(top: Theme.silverTop, reach: 0.4)
+            TopFade(color: Theme.silverTop).zIndex(1)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -119,7 +120,7 @@ struct JourneyView: View {
                         }
                     }
                     .padding(.horizontal, 160)
-                    .frame(height: 110)
+                    .frame(height: 150)
                 }
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
