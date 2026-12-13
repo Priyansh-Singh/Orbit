@@ -1,0 +1,389 @@
+import SwiftUI
+
+// MARK: - Buttons
+
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// Full-width muted purple capsule ("Suggest for me", "Continue").
+struct PrimaryButton: View {
+    let title: String
+    var leading: String? = nil
+    var enabled: Bool = true
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
+            HStack(spacing: 10) {
+                if let leading = leading { Text(leading) }
+                Text(title)
+            }
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundColor(enabled ? .white : Theme.disabledText)
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .background(Capsule().fill(enabled ? Theme.button : Theme.disabledButton))
+            .overlay(Capsule().stroke(enabled ? Theme.buttonBorder : Color.clear, lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(!enabled)
+        .animation(.easeInOut(duration: 0.25), value: enabled)
+    }
+}
+
+/// Frosted capsule that sits on top of busy content.
+struct GlassButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(Capsule().fill(Theme.button.opacity(0.55)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+/// Small round icon button used in headers.
+struct CircleIconButton: View {
+    let systemName: String
+    var size: CGFloat = 44
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(Theme.elevated))
+                .overlay(Circle().stroke(Theme.elevatedBorder, lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+// MARK: - Chips & pills
+
+struct ChoiceChip: View {
+    let emoji: String
+    let title: String
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(emoji).font(.system(size: 20))
+            Text(title)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundColor(.white)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(selected ? Theme.chipSelected : Theme.chip))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .stroke(selected ? Theme.hint : Theme.chipBorder, lineWidth: selected ? 1.5 : 1)
+        )
+        .scaleEffect(selected ? 1.02 : 1)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: selected)
+    }
+}
+
+/// Uppercase capsule label ("MORNING (3) ⌄").
+struct Pill: View {
+    let icon: String?
+    let text: String
+    let color: Color
+    var count: Int? = nil
+    var expanded: Bool? = nil
+    var large: Bool = false
+
+    var body: some View {
+        HStack(spacing: large ? 10 : 8) {
+            if let icon = icon {
+                Image(systemName: icon)
+                    .font(.system(size: large ? 15 : 13, weight: .medium))
+            }
+            Text(label)
+                .font(.system(size: large ? 17 : 14, weight: .medium))
+                .tracking(large ? 3 : 2.2)
+                .lineLimit(1)
+            if let expanded = expanded {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: large ? 14 : 12, weight: .semibold))
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+                    .padding(.leading, 6)
+            }
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, large ? 18 : 14)
+        .padding(.vertical, large ? 9 : 7)
+        .background(Capsule().fill(color))
+    }
+
+    private var label: String {
+        if let count = count { return "\(text) (\(count))" }
+        return text
+    }
+}
+
+extension Pill {
+    init(tod: TimeOfDay, count: Int? = nil, expanded: Bool? = nil, large: Bool = false) {
+        self.init(icon: tod.icon, text: tod.label.uppercased(), color: tod.pillColor, count: count, expanded: expanded, large: large)
+    }
+
+    init(priority: Priority, count: Int? = nil, expanded: Bool? = nil, large: Bool = false) {
+        self.init(icon: priority.symbol, text: priority.title, color: priority.pillColor, count: count, expanded: expanded, large: large)
+    }
+}
+
+/// Dashed "add here" slot.
+struct DashedSlot: View {
+    let placeholder: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(placeholder)
+                    .font(.system(size: 18))
+                    .foregroundColor(Color(hex: 0x8A8A8E))
+                    .lineLimit(1)
+                Spacer()
+                Image(systemName: "plus")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(Color(hex: 0xC4C4C8))
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color(hex: 0x2A2A2D)))
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 12)
+            .frame(height: 58)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
+            )
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+// MARK: - Task bits
+
+struct EmojiBadge: View {
+    let emoji: String
+    let color: Color
+    var size: CGFloat = 46
+    var muted: Bool = false
+
+    var body: some View {
+        Text(emoji)
+            .font(.system(size: size * 0.5))
+            .saturation(muted ? 0.35 : 1)
+            .opacity(muted ? 0.7 : 1)
+            .frame(width: size, height: size)
+            .background(Circle().fill(muted ? color.muted : color))
+    }
+}
+
+struct CheckCircle: View {
+    let status: TaskStatus?
+    var size: CGFloat = 26
+
+    var body: some View {
+        ZStack {
+            switch status {
+            case .some(.done):
+                Circle().fill(Color.white)
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.46, weight: .heavy))
+                    .foregroundColor(.black)
+            case .some(.skipped):
+                Circle().fill(Color(hex: 0x5C5C61))
+                Image(systemName: "xmark")
+                    .font(.system(size: size * 0.42, weight: .heavy))
+                    .foregroundColor(.white)
+            case .none:
+                Circle().strokeBorder(Color.white, lineWidth: 2.2)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.spring(response: 0.28, dampingFraction: 0.6), value: status)
+    }
+}
+
+/// A card row for a planned task. Tap the circle once to complete, twice quickly to skip.
+struct TaskCard: View {
+    let emoji: String
+    let title: String
+    let meta: String
+    let color: Color
+    let status: TaskStatus?
+    var highlighted: Bool = false
+    var upNext: Bool = false
+    var onTap: () -> Void = {}
+    var onCheck: () -> Void
+    var onSkip: () -> Void
+
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            EmojiBadge(emoji: emoji, color: color, size: 46, muted: status != nil)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .strikethrough(status != nil, color: Theme.secondaryText)
+                    .foregroundColor(status != nil ? Theme.secondaryText : .white)
+                    .lineLimit(2)
+                if status == nil && !meta.isEmpty {
+                    Text(meta)
+                        .font(.system(size: 15))
+                        .foregroundColor(Theme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 6)
+            checkArea
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(upNext && status == nil ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && status == nil ? 1.5 : 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture { onTap() }
+        .animation(.easeInOut(duration: 0.25), value: status)
+    }
+
+    private var checkArea: some View {
+        ZStack {
+            if highlighted {
+                Circle()
+                    .fill(Color(hex: 0x2B2545))
+                    .frame(width: 54, height: 54)
+                    .scaleEffect(pulse ? 1.12 : 0.94)
+                    .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+                    .onAppear { pulse = true }
+            }
+            CheckCircle(status: status)
+        }
+        .frame(width: 56, height: 56)
+        .contentShape(Rectangle())
+        .gesture(
+            TapGesture(count: 2).onEnded { onSkip() }
+                .exclusively(before: TapGesture(count: 1).onEnded { onCheck() })
+        )
+    }
+}
+
+// MARK: - Header bits
+
+struct StreakBadges: View {
+    let streak: Int
+    let gems: Int
+
+    var body: some View {
+        HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                FlameIcon(size: 22)
+                Text("\(streak)").font(.system(size: 20, weight: .semibold))
+            }
+            HStack(spacing: 6) {
+                GemIcon(size: 26)
+                Text("\(gems)").font(.system(size: 20, weight: .semibold))
+            }
+        }
+        .foregroundColor(.white)
+    }
+}
+
+/// "••• | +" capsule.
+struct MenuPlusCapsule<MenuContent: View>: View {
+    @ViewBuilder var menu: () -> MenuContent
+    var onPlus: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Menu {
+                menu()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19, weight: .bold))
+                    .frame(width: 52, height: 44)
+                    .contentShape(Rectangle())
+            }
+            Button {
+                Haptics.light()
+                onPlus()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .medium))
+                    .frame(width: 52, height: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+        .foregroundColor(.white)
+        .background(Capsule().fill(Theme.elevated))
+    }
+}
+
+struct SheetHandle: View {
+    var body: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.25))
+            .frame(width: 40, height: 5)
+            .padding(.top, 8)
+    }
+}
+
+/// Section title used inside sheets.
+struct FieldLabel: View {
+    let text: String
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 13, weight: .semibold))
+            .tracking(1.6)
+            .foregroundColor(Theme.secondaryText)
+    }
+}
+
+struct SelectCapsule: View {
+    let title: String
+    let selected: Bool
+    var color: Color = Theme.chipSelected
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(Capsule().fill(selected ? color : Theme.chip))
+            .overlay(Capsule().stroke(selected ? Theme.hint : Theme.chipBorder, lineWidth: selected ? 1.5 : 1))
+    }
+}

@@ -1,0 +1,269 @@
+import Foundation
+import AVFoundation
+
+/// Visual countdown that keeps running while you switch tabs.
+final class FocusTimer: ObservableObject {
+    enum Phase { case idle, running, paused, finished }
+
+    @Published var phase: Phase = .idle
+    @Published var minutes: Int = 15
+    @Published private(set) var endDate: Date?
+    @Published private(set) var pausedRemaining: TimeInterval = 0
+    @Published private(set) var sessionTotal: TimeInterval = 15 * 60
+    @Published private(set) var now = Date()
+    @Published private(set) var finishCount = 0
+    @Published var taskId: UUID?
+    @Published var label = ""
+    @Published var emoji = ""
+
+    private var timer: Timer?
+
+    var sessionMinutes: Int { max(1, Int((sessionTotal / 60).rounded())) }
+
+    func remaining(at date: Date? = nil) -> TimeInterval {
+        let reference = date ?? now
+        switch phase {
+        case .idle: return TimeInterval(minutes * 60)
+        case .running: return max(0, (endDate ?? reference).timeIntervalSince(reference))
+        case .paused: return pausedRemaining
+        case .finished: return 0
+        }
+    }
+
+    /// Portion of the 60-minute dial to fill.
+    var dialFraction: Double {
+        switch phase {
+        case .idle: return Double(minutes) / 60.0
+        default: return min(1, remaining() / 3600.0)
+        }
+    }
+
+    func start() {
+        sessionTotal = TimeInterval(minutes * 60)
+        let end = Date().addingTimeInterval(sessionTotal)
+        endDate = end
+        now = Date()
+        phase = .running
+        NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+        startTicking()
+    }
+
+    func pause() {
+        guard phase == .running else { return }
+        pausedRemaining = remaining(at: Date())
+        phase = .paused
+        stopTicking()
+        NotificationManager.shared.cancelFocusEnd()
+    }
+
+    func resume() {
+        guard phase == .paused else { return }
+        let end = Date().addingTimeInterval(pausedRemaining)
+        endDate = end
+        now = Date()
+        phase = .running
+        NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+        startTicking()
+    }
+
+    func addFiveMinutes() {
+        switch phase {
+        case .running:
+            if let end = endDate {
+                let newEnd = end.addingTimeInterval(300)
+                endDate = newEnd
+                sessionTotal += 300
+                NotificationManager.shared.scheduleFocusEnd(at: newEnd, title: label)
+            }
+        case .paused:
+            pausedRemaining += 300
+            sessionTotal += 300
+        case .idle, .finished:
+            minutes = min(60, minutes + 5)
+            phase = .idle
+        }
+    }
+
+    /// Ends early. Returns whole minutes actually focused.
+    @discardableResult
+    func stop() -> Int {
+        let elapsed = sessionTotal - remaining(at: Date())
+        reset()
+        return max(0, Int(elapsed / 60))
+    }
+
+    func reset() {
+        stopTicking()
+        NotificationManager.shared.cancelFocusEnd()
+        phase = .idle
+        endDate = nil
+        pausedRemaining = 0
+    }
+
+    func attach(_ task: PlanTask) {
+        if phase == .running || phase == .paused { return }
+        taskId = task.id
+        label = task.title
+        emoji = task.emoji
+        minutes = min(60, max(1, task.minutes))
+        phase = .idle
+    }
+
+    func detach() {
+        taskId = nil
+        label = ""
+        emoji = ""
+    }
+
+    private func startTicking() {
+        stopTicking()
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func stopTicking() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func tick() {
+        now = Date()
+        if phase == .running && remaining(at: now) <= 0 {
+            phase = .finished
+            stopTicking()
+            finishCount += 1
+        }
+    }
+}
+
+/// Generated focus sounds (no audio files needed).
+final class NoisePlayer: ObservableObject {
+    enum Kind: String, CaseIterable, Identifiable {
+        case off, brown, pink, white
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .brown: return "Brown noise"
+            case .pink: return "Pink noise"
+            case .white: return "White noise"
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .off: return "Silence"
+            case .brown: return "Deep, like a waterfall"
+            case .pink: return "Soft, like steady rain"
+            case .white: return "Bright, like a fan"
+            }
+        }
+    }
+
+    @Published private(set) var kind: Kind = .off
+
+    private var engine: AVAudioEngine?
+    private var source: AVAudioSourceNode?
+    private let generator = NoiseGenerator()
+
+    func play(_ newKind: Kind) {
+        if newKind == .off {
+            stop()
+            return
+        }
+        generator.kind = newKind
+        generator.target = 1
+        if engine == nil { setUp() }
+        kind = engine == nil ? .off : newKind
+    }
+
+    func stop() {
+        guard let engine = engine else {
+            kind = .off
+            return
+        }
+        generator.target = 0
+        kind = .off
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, self.kind == .off else { return }
+            engine.stop()
+            if let node = self.source { engine.detach(node) }
+            self.engine = nil
+            self.source = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    private func setUp() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? session.setActive(true)
+
+        let engine = AVAudioEngine()
+        let outputFormat = engine.outputNode.inputFormat(forBus: 0)
+        let sampleRate = outputFormat.sampleRate > 0 ? outputFormat.sampleRate : 44_100
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) else { return }
+        let generator = self.generator
+        let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
+            let buffers = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            for buffer in buffers {
+                guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                generator.fill(data, count: Int(frameCount))
+            }
+            return 0
+        }
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        engine.mainMixerNode.outputVolume = 0.9
+        do {
+            try engine.start()
+            self.engine = engine
+            self.source = node
+        } catch {
+            self.engine = nil
+        }
+    }
+}
+
+final class NoiseGenerator {
+    var kind: NoisePlayer.Kind = .brown
+    var target: Float = 1
+
+    private var gain: Float = 0
+    private var brown: Float = 0
+    private var b0: Float = 0, b1: Float = 0, b2: Float = 0, b3: Float = 0, b4: Float = 0, b5: Float = 0, b6: Float = 0
+    private var seed: UInt32 = 0x2545F491
+
+    private func white() -> Float {
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        return Float(seed >> 8) / Float(1 << 24) * 2 - 1
+    }
+
+    func fill(_ out: UnsafeMutablePointer<Float>, count: Int) {
+        let mode = kind
+        for i in 0..<count {
+            gain += (target - gain) * 0.0004
+            let w = white()
+            var sample: Float
+            switch mode {
+            case .white, .off:
+                sample = w * 0.18
+            case .pink:
+                b0 = 0.99886 * b0 + w * 0.0555179
+                b1 = 0.99332 * b1 + w * 0.0750759
+                b2 = 0.96900 * b2 + w * 0.1538520
+                b3 = 0.86650 * b3 + w * 0.3104856
+                b4 = 0.55000 * b4 + w * 0.5329522
+                b5 = -0.7616 * b5 - w * 0.0168980
+                sample = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.05
+                b6 = w * 0.115926
+            case .brown:
+                brown = (brown + 0.02 * w) / 1.02
+                sample = brown * 2.6
+            }
+            out[i] = sample * gain
+        }
+    }
+}

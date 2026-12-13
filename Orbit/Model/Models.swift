@@ -1,0 +1,464 @@
+import Foundation
+
+// MARK: - Time of day
+
+enum TimeOfDay: String, Codable, CaseIterable, Identifiable {
+    case anytime, morning, afternoon, evening
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .anytime: return "Anytime"
+        case .morning: return "Morning"
+        case .afternoon: return "Afternoon"
+        case .evening: return "Evening"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .anytime: return "clock"
+        case .morning: return "sunrise"
+        case .afternoon: return "sun.max"
+        case .evening: return "moon.stars"
+        }
+    }
+
+    var placeholder: String {
+        switch self {
+        case .anytime: return "Anytime today works"
+        case .morning: return "What's on your morning list?"
+        case .afternoon: return "What's happening today?"
+        case .evening: return "End the day your way"
+        }
+    }
+
+    /// Default start time (minutes after midnight) used when a time is first switched on.
+    var defaultStartMinute: Int {
+        switch self {
+        case .anytime: return 12 * 60
+        case .morning: return 8 * 60
+        case .afternoon: return 13 * 60
+        case .evening: return 19 * 60
+        }
+    }
+
+    static func from(minute: Int) -> TimeOfDay {
+        if minute < 12 * 60 { return .morning }
+        if minute < 17 * 60 { return .afternoon }
+        return .evening
+    }
+
+    static var scheduled: [TimeOfDay] { [.morning, .afternoon, .evening] }
+}
+
+// MARK: - Priority (to-do lists)
+
+enum Priority: String, Codable, CaseIterable, Identifiable {
+    case high, medium, low, none
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .high: return "HIGH"
+        case .medium: return "MEDIUM"
+        case .low: return "LOW"
+        case .none: return "TO-DO"
+        }
+    }
+
+    var placeholder: String {
+        switch self {
+        case .high: return "Need focus"
+        case .medium: return "Not urgent"
+        case .low: return "No rush"
+        case .none: return "Add it to your list"
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .high: return "arrowtriangle.up.fill"
+        case .medium: return "circle.fill"
+        case .low: return "arrowtriangle.down.fill"
+        case .none: return nil
+        }
+    }
+
+    /// Sort rank: high first, low last.
+    var rank: Int {
+        switch self {
+        case .high: return 0
+        case .medium: return 1
+        case .none: return 2
+        case .low: return 3
+        }
+    }
+}
+
+// MARK: - Colors (raw values; SwiftUI colors live in Theme.swift)
+
+enum Pastel: Int, CaseIterable, Identifiable {
+    case lavender = 0, lime, cream, rose, periwinkle, steel, mint, sky, peach, sage
+    var id: Int { rawValue }
+    static func of(_ raw: Int) -> Pastel { Pastel(rawValue: raw) ?? .lavender }
+}
+
+// MARK: - Plan tasks (the day plan)
+
+enum TaskStatus: String, Codable {
+    case done, skipped
+}
+
+struct Subtask: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+}
+
+struct PlanTask: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+    var emoji: String
+    var color: Int
+    var minutes: Int
+    var timeOfDay: TimeOfDay
+    var startMinute: Int? = nil
+    /// Calendar weekdays (1 = Sunday … 7 = Saturday). Empty means a one-off task on `date`.
+    var repeatDays: [Int] = []
+    var date: String? = nil
+    var startDate: String
+    var endDate: String? = nil
+    var excludedDates: [String] = []
+    var notes: String = ""
+    var subtasks: [Subtask] = []
+    var createdAt: Date = Date()
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, emoji, color, minutes, timeOfDay, startMinute, repeatDays, date, startDate, endDate, excludedDates, notes, subtasks, createdAt
+    }
+
+    var isRepeating: Bool { !repeatDays.isEmpty }
+
+    func occurs(onKey key: String, weekday: Int) -> Bool {
+        if excludedDates.contains(key) { return false }
+        if repeatDays.isEmpty { return date == key }
+        if key < startDate { return false }
+        if let end = endDate, key > end { return false }
+        return repeatDays.contains(weekday)
+    }
+
+    var repeatSummary: String {
+        let days = Set(repeatDays)
+        if days.isEmpty { return "Once" }
+        if days.count == 7 { return "Every day" }
+        if days == Set([2, 3, 4, 5, 6]) { return "Weekdays" }
+        if days == Set([1, 7]) { return "Weekends" }
+        let symbols = Calendar.current.shortWeekdaySymbols
+        return repeatDays.sorted().compactMap { $0 >= 1 && $0 <= 7 ? symbols[$0 - 1] : nil }.joined(separator: ", ")
+    }
+
+    static func ordering(_ a: PlanTask, _ b: PlanTask) -> Bool {
+        switch (a.startMinute, b.startMinute) {
+        case let (x?, y?):
+            return x == y ? a.createdAt < b.createdAt : x < y
+        case (.some, .none):
+            return true
+        case (.none, .some):
+            return false
+        case (.none, .none):
+            return a.createdAt < b.createdAt
+        }
+    }
+}
+
+extension PlanTask {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Task"
+        emoji = try c.decodeIfPresent(String.self, forKey: .emoji) ?? "✨"
+        color = try c.decodeIfPresent(Int.self, forKey: .color) ?? 0
+        minutes = try c.decodeIfPresent(Int.self, forKey: .minutes) ?? 15
+        timeOfDay = try c.decodeIfPresent(TimeOfDay.self, forKey: .timeOfDay) ?? .anytime
+        startMinute = try c.decodeIfPresent(Int.self, forKey: .startMinute)
+        repeatDays = try c.decodeIfPresent([Int].self, forKey: .repeatDays) ?? []
+        date = try c.decodeIfPresent(String.self, forKey: .date)
+        startDate = try c.decodeIfPresent(String.self, forKey: .startDate) ?? Day.key(Date())
+        endDate = try c.decodeIfPresent(String.self, forKey: .endDate)
+        excludedDates = try c.decodeIfPresent([String].self, forKey: .excludedDates) ?? []
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        subtasks = try c.decodeIfPresent([Subtask].self, forKey: .subtasks) ?? []
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+    }
+}
+
+// MARK: - To-do lists
+
+struct TodoItem: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var title: String
+    var emoji: String
+    var priority: Priority = .none
+    var done: Bool = false
+    var doneAt: Date? = nil
+    var createdAt: Date = Date()
+
+    enum CodingKeys: String, CodingKey { case id, title, emoji, priority, done, doneAt, createdAt }
+}
+
+extension TodoItem {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        emoji = try c.decodeIfPresent(String.self, forKey: .emoji) ?? "✨"
+        priority = try c.decodeIfPresent(Priority.self, forKey: .priority) ?? .none
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+    }
+}
+
+struct TodoList: Identifiable, Codable, Hashable {
+    var id: UUID = UUID()
+    var name: String
+    var emoji: String
+    var templateId: String? = nil
+    var isDefault: Bool = false
+    var items: [TodoItem] = []
+
+    enum CodingKeys: String, CodingKey { case id, name, emoji, templateId, isDefault, items }
+}
+
+extension TodoList {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "List"
+        emoji = try c.decodeIfPresent(String.self, forKey: .emoji) ?? "📝"
+        templateId = try c.decodeIfPresent(String.self, forKey: .templateId)
+        isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
+        items = try c.decodeIfPresent([TodoItem].self, forKey: .items) ?? []
+    }
+}
+
+// MARK: - Mood & reflection
+
+struct MoodEntry: Codable, Hashable {
+    var mood: Int
+    var wentWell: String = ""
+    var tomorrow: String = ""
+    var updatedAt: Date = Date()
+}
+
+enum Mood {
+    static let emojis = ["🌪️", "🥱", "😐", "🙂", "🤩"]
+    static let labels = ["Overwhelmed", "Drained", "Okay", "Good", "Great"]
+
+    static func emoji(_ index: Int) -> String {
+        emojis[max(0, min(emojis.count - 1, index))]
+    }
+
+    static func label(_ index: Int) -> String {
+        labels[max(0, min(labels.count - 1, index))]
+    }
+}
+
+// MARK: - Settings & app data
+
+struct AppSettings: Codable, Hashable {
+    var notifications: Bool = true
+    var leadMinutes: Int = 10
+    var gentleStreaks: Bool = true
+    var haptics: Bool = true
+    var showCompleted: Bool = true
+
+    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted }
+}
+
+extension AppSettings {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? true
+        leadMinutes = try c.decodeIfPresent(Int.self, forKey: .leadMinutes) ?? 10
+        gentleStreaks = try c.decodeIfPresent(Bool.self, forKey: .gentleStreaks) ?? true
+        haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
+        showCompleted = try c.decodeIfPresent(Bool.self, forKey: .showCompleted) ?? true
+    }
+}
+
+struct AppData: Codable {
+    var userName: String = ""
+    var onboarded: Bool = false
+    var tasks: [PlanTask] = []
+    /// dateKey -> taskId -> status
+    var status: [String: [String: TaskStatus]] = [:]
+    /// "dateKey|taskId" -> completed subtask ids
+    var subtaskDone: [String: [String]] = [:]
+    var lists: [TodoList] = [TodoList(name: "To-do", emoji: "✅", isDefault: true)]
+    var moods: [String: MoodEntry] = [:]
+    var activeDays: [String] = []
+    var totalCompleted: Int = 0
+    var bestStreak: Int = 0
+    var unlockedMilestones: [Int] = []
+    var focusMinutes: [String: Int] = [:]
+    var dismissedTips: [String] = []
+    var settings: AppSettings = AppSettings()
+
+    enum CodingKeys: String, CodingKey {
+        case userName, onboarded, tasks, status, subtaskDone, lists, moods, activeDays, totalCompleted, bestStreak, unlockedMilestones, focusMinutes, dismissedTips, settings
+    }
+}
+
+extension AppData {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? ""
+        onboarded = try c.decodeIfPresent(Bool.self, forKey: .onboarded) ?? false
+        tasks = try c.decodeIfPresent([PlanTask].self, forKey: .tasks) ?? []
+        status = try c.decodeIfPresent([String: [String: TaskStatus]].self, forKey: .status) ?? [:]
+        subtaskDone = try c.decodeIfPresent([String: [String]].self, forKey: .subtaskDone) ?? [:]
+        let decodedLists = try c.decodeIfPresent([TodoList].self, forKey: .lists) ?? []
+        lists = decodedLists.isEmpty ? [TodoList(name: "To-do", emoji: "✅", isDefault: true)] : decodedLists
+        moods = try c.decodeIfPresent([String: MoodEntry].self, forKey: .moods) ?? [:]
+        activeDays = try c.decodeIfPresent([String].self, forKey: .activeDays) ?? []
+        totalCompleted = try c.decodeIfPresent(Int.self, forKey: .totalCompleted) ?? 0
+        bestStreak = try c.decodeIfPresent(Int.self, forKey: .bestStreak) ?? 0
+        unlockedMilestones = try c.decodeIfPresent([Int].self, forKey: .unlockedMilestones) ?? []
+        focusMinutes = try c.decodeIfPresent([String: Int].self, forKey: .focusMinutes) ?? [:]
+        dismissedTips = try c.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
+        settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+    }
+}
+
+// MARK: - Milestones
+
+struct Milestone: Identifiable, Hashable {
+    let days: Int
+    let name: String
+    let palette: Int
+    var id: Int { days }
+
+    static let all: [Milestone] = [
+        Milestone(days: 1, name: "Spark", palette: 0),
+        Milestone(days: 3, name: "Ember", palette: 1),
+        Milestone(days: 7, name: "Moonrise", palette: 2),
+        Milestone(days: 14, name: "Comet", palette: 3),
+        Milestone(days: 30, name: "Nebula", palette: 4),
+        Milestone(days: 60, name: "Aurora", palette: 5),
+        Milestone(days: 100, name: "Supernova", palette: 6),
+        Milestone(days: 365, name: "Full Orbit", palette: 7),
+    ]
+
+    static func next(after streak: Int) -> Milestone? {
+        all.first { $0.days > streak }
+    }
+
+    static let completionGoals = [1, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000]
+
+    static func nextCompletionGoal(after count: Int) -> Int {
+        completionGoals.first { $0 > count } ?? (count + 1000)
+    }
+}
+
+// MARK: - Streaks
+
+enum Streaks {
+    /// Counts active days ending today (or yesterday, since today isn't over yet).
+    /// Gentle mode forgives a single missed day between active days.
+    static func current(active: Set<String>, today: Date, gentle: Bool, calendar: Calendar = .current) -> Int {
+        var day = calendar.startOfDay(for: today)
+        if !active.contains(Day.key(day, calendar: calendar)) {
+            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        var count = 0
+        var misses = 0
+        var steps = 0
+        while steps < 4000 {
+            steps += 1
+            if active.contains(Day.key(day, calendar: calendar)) {
+                count += 1
+                misses = 0
+            } else {
+                misses += 1
+                if !gentle || misses > 1 { break }
+            }
+            day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
+        }
+        return count
+    }
+}
+
+// MARK: - Date helpers
+
+enum Day {
+    static func key(_ date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04ld-%02ld-%02ld", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    static func date(fromKey key: String, calendar: Calendar = .current) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var comps = DateComponents()
+        comps.year = parts[0]
+        comps.month = parts[1]
+        comps.day = parts[2]
+        comps.hour = 12
+        return calendar.date(from: comps)
+    }
+
+    static func start(_ date: Date) -> Date { Calendar.current.startOfDay(for: date) }
+
+    static func add(_ days: Int, to date: Date) -> Date {
+        Calendar.current.date(byAdding: .day, value: days, to: date) ?? date
+    }
+
+    static func weekday(_ date: Date) -> Int { Calendar.current.component(.weekday, from: date) }
+
+    static func isToday(_ date: Date) -> Bool { Calendar.current.isDateInToday(date) }
+
+    static func same(_ a: Date, _ b: Date) -> Bool { Calendar.current.isDate(a, inSameDayAs: b) }
+
+    static func startOfWeek(_ date: Date) -> Date {
+        let cal = Calendar.current
+        let wd = cal.component(.weekday, from: date)
+        let diff = (wd - cal.firstWeekday + 7) % 7
+        return cal.startOfDay(for: cal.date(byAdding: .day, value: -diff, to: date) ?? date)
+    }
+
+    static func minuteOfDay(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    static func date(_ day: Date, minute: Int) -> Date {
+        let m = max(0, min(24 * 60 - 1, minute))
+        return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: day) ?? day
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .none
+        f.timeStyle = .short
+        return f
+    }()
+
+    static func timeString(_ minute: Int) -> String {
+        timeFormatter.string(from: date(Date(), minute: minute))
+    }
+
+    static func duration(_ minutes: Int) -> String {
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes % 60 == 0 { return "\(minutes / 60)h" }
+        return "\(minutes / 60)h \(minutes % 60)m"
+    }
+
+    static func weekdayLetter(_ date: Date) -> String {
+        let symbols = Calendar.current.veryShortWeekdaySymbols
+        let i = weekday(date) - 1
+        return i >= 0 && i < symbols.count ? symbols[i] : ""
+    }
+}

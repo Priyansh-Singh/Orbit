@@ -1,0 +1,468 @@
+import SwiftUI
+import Speech
+import AVFoundation
+
+struct PlannerView: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    var onAdded: () -> Void
+
+    @StateObject private var speech = SpeechTranscriber()
+    @State private var mode: PlannerMode = .planDay
+    @State private var text = ""
+    @State private var baseText = ""
+    @State private var results: [ParsedTask] = []
+    @State private var showResults = false
+    @State private var float = false
+    @State private var addedMessage: String?
+    @FocusState private var inputFocused: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScreenBackground(top: Theme.plumTop, reach: 0.6)
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                if showResults {
+                    resultsView
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                } else {
+                    composeView
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+            }
+            if let message = addedMessage {
+                VStack {
+                    Spacer()
+                    Text(message)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 22)
+                        .frame(height: 50)
+                        .background(Capsule().fill(Color.white))
+                        .padding(.bottom, 120)
+                }
+                .transition(.opacity)
+            }
+        }
+        .onChange(of: speech.transcript) { value in
+            guard speech.isRecording || !value.isEmpty else { return }
+            text = baseText.isEmpty ? value : baseText + "\n" + value
+        }
+        .alert("Microphone", isPresented: Binding(get: { speech.errorMessage != nil }, set: { if !$0 { speech.errorMessage = nil } })) {
+            Button("OK", role: .cancel) { speech.errorMessage = nil }
+        } message: {
+            Text(speech.errorMessage ?? "")
+        }
+        .onDisappear { speech.stop() }
+    }
+
+    // MARK: Top bar
+
+    private var topBar: some View {
+        HStack {
+            CircleIconButton(systemName: showResults ? "chevron.left" : "xmark", size: 46) {
+                if showResults {
+                    withAnimation(.easeInOut(duration: 0.3)) { showResults = false }
+                } else {
+                    speech.stop()
+                    dismiss()
+                }
+            }
+            Spacer()
+            Text("BRAIN DUMP")
+                .font(.system(size: 16, weight: .semibold))
+                .tracking(2)
+                .foregroundColor(.white)
+                .padding(.horizontal, 20)
+                .frame(height: 44)
+                .background(Capsule().fill(Color.white.opacity(0.1)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            Spacer()
+            Color.clear.frame(width: 46, height: 46)
+        }
+    }
+
+    // MARK: Compose
+
+    private var composeView: some View {
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    orb
+                        .padding(.top, 40)
+                    Text("Tell me everything you need to do. I'll turn it into a plan.")
+                        .font(AppFont.display(30))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 26)
+                        .padding(.top, 34)
+                    Text("Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
+                        .font(.system(size: 15))
+                        .foregroundColor(Theme.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 30)
+                        .padding(.top, 14)
+                    modeChips
+                        .padding(.top, 34)
+                        .padding(.horizontal, 20)
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            inputBar
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+        }
+    }
+
+    private var orb: some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x8F74F5).opacity(0.5), Color.clear]),
+                                     center: .center, startRadius: 10, endRadius: 120))
+                .frame(width: 240, height: 240)
+                .scaleEffect(speech.isRecording ? 1.15 : 1)
+            OrbView(palette: OrbPalette.of(7), size: 110, seed: 5)
+                .offset(y: float ? -6 : 6)
+            Image(systemName: speech.isRecording ? "waveform" : "sparkles")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundColor(.white)
+                .offset(y: float ? -6 : 6)
+        }
+        .frame(height: 200)
+        .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: float)
+        .animation(.easeInOut(duration: 0.4), value: speech.isRecording)
+        .onAppear { float = true }
+    }
+
+    private var modeChips: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(PlannerMode.allCases) { m in
+                Button {
+                    Haptics.selection()
+                    withAnimation(.easeInOut(duration: 0.2)) { mode = m }
+                    inputFocused = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(m.emoji).font(.system(size: 20))
+                        Text(m.title)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundColor(mode == m ? .white : Color(hex: 0xBDBDC2))
+                        if mode == m {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(Theme.hint)
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 50)
+                    .background(Capsule().fill(mode == m ? Theme.chipSelected : Color(hex: 0x1C1C1F)))
+                    .overlay(Capsule().stroke(mode == m ? Theme.hint.opacity(0.8) : Color(hex: 0x2C2C30), lineWidth: 1))
+                }
+                .buttonStyle(PressableStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var inputBar: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField("", text: $text, prompt: Text(mode.prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
+                .font(.system(size: 18))
+                .foregroundColor(.white)
+                .lineLimit(1...6)
+                .focused($inputFocused)
+                .padding(.vertical, 16)
+                .padding(.leading, 22)
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || speech.isRecording {
+                Button {
+                    Haptics.medium()
+                    if !speech.isRecording {
+                        baseText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        inputFocused = false
+                    }
+                    speech.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: speech.isRecording ? "stop.fill" : "waveform")
+                            .font(.system(size: 17, weight: .bold))
+                        Text(speech.isRecording ? "Stop" : "Speak")
+                            .font(.system(size: 18, weight: .bold))
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 20)
+                    .frame(height: 48)
+                    .background(Capsule().fill(Color(hex: 0xF7F3EF)))
+                }
+                .buttonStyle(PressableStyle())
+                .padding(6)
+            } else {
+                Button {
+                    makePlan()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(Color(hex: 0xF7F3EF)))
+                }
+                .buttonStyle(PressableStyle())
+                .padding(6)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Color(hex: 0x1C1C1F)))
+        .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(Color(hex: 0x2C2C30), lineWidth: 1))
+    }
+
+    private func makePlan() {
+        speech.stop()
+        inputFocused = false
+        let parsed = BrainDumpParser.parse(text, mode: mode)
+        guard !parsed.isEmpty else {
+            Haptics.warning()
+            return
+        }
+        Haptics.success()
+        results = parsed
+        withAnimation(.easeInOut(duration: 0.3)) { showResults = true }
+    }
+
+    // MARK: Results
+
+    private var resultsView: some View {
+        VStack(spacing: 0) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(resultsTitle)
+                        .font(AppFont.display(34))
+                        .foregroundColor(.white)
+                        .padding(.top, 26)
+                    Text("Tap to leave anything out. You can tweak tasks later.")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.secondaryText)
+                        .padding(.bottom, 10)
+                    ForEach($results) { $item in
+                        resultRow($item)
+                    }
+                    Color.clear.frame(height: 20)
+                }
+                .padding(.horizontal, 20)
+            }
+            VStack(spacing: 10) {
+                PrimaryButton(title: "Add \(includedCount) to my day", enabled: includedCount > 0) { addToDay() }
+                Button {
+                    addToTodo()
+                } label: {
+                    Text("Save to my To-do list instead")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                        .padding(8)
+                }
+                .disabled(includedCount == 0)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+        }
+    }
+
+    private var resultsTitle: String {
+        switch mode {
+        case .organize: return "Here's what I heard"
+        case .prioritize: return "Most important first"
+        case .planDay: return "Here's your plan"
+        }
+    }
+
+    private var includedCount: Int { results.filter { $0.include }.count }
+
+    private func resultRow(_ item: Binding<ParsedTask>) -> some View {
+        let task = item.wrappedValue
+        return Button {
+            Haptics.selection()
+            item.wrappedValue.include.toggle()
+        } label: {
+            HStack(spacing: 14) {
+                EmojiBadge(emoji: task.emoji, color: Pastel.of(abs(task.title.count * 7) % Pastel.allCases.count).color, size: 44, muted: !task.include)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(task.title)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(task.include ? .white : Theme.tertiaryText)
+                        .strikethrough(!task.include, color: Theme.tertiaryText)
+                        .multilineTextAlignment(.leading)
+                    Text(resultMeta(task))
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.secondaryText)
+                }
+                Spacer(minLength: 6)
+                if task.priority == .high || task.priority == .low {
+                    Image(systemName: task.priority.symbol ?? "circle")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(task.priority.pillColor))
+                }
+                CheckCircle(status: task.include ? .done : nil, size: 24)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func resultMeta(_ task: ParsedTask) -> String {
+        var parts: [String] = []
+        switch task.dayOffset {
+        case 0: parts.append("Today")
+        case 1: parts.append("Tomorrow")
+        default:
+            let f = DateFormatter()
+            f.dateFormat = "EEEE"
+            parts.append(f.string(from: Day.add(task.dayOffset, to: Date())))
+        }
+        if let start = task.startMinute {
+            parts.append(Day.timeString(start))
+        } else {
+            parts.append(task.timeOfDay.label)
+        }
+        parts.append(Day.duration(task.minutes))
+        return parts.joined(separator: " · ")
+    }
+
+    private func addToDay() {
+        let chosen = results.filter { $0.include }
+        for (i, p) in chosen.enumerated() {
+            let day = Day.add(p.dayOffset, to: Date())
+            let task = PlanTask(title: p.title,
+                                emoji: p.emoji,
+                                color: (i * 3 + p.title.count) % Pastel.allCases.count,
+                                minutes: p.minutes,
+                                timeOfDay: p.timeOfDay,
+                                startMinute: p.startMinute,
+                                date: Day.key(day),
+                                startDate: Day.key(day))
+            store.add(task)
+        }
+        finish(message: "Added \(chosen.count) to your plan ✨")
+    }
+
+    private func addToTodo() {
+        let chosen = results.filter { $0.include }
+        guard let list = store.lists.first(where: { $0.isDefault }) ?? store.lists.first else { return }
+        for p in chosen {
+            store.addItem(p.title, emoji: p.emoji, priority: p.priority, to: list.id)
+        }
+        finish(message: "Saved \(chosen.count) to To-do ✨")
+    }
+
+    private func finish(message: String) {
+        Haptics.success()
+        withAnimation(.easeInOut(duration: 0.25)) { addedMessage = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            onAdded()
+            dismiss()
+        }
+    }
+}
+
+// MARK: - Speech to text
+
+final class SpeechTranscriber: ObservableObject {
+    @Published var isRecording = false
+    @Published var transcript = ""
+    @Published var errorMessage: String?
+
+    private let recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private let engine = AVAudioEngine()
+
+    func toggle() {
+        if isRecording { stop() } else { start() }
+    }
+
+    func start() {
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard status == .authorized else {
+                    self.errorMessage = "Speech recognition is off. You can turn it on in iPhone Settings > Orbit."
+                    return
+                }
+                AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                    DispatchQueue.main.async {
+                        guard granted else {
+                            self.errorMessage = "Microphone access is off. You can turn it on in iPhone Settings > Orbit."
+                            return
+                        }
+                        self.begin()
+                    }
+                }
+            }
+        }
+    }
+
+    private func begin() {
+        guard let recognizer = recognizer, recognizer.isAvailable else {
+            errorMessage = "Speech recognition isn't available right now."
+            return
+        }
+        task?.cancel()
+        task = nil
+
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            errorMessage = "Couldn't start the microphone."
+            return
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        self.request = request
+
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+        }
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            errorMessage = "Couldn't start recording."
+            input.removeTap(onBus: 0)
+            return
+        }
+        transcript = ""
+        isRecording = true
+
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let result = result {
+                    self.transcript = result.bestTranscription.formattedString
+                }
+                if error != nil || (result?.isFinal ?? false) {
+                    self.stop()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        guard isRecording || task != nil else { return }
+        if engine.isRunning { engine.stop() }
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        request = nil
+        task?.finish()
+        task = nil
+        isRecording = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
