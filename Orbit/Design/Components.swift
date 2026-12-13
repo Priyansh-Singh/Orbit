@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Buttons
 
@@ -356,15 +357,25 @@ struct MenuPlusCapsule<MenuContent: View>: View {
 struct TopFade: View {
     var color: Color = Theme.background
 
+    private var topInset: CGFloat {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+        let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
+        return window?.safeAreaInsets.top ?? 47
+    }
+
     var body: some View {
-        LinearGradient(stops: [
-            Gradient.Stop(color: color, location: 0),
-            Gradient.Stop(color: color, location: 0.6),
-            Gradient.Stop(color: color.opacity(0), location: 1),
-        ], startPoint: .top, endPoint: .bottom)
-        .frame(height: 16)
-        .frame(maxWidth: .infinity)
-        .ignoresSafeArea(edges: .top)
+        VStack(spacing: 0) {
+            LinearGradient(stops: [
+                Gradient.Stop(color: color, location: 0),
+                Gradient.Stop(color: color, location: 0.62),
+                Gradient.Stop(color: color.opacity(0), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(height: topInset + 14)
+            Spacer(minLength: 0)
+        }
+        .ignoresSafeArea()
         .allowsHitTesting(false)
     }
 }
