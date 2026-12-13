@@ -9,6 +9,7 @@ final class AppStore: ObservableObject {
     @Published var notificationStatus: UNAuthorizationStatus = .notDetermined
 
     private let fileURL: URL
+    private let isDemo: Bool
     private var saveScheduled = false
     private var rescheduleWork: DispatchWorkItem?
 
@@ -17,7 +18,11 @@ final class AppStore: ObservableObject {
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         fileURL = base.appendingPathComponent("orbit-data.json")
-        if let raw = try? Data(contentsOf: fileURL),
+        isDemo = Demo.isActive
+        if isDemo {
+            data = Demo.sampleData()
+            if Demo.name == "day-toast" { pendingTrophy = Milestone.all[1] }
+        } else if let raw = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode(AppData.self, from: raw) {
             data = decoded
         } else {
@@ -44,6 +49,7 @@ final class AppStore: ObservableObject {
     }
 
     func saveNow() {
+        guard !isDemo else { return }
         let snapshot = data
         let url = fileURL
         DispatchQueue.global(qos: .utility).async {
@@ -450,6 +456,7 @@ final class AppStore: ObservableObject {
     }
 
     func rescheduleNotifications() {
+        guard !isDemo else { return }
         rescheduleWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self = self else { return }

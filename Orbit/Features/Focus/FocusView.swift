@@ -36,6 +36,14 @@ struct FocusView: View {
                 .allowsHitTesting(false)
         }
         .onChange(of: focus.finishCount) { _ in confetti += 1 }
+        .onAppear {
+            if Demo.name == "focus-running" && focus.phase == .idle,
+               let task = store.tasks(on: Date()).first(where: { store.status(of: $0, on: Date()) == nil && $0.minutes >= 20 }) {
+                focus.attach(task)
+                focus.minutes = 25
+                focus.start()
+            }
+        }
     }
 
     // MARK: Top

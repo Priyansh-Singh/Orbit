@@ -33,17 +33,20 @@ struct DayView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    titleRow.padding(.top, 22)
-                    WeekStrip(selected: $selectedDate).padding(.top, 12)
-                    progressRow.padding(.top, 12)
-                    tips.padding(.top, 16)
-                    sections.padding(.top, 22)
-                    Color.clear.frame(height: 130)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        titleRow.padding(.top, 22)
+                        WeekStrip(selected: $selectedDate).padding(.top, 12)
+                        progressRow.padding(.top, 12)
+                        tips.padding(.top, 16)
+                        sections.padding(.top, 22)
+                        Color.clear.frame(height: 130)
+                    }
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
+                .onAppear { runDemoHook(proxy) }
             }
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
@@ -236,7 +239,7 @@ struct DayView: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 26) {
             ForEach(TimeOfDay.allCases) { tod in
-                section(tod)
+                section(tod).id(tod)
             }
         }
     }
@@ -318,6 +321,30 @@ struct DayView: View {
             parts.append("\(done)/\(task.subtasks.count) steps")
         }
         return parts.joined(separator: " · ")
+    }
+
+    private func runDemoHook(_ proxy: ScrollViewProxy) {
+        guard Demo.isActive else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            switch Demo.name {
+            case "day-scroll":
+                proxy.scrollTo(TimeOfDay.morning, anchor: .top)
+            case "detail":
+                if let t = store.data.tasks.first(where: { !$0.subtasks.isEmpty }) {
+                    detail = DetailContext(taskId: t.id, date: selectedDate)
+                }
+            case "editor":
+                if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) ?? store.data.tasks.first {
+                    editor = EditorContext(task: t, isNew: false, date: selectedDate)
+                }
+            case "mood":
+                showMood = true
+            case "settings":
+                showSettings = true
+            default:
+                break
+            }
+        }
     }
 
     private func newTask(for tod: TimeOfDay) -> PlanTask {

@@ -1,0 +1,41 @@
+#!/bin/bash
+# Builds Orbit for the iOS Simulator, opens each screen in screenshot mode and saves a PNG of it.
+# Usage: tools/sim_screenshots.sh <output-folder>
+set -uo pipefail
+OUT="${1:-shots}"
+mkdir -p "$OUT"
+
+UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"]
+phones = [d for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
+pick = [d for d in phones if d["name"] == "iPhone 16 Pro"] or [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]] or phones
+print(pick[0]["udid"])')
+echo "Simulator: $UDID"
+
+xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Debug -sdk iphonesimulator \
+  -destination "id=$UDID" -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build -quiet || exit 1
+
+xcrun simctl boot "$UDID" 2>/dev/null
+xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl ui "$UDID" appearance dark 2>/dev/null
+xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
+  --cellularMode active --cellularBars 4 --wifiBars 3 2>/dev/null
+
+APP=build-sim/Build/Products/Debug-iphonesimulator/Orbit.app
+BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+xcrun simctl install "$UDID" "$APP" || exit 1
+
+SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast detail editor lists focus focus-running progress planner planner-results mood settings"
+for s in $SCREENS; do
+  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
+  sleep 4
+  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
+  sips -Z 1300 "$OUT/$s.png" >/dev/null 2>&1
+  echo "captured $s"
+done
+
+# Any crash reports from the simulator end up on the host.
+find ~/Library/Logs/DiagnosticReports -name "Orbit*" -mmin -30 -exec cp {} "$OUT/" \; 2>/dev/null
+ls "$OUT"

@@ -66,9 +66,9 @@ struct MainView: View {
     @EnvironmentObject var focus: FocusTimer
     @EnvironmentObject var noise: NoisePlayer
 
-    @State private var tab: MainTab = .day
+    @State private var tab: MainTab = Demo.mainTab
     @State private var selectedDate = Date()
-    @State private var showPlanner = false
+    @State private var showPlanner = Demo.name.hasPrefix("planner")
     @State private var toast: Milestone?
 
     var body: some View {

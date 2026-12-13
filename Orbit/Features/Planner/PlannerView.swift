@@ -56,6 +56,13 @@ struct PlannerView: View {
             Text(speech.errorMessage ?? "")
         }
         .onDisappear { speech.stop() }
+        .onAppear {
+            if Demo.name == "planner-results" {
+                text = Demo.brainDump
+                mode = .planDay
+                makePlan()
+            }
+        }
     }
 
     // MARK: Top bar

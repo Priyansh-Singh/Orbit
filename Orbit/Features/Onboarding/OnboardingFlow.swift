@@ -9,14 +9,14 @@ struct OnboardingFlow: View {
         case welcome, morning, afternoon, evening, celebrate, lists, tutorial, streak
     }
 
-    @State private var step: Step = .welcome
+    @State private var step: Step = OnboardingFlow.demoStep
     @State private var forward = true
-    @State private var name = ""
-    @State private var morningPicks: Set<String> = []
-    @State private var afternoonPicks: Set<String> = []
-    @State private var eveningPicks: Set<String> = []
-    @State private var listPicks: Set<String> = []
-    @State private var showNotificationPrompt = false
+    @State private var name = Demo.isActive ? "Sam" : ""
+    @State private var morningPicks: Set<String> = OnboardingFlow.demoPicks(.morning)
+    @State private var afternoonPicks: Set<String> = OnboardingFlow.demoPicks(.afternoon)
+    @State private var eveningPicks: Set<String> = OnboardingFlow.demoPicks(.evening)
+    @State private var listPicks: Set<String> = Demo.name == "onb-lists" ? ["groceries", "cleaning"] : []
+    @State private var showNotificationPrompt = Demo.name == "onb-notify"
     @State private var notificationsAllowed = false
 
     var body: some View {
@@ -56,6 +56,30 @@ struct OnboardingFlow: View {
             TutorialStep { go(.streak) }
         case .streak:
             StreakStep(onStart: { store.startStreak() }, onFinish: finish)
+        }
+    }
+
+    private static var demoStep: Step {
+        switch Demo.name {
+        case "onb-morning": return .morning
+        case "onb-afternoon": return .afternoon
+        case "onb-evening": return .evening
+        case "onb-celebrate", "onb-notify": return .celebrate
+        case "onb-lists": return .lists
+        case "onb-tutorial": return .tutorial
+        case "onb-streak": return .streak
+        default: return .welcome
+        }
+    }
+
+    private static func demoPicks(_ tod: TimeOfDay) -> Set<String> {
+        guard Demo.isActive, Demo.name != "onb-afternoon" else { return [] }
+        if Demo.name == "onb-morning" { return tod == .morning ? ["m.wake", "m.teeth", "m.shower"] : [] }
+        switch tod {
+        case .morning: return Demo.morningPicks
+        case .afternoon: return Demo.afternoonPicks
+        case .evening: return Demo.eveningPicks
+        case .anytime: return []
         }
     }
 

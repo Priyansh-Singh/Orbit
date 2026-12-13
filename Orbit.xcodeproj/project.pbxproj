@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB1F5242A4EF1B730385937 /* DemoMode.swift */; };
 		DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67A4E828DE2B1BB066678DC /* OrbitApp.swift */; };
 		EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D7B97C663B0F62FF107CE3 /* Components.swift */; };
 		659BEA14F566D545860BD41A /* Effects.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3AE0B4A30651DF8B0DE7811 /* Effects.swift */; };
@@ -34,6 +35,7 @@
 
 /* Begin PBXFileReference section */
 		9B7FEA2BB3F061CC4A4D673A /* Orbit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1BB1F5242A4EF1B730385937 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DemoMode.swift"; sourceTree = "<group>"; };
 		E67A4E828DE2B1BB066678DC /* OrbitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbitApp.swift"; sourceTree = "<group>"; };
 		26D7B97C663B0F62FF107CE3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components.swift"; sourceTree = "<group>"; };
 		E3AE0B4A30651DF8B0DE7811 /* Effects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Effects.swift"; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 		D1D0524B025E57AFFF263442 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				1BB1F5242A4EF1B730385937,
 				E67A4E828DE2B1BB066678DC,
 			);
 			path = "App";
@@ -287,6 +290,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */,
 				DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */,
 				EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */,
 				659BEA14F566D545860BD41A /* Effects.swift in Sources */,

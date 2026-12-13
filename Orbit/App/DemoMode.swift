@@ -1,0 +1,93 @@
+import Foundation
+
+/// Screenshot mode. Launching with `-demoScreen <name>` opens that screen filled with sample data.
+/// Normal launches never pass this flag, and demo data is never saved, so real data is untouched.
+enum Demo {
+    static let screen: String? = UserDefaults.standard.string(forKey: "demoScreen")
+    static var isActive: Bool { screen != nil }
+    static var name: String { screen ?? "" }
+
+    static let morningPicks: Set<String> = ["m.wake", "m.teeth", "m.water", "m.meds", "m.shower", "m.breakfast", "m.plan"]
+    static let afternoonPicks: Set<String> = ["a.lunch", "a.deep", "a.coffee", "a.water"]
+    static let eveningPicks: Set<String> = ["e.dinner", "e.tidy", "e.read", "e.teeth", "e.bed"]
+
+    static let brainDump = "call mom tomorrow at 5pm, laundry tonight, finish the report asap, gym at 6pm for 45 min, reply to Jess, maybe clean the garage someday"
+
+    static var mainTab: MainTab {
+        switch name {
+        case "lists": return .lists
+        case "focus", "focus-running": return .focus
+        case "progress": return .progress
+        default: return .day
+        }
+    }
+
+    static func sampleData() -> AppData {
+        var d = AppData()
+        d.userName = "Sam"
+        d.onboarded = !name.hasPrefix("onb-")
+        let now = Date()
+        let todayKey = Day.key(now)
+        let firstDay = Day.key(Day.add(-6, to: now))
+
+        let routineIds = Catalog.suggested(for: .morning) + Catalog.suggested(for: .afternoon) + Catalog.suggested(for: .evening)
+        for id in routineIds {
+            guard let item = Catalog.item(withId: id) else { continue }
+            d.tasks.append(PlanTask(title: item.title,
+                                    emoji: item.emoji,
+                                    color: item.color,
+                                    minutes: item.minutes,
+                                    timeOfDay: item.tod,
+                                    startMinute: item.start,
+                                    repeatDays: [1, 2, 3, 4, 5, 6, 7],
+                                    startDate: firstDay))
+        }
+        var dentist = PlanTask(title: "Call the dentist", emoji: "🦷", color: Pastel.mint.rawValue, minutes: 10,
+                               timeOfDay: .anytime, date: todayKey, startDate: todayKey)
+        dentist.subtasks = [Subtask(title: "Find the number"), Subtask(title: "Check my calendar"), Subtask(title: "Call and book")]
+        d.tasks.append(dentist)
+        d.tasks.append(PlanTask(title: "Pay rent", emoji: "💳", color: Pastel.cream.rawValue, minutes: 5,
+                                timeOfDay: .anytime, date: todayKey, startDate: todayKey))
+
+        var todayStatus: [String: TaskStatus] = [:]
+        for task in d.tasks where task.timeOfDay == .morning {
+            switch task.title {
+            case "Wake up", "Brush teeth", "Drink water", "Take meds": todayStatus[task.id.uuidString] = .done
+            case "Shower": todayStatus[task.id.uuidString] = .skipped
+            default: break
+            }
+        }
+        d.status[todayKey] = todayStatus
+        d.subtaskDone[todayKey + "|" + dentist.id.uuidString] = [dentist.subtasks[0].id.uuidString]
+
+        d.activeDays = (0...3).map { Day.key(Day.add(-$0, to: now)) }
+        d.unlockedMilestones = [1, 3]
+        d.bestStreak = 4
+        d.totalCompleted = 23
+        d.focusMinutes = [todayKey: 45, Day.key(Day.add(-1, to: now)): 30, Day.key(Day.add(-2, to: now)): 25]
+        let pastMoods = [3, 2, 4]
+        for i in 1...3 {
+            d.moods[Day.key(Day.add(-i, to: now))] = MoodEntry(mood: pastMoods[i - 1])
+        }
+
+        var todo = TodoList(name: "To-do", emoji: "✅", isDefault: true)
+        todo.items = [
+            TodoItem(title: "Book dentist", emoji: "🦷", priority: .high),
+            TodoItem(title: "Finish slides", emoji: "📊", priority: .high),
+            TodoItem(title: "Reply to Jess", emoji: "💬", priority: .medium),
+            TodoItem(title: "Renew passport", emoji: "🛂", priority: .low),
+            TodoItem(title: "Water the plants", emoji: "🪴", priority: .none, done: true, doneAt: now),
+            TodoItem(title: "Back up phone", emoji: "📱", priority: .none),
+        ]
+        var groceries = TodoList(name: "Groceries", emoji: "🛒", templateId: "groceries")
+        groceries.items = [
+            TodoItem(title: "Oat milk", emoji: "🥛"),
+            TodoItem(title: "Bananas", emoji: "🍌"),
+            TodoItem(title: "Coffee", emoji: "☕", priority: .high),
+        ]
+        let cleaning = TodoList(name: "Cleaning", emoji: "🧹", templateId: "cleaning")
+        d.lists = [todo, groceries, cleaning]
+        d.settings.notifications = false
+        return d
+    }
+}
