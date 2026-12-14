@@ -16,8 +16,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Show Xcode
-        run: xcodebuild -version
+      - name: Select Xcode 26 (iOS 26 SDK for Liquid Glass)
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: List the SwiftUI glass APIs in this SDK
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          find "$SDK/System/Library/Frameworks" -path "*SwiftUI*" -name "arm64e-apple-ios.swiftinterface" | while read f; do
+            echo "== $f"
+            grep -n "func safeAreaBar\|func glassEffect(\|func scrollEdgeEffectStyle\|struct GlassEffectContainer\|public struct Glass " "$f" | head -20
+          done || true
 
       - name: Logic tests (sync merge, brain dump)
         run: |

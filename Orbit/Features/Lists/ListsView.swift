@@ -27,23 +27,25 @@ struct ListsView: View {
             Theme.background.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
-                    listTabs.padding(.top, 20)
+                    listTabs.padding(.top, 18)
                     if let list = currentList {
-                        VStack(alignment: .leading, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 16) {
                             ForEach(Priority.allCases) { priority in
                                 prioritySection(priority, list: list)
                             }
                         }
-                        .padding(.top, 24)
-                        suggestions(for: list).padding(.top, 34)
+                        .padding(.top, 34)
+                        suggestions(for: list).padding(.top, 28)
                     }
-                    Color.clear.frame(height: 140)
+                    Color.clear.frame(height: 130)
                 }
                 .padding(.horizontal, 20)
             }
             .scrollDismissesKeyboard(.interactively)
-            TopFade()
+            .pinnedHeader {
+                header.padding(.horizontal, 20)
+            }
+            TopFade(header: 44)
         }
         .sheet(isPresented: $showNewList) {
             NewListSheet { id in selectedId = id }
@@ -81,18 +83,12 @@ struct ListsView: View {
     // MARK: Header & tabs
 
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 11) {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
             Spacer()
-            Button {
+            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17) {
                 Haptics.light()
                 showNewList = true
-            } label: {
-                Image(systemName: "rectangle.stack.badge.plus")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(.white)
-                    .frame(width: 50, height: 44)
-                    .background(Capsule().fill(Theme.elevated))
             }
             .accessibilityLabel("New list")
             MenuPlusCapsule {
@@ -113,23 +109,23 @@ struct ListsView: View {
                 startAdding(.none)
             }
         }
-        .padding(.top, 6)
+        .frame(height: 44)
     }
 
     private var listTabs: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .firstTextBaseline, spacing: 22) {
+                HStack(alignment: .firstTextBaseline, spacing: 18) {
                     ForEach(store.lists) { list in
                         Button {
                             Haptics.selection()
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                                 selectedId = list.id
                                 adding = nil
                             }
                         } label: {
                             Text(list.name)
-                                .font(AppFont.display(42))
+                                .font(AppFont.display(31))
                                 .foregroundColor(list.id == currentList?.id ? .white : Color(hex: 0x6E6E73))
                                 .lineLimit(1)
                         }
@@ -155,10 +151,10 @@ struct ListsView: View {
                 a.done == b.done ? a.createdAt < b.createdAt : !a.done
             }
         let isCollapsed = collapsed.contains(priority)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             Button {
                 Haptics.selection()
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                     if isCollapsed { collapsed.remove(priority) } else { collapsed.insert(priority) }
                 }
             } label: {
@@ -168,6 +164,8 @@ struct ListsView: View {
             if !isCollapsed {
                 ForEach(items) { item in
                     itemRow(item, list: list)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
+                                                removal: .opacity))
                 }
                 if adding == priority {
                     inlineField(priority: priority, list: list)
@@ -179,28 +177,30 @@ struct ListsView: View {
     }
 
     private func itemRow(_ item: TodoItem, list: TodoList) -> some View {
-        HStack(spacing: 14) {
-            EmojiBadge(emoji: item.emoji, color: color(for: item), size: 40, muted: item.done)
+        HStack(spacing: 10) {
+            EmojiBadge(emoji: item.emoji, color: color(for: item), size: 30, muted: item.done)
             Text(item.title)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .strikethrough(item.done, color: Theme.secondaryText)
                 .foregroundColor(item.done ? Theme.secondaryText : .white)
                 .lineLimit(2)
+                .padding(.vertical, 6)
             Spacer(minLength: 6)
             Button {
                 if store.toggleItem(item.id, in: list.id) { Haptics.success() } else { Haptics.light() }
             } label: {
                 CheckCircle(status: item.done ? .done : nil)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+        .padding(.leading, 11.5)
+        .padding(.trailing, 2)
+        .padding(.vertical, 1.5)
+        .frame(minHeight: 47)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         .contextMenu {
             Button {
                 store.scheduleToday(item)
@@ -228,13 +228,13 @@ struct ListsView: View {
     }
 
     private func inlineField(priority: Priority, list: TodoList) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Text(draft.isEmpty ? "✨" : EmojiGuesser.emoji(for: draft, fallback: "📝"))
-                .font(.system(size: 20))
-                .frame(width: 40, height: 40)
+                .font(.system(size: 15))
+                .frame(width: 30, height: 30)
                 .background(Circle().fill(Theme.elevated))
             TextField("", text: $draft, prompt: Text("Type and press return").foregroundColor(Theme.tertiaryText))
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white)
                 .focused($draftFocused)
                 .submitLabel(.next)
@@ -246,18 +246,18 @@ struct ListsView: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(Theme.secondaryText)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 22, height: 22)
                     .background(Circle().fill(Color(hex: 0x2A2A2D)))
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 10)
+        .padding(.leading, 9)
         .padding(.trailing, 12)
-        .frame(height: 58)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.hint.opacity(0.6), lineWidth: 1))
+        .frame(height: 47)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hint.opacity(0.6), lineWidth: 1))
     }
 
     private func startAdding(_ priority: Priority) {
@@ -292,24 +292,25 @@ struct ListsView: View {
         let start = pool.isEmpty ? 0 : (suggestionSeed * 4) % pool.count
         let rotated = Array(pool[start...] + pool[..<start])
         let picks = rotated.prefix(4).map { Suggestion(title: $0.0, emoji: $0.1) }
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Suggested tasks")
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
                     Text("Based on your list")
-                        .font(.system(size: 17))
+                        .font(.system(size: 13.5))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer()
                 Button {
                     Haptics.selection()
-                    withAnimation(.easeInOut(duration: 0.25)) { suggestionSeed += 1 }
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { suggestionSeed += 1 }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.white)
+                        .rotationEffect(.degrees(Double(suggestionSeed) * 360))
                         .frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("More suggestions")
@@ -324,28 +325,28 @@ struct ListsView: View {
                 }
                 .padding(.vertical, 20)
             } else {
-                FlowLayout(spacing: 10, lineSpacing: 10) {
+                FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(picks) { suggestion in
                         Button {
                             Haptics.soft()
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                                 store.addItem(suggestion.title, emoji: suggestion.emoji, priority: .none, to: list.id)
                             }
                         } label: {
-                            HStack(spacing: 8) {
-                                Text(suggestion.emoji).font(.system(size: 18))
+                            HStack(spacing: 7) {
+                                Text(suggestion.emoji).font(.system(size: 14))
                                 Text(suggestion.title)
-                                    .font(.system(size: 16, weight: .medium))
+                                    .font(.system(size: 14, weight: .medium))
                                     .foregroundColor(.white)
                                     .lineLimit(1)
                                 Image(systemName: "plus")
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(.system(size: 10, weight: .bold))
                                     .foregroundColor(Theme.secondaryText)
                             }
-                            .padding(.horizontal, 14)
-                            .frame(height: 42)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.chipBorder, lineWidth: 1))
+                            .padding(.horizontal, 12)
+                            .frame(height: 36)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.chip))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.chipBorder, lineWidth: 1))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -375,18 +376,18 @@ struct NewListSheet: View {
     private let emojis = ["📝", "🛒", "🏠", "🧹", "💼", "📌", "💸", "💊", "🎒", "🧳", "🧠", "🍿", "📚", "🌈", "🎁", "✨", "🎯", "🌱"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 20) {
             Text("New list")
-                .font(AppFont.display(34))
+                .font(AppFont.display(28))
                 .foregroundColor(.white)
-                .padding(.top, 30)
+                .padding(.top, 28)
             HStack(spacing: 12) {
                 Text(emoji)
-                    .font(.system(size: 26))
-                    .frame(width: 52, height: 52)
+                    .font(.system(size: 22))
+                    .frame(width: 44, height: 44)
                     .background(Circle().fill(Theme.elevated))
                 TextField("", text: $name, prompt: Text("List name").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(.white)
                     .focused($focused)
                     .submitLabel(.done)
@@ -399,8 +400,8 @@ struct NewListSheet: View {
                         emoji = e
                     } label: {
                         Text(e)
-                            .font(.system(size: 24))
-                            .frame(width: 36, height: 36)
+                            .font(.system(size: 21))
+                            .frame(width: 34, height: 34)
                             .background(Circle().fill(emoji == e ? Theme.chipSelected : Color.clear))
                     }
                     .buttonStyle(.plain)

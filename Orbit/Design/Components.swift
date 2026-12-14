@@ -28,10 +28,10 @@ struct PrimaryButton: View {
                 if let leading = leading { Text(leading) }
                 Text(title)
             }
-            .font(.system(size: 20, weight: .semibold))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundColor(enabled ? .white : Theme.disabledText)
             .frame(maxWidth: .infinity)
-            .frame(height: 56)
+            .frame(height: 48)
             .background(Capsule().fill(enabled ? Theme.button : Theme.disabledButton))
             .overlay(Capsule().stroke(enabled ? Theme.buttonBorder : Color.clear, lineWidth: 1))
         }
@@ -52,13 +52,12 @@ struct GlassButton: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
-                .background(.ultraThinMaterial, in: Capsule())
-                .background(Capsule().fill(Theme.button.opacity(0.55)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .frame(height: 48)
+                .contentShape(Capsule())
+                .liquidGlass(in: Capsule(), tint: Theme.button.opacity(0.6))
         }
         .buttonStyle(PressableStyle())
     }
@@ -73,11 +72,11 @@ struct CircleIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: size * 0.4, weight: .semibold))
+                .font(.system(size: size * 0.38, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(width: size, height: size)
-                .background(Circle().fill(Theme.elevated))
-                .overlay(Circle().stroke(Theme.elevatedBorder, lineWidth: 1))
+                .contentShape(Circle())
+                .liquidGlass(in: Circle())
         }
         .buttonStyle(PressableStyle())
     }
@@ -91,18 +90,18 @@ struct ChoiceChip: View {
     let selected: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(emoji).font(.system(size: 20))
+        HStack(spacing: 7) {
+            Text(emoji).font(.system(size: 15))
             Text(title)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white)
                 .lineLimit(1)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 46)
-        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(selected ? Theme.chipSelected : Theme.chip))
+        .padding(.horizontal, 13)
+        .frame(height: 42)
+        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(selected ? Theme.chipSelected : Theme.chip))
         .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .stroke(selected ? Theme.hint : Theme.chipBorder, lineWidth: selected ? 1.5 : 1)
         )
         .scaleEffect(selected ? 1.02 : 1)
@@ -118,28 +117,33 @@ struct Pill: View {
     var count: Int? = nil
     var expanded: Bool? = nil
     var large: Bool = false
+    /// Priority shapes (▲ ● ▼) are drawn smaller than the time-of-day symbols.
+    var smallIcon: Bool = false
 
     var body: some View {
-        HStack(spacing: large ? 10 : 8) {
+        HStack(spacing: large ? 7 : 6) {
             if let icon = icon {
                 Image(systemName: icon)
-                    .font(.system(size: large ? 15 : 13, weight: .medium))
+                    .font(.system(size: smallIcon ? 9 : (large ? 12.5 : 11), weight: .medium))
             }
             Text(label)
-                .font(.system(size: large ? 17 : 14, weight: .medium))
-                .tracking(large ? 3 : 2.2)
+                .font(.system(size: large ? 12.5 : 12, weight: .medium))
+                .tracking(large ? 2.2 : 2)
                 .lineLimit(1)
+                .contentTransition(.numericText())
             if let expanded = expanded {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: large ? 14 : 12, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .rotationEffect(.degrees(expanded ? 0 : -90))
-                    .padding(.leading, 6)
+                    .padding(.leading, 7)
             }
         }
         .foregroundColor(.white)
-        .padding(.horizontal, large ? 18 : 14)
-        .padding(.vertical, large ? 9 : 7)
+        .padding(.leading, large ? 13 : 10)
+        .padding(.trailing, large ? (expanded == nil ? 11 : 15) : 8)
+        .frame(height: large ? 31 : 24)
         .background(Capsule().fill(color))
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: count)
     }
 
     private var label: String {
@@ -154,7 +158,7 @@ extension Pill {
     }
 
     init(priority: Priority, count: Int? = nil, expanded: Bool? = nil, large: Bool = false) {
-        self.init(icon: priority.symbol, text: priority.title, color: priority.pillColor, count: count, expanded: expanded, large: large)
+        self.init(icon: priority.symbol, text: priority.title, color: priority.pillColor, count: count, expanded: expanded, large: large, smallIcon: true)
     }
 }
 
@@ -167,23 +171,23 @@ struct DashedSlot: View {
         Button(action: action) {
             HStack {
                 Text(placeholder)
-                    .font(.system(size: 18))
-                    .foregroundColor(Color(hex: 0x8A8A8E))
+                    .font(.system(size: 14.5))
+                    .foregroundColor(Color(hex: 0x86868B))
                     .lineLimit(1)
                 Spacer()
                 Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(Color(hex: 0xC4C4C8))
-                    .frame(width: 30, height: 30)
+                    .frame(width: 20, height: 20)
                     .background(Circle().fill(Color(hex: 0x2A2A2D)))
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 12)
-            .frame(height: 58)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.leading, 14.5)
+            .padding(.trailing, 14)
+            .frame(height: 44)
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.4, dash: [6, 4.5]))
             )
         }
         .buttonStyle(PressableStyle())
@@ -195,7 +199,7 @@ struct DashedSlot: View {
 struct EmojiBadge: View {
     let emoji: String
     let color: Color
-    var size: CGFloat = 46
+    var size: CGFloat = 30
     var muted: Bool = false
 
     var body: some View {
@@ -208,29 +212,55 @@ struct EmojiBadge: View {
     }
 }
 
+/// Tick circle. Pops and sends out a ring when a task is completed.
 struct CheckCircle: View {
     let status: TaskStatus?
-    var size: CGFloat = 26
+    var size: CGFloat = 20
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ringScale: CGFloat = 1
+    @State private var ringOpacity: Double = 0
 
     var body: some View {
         ZStack {
+            Circle()
+                .stroke(Theme.hint, lineWidth: 2)
+                .scaleEffect(ringScale)
+                .opacity(ringOpacity)
             switch status {
             case .some(.done):
-                Circle().fill(Color.white)
-                Image(systemName: "checkmark")
-                    .font(.system(size: size * 0.46, weight: .heavy))
-                    .foregroundColor(.black)
+                ZStack {
+                    Circle().fill(Color.white)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: size * 0.5, weight: .heavy))
+                        .foregroundColor(.black)
+                }
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
             case .some(.skipped):
-                Circle().fill(Color(hex: 0x5C5C61))
-                Image(systemName: "xmark")
-                    .font(.system(size: size * 0.42, weight: .heavy))
-                    .foregroundColor(.white)
+                ZStack {
+                    Circle().fill(Color(hex: 0x5C5C61))
+                    Image(systemName: "xmark")
+                        .font(.system(size: size * 0.45, weight: .heavy))
+                        .foregroundColor(.white)
+                }
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
             case .none:
-                Circle().strokeBorder(Color.white, lineWidth: 2.2)
+                Circle().strokeBorder(Color.white, lineWidth: max(1.6, size * 0.09))
             }
         }
         .frame(width: size, height: size)
-        .animation(.spring(response: 0.28, dampingFraction: 0.6), value: status)
+        .animation(.spring(response: 0.32, dampingFraction: 0.55), value: status)
+        .onChange(of: status) { newValue in
+            guard newValue == .done, !reduceMotion else { return }
+            ringScale = 1
+            ringOpacity = 0.9
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.55)) {
+                    ringScale = 2.1
+                    ringOpacity = 0
+                }
+            }
+        }
     }
 }
 
@@ -250,33 +280,35 @@ struct TaskCard: View {
     @State private var pulse = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            EmojiBadge(emoji: emoji, color: color, size: 46, muted: status != nil)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 10) {
+            EmojiBadge(emoji: emoji, color: color, size: 30, muted: status != nil)
+            VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .strikethrough(status != nil, color: Theme.secondaryText)
                     .foregroundColor(status != nil ? Theme.secondaryText : .white)
                     .lineLimit(2)
                 if status == nil && !meta.isEmpty {
                     Text(meta)
-                        .font(.system(size: 15))
+                        .font(.system(size: 12))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                 }
             }
+            .padding(.vertical, 6)
             Spacer(minLength: 6)
             checkArea
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.card))
+        .padding(.leading, 11.5)
+        .padding(.trailing, 2)
+        .padding(.vertical, 1.5)
+        .frame(minHeight: 47)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(upNext && status == nil ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && status == nil ? 1.5 : 1)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture { onTap() }
         .animation(.easeInOut(duration: 0.25), value: status)
     }
@@ -286,14 +318,14 @@ struct TaskCard: View {
             if highlighted {
                 Circle()
                     .fill(Color(hex: 0x2B2545))
-                    .frame(width: 54, height: 54)
+                    .frame(width: 38, height: 38)
                     .scaleEffect(pulse ? 1.12 : 0.94)
                     .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
                     .onAppear { pulse = true }
             }
             CheckCircle(status: status)
         }
-        .frame(width: 56, height: 56)
+        .frame(width: 44, height: 44)
         .contentShape(Rectangle())
         .gesture(
             TapGesture(count: 2).onEnded { onSkip() }
@@ -304,22 +336,33 @@ struct TaskCard: View {
 
 // MARK: - Header bits
 
+/// Streak flame and completed-task orb with their counts. Both idle-animate.
 struct StreakBadges: View {
     let streak: Int
     let gems: Int
 
     var body: some View {
-        HStack(spacing: 16) {
-            HStack(spacing: 6) {
-                FlameIcon(size: 22)
-                Text("\(streak)").font(.system(size: 20, weight: .semibold))
+        HStack(spacing: 13) {
+            HStack(spacing: 7) {
+                LivingFlame(height: 21, aspect: 0.72, style: .soft, embers: true)
+                Text("\(streak)")
+                    .font(.system(size: 14, weight: .medium))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
-            HStack(spacing: 6) {
-                GemIcon(size: 26)
-                Text("\(gems)").font(.system(size: 20, weight: .semibold))
+            HStack(spacing: 9) {
+                LivingOrb(size: 17, twinkles: true)
+                Text("\(gems)")
+                    .font(.system(size: 14, weight: .medium))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
             }
         }
         .foregroundColor(.white)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: streak)
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: gems)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(streak) day streak, \(gems) tasks completed")
     }
 }
 
@@ -334,22 +377,44 @@ struct MenuPlusCapsule<MenuContent: View>: View {
                 menu()
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 19, weight: .bold))
-                    .frame(width: 52, height: 44)
+                    .font(.system(size: 17, weight: .bold))
+                    .frame(width: 49, height: 44)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel("More")
             Button {
                 Haptics.light()
                 onPlus()
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .medium))
-                    .frame(width: 52, height: 44)
+                    .font(.system(size: 20, weight: .regular))
+                    .frame(width: 49, height: 44)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel("Add")
         }
         .foregroundColor(.white)
-        .background(Capsule().fill(Theme.elevated))
+        .liquidGlass(in: Capsule())
+    }
+}
+
+/// Round glass button for a header ("new list").
+struct GlassCircleButton: View {
+    let systemName: String
+    var size: CGFloat = 44
+    var iconSize: CGFloat = 18
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: iconSize, weight: .medium))
+                .foregroundColor(.white)
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .liquidGlass(in: Circle())
     }
 }
 
@@ -359,10 +424,10 @@ struct SyncBadge: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundColor(color)
-            .frame(width: 34, height: 34)
-            .background(Circle().fill(Theme.elevated))
+            .frame(width: 30, height: 30)
+            .liquidGlass(in: Circle(), interactive: false)
             .accessibilityLabel(label)
     }
 
@@ -392,26 +457,25 @@ struct SyncBadge: View {
     }
 }
 
-/// Fades scrolled content out under the status bar.
+/// Fades scrolled content out under the status bar. Before iOS 26 it also reaches down behind a pinned header
+/// (on iOS 26 the scroll view's soft edge effect does that part).
 struct TopFade: View {
     var color: Color = Theme.background
+    /// Height of a pinned header below the status bar, if any.
+    var header: CGFloat = 0
 
-    private var topInset: CGFloat {
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-        let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
-        return window?.safeAreaInsets.top ?? 47
-    }
+    private var topInset: CGFloat { ScreenInsets.current.top }
 
     var body: some View {
+        let reach = (header > 0 && !GlassSupport.isLiquid) ? header + 16 : 14
+        let total = topInset + reach
         VStack(spacing: 0) {
             LinearGradient(stops: [
                 Gradient.Stop(color: color, location: 0),
-                Gradient.Stop(color: color, location: 0.62),
+                Gradient.Stop(color: color, location: header > 0 && !GlassSupport.isLiquid ? (topInset + header * 0.35) / total : 0.62),
                 Gradient.Stop(color: color.opacity(0), location: 1),
             ], startPoint: .top, endPoint: .bottom)
-            .frame(height: topInset + 14)
+            .frame(height: total)
             Spacer(minLength: 0)
         }
         .ignoresSafeArea()
@@ -423,7 +487,7 @@ struct SheetHandle: View {
     var body: some View {
         Capsule()
             .fill(Color.white.opacity(0.25))
-            .frame(width: 40, height: 5)
+            .frame(width: 36, height: 5)
             .padding(.top, 8)
     }
 }
@@ -433,8 +497,8 @@ struct FieldLabel: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 13, weight: .semibold))
-            .tracking(1.6)
+            .font(.system(size: 12, weight: .semibold))
+            .tracking(1.5)
             .foregroundColor(Theme.secondaryText)
     }
 }
@@ -446,11 +510,12 @@ struct SelectCapsule: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundColor(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
+            .padding(.horizontal, 13)
+            .frame(height: 32)
             .background(Capsule().fill(selected ? color : Theme.chip))
             .overlay(Capsule().stroke(selected ? Theme.hint : Theme.chipBorder, lineWidth: selected ? 1.5 : 1))
+            .animation(.easeInOut(duration: 0.2), value: selected)
     }
 }

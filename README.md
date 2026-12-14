@@ -2,6 +2,8 @@
 
 A native SwiftUI iPhone app (iOS 16.4+) with a dark, soft-serif look: routines split into Anytime / Morning / Afternoon / Evening, one-tap check-off with confetti, double-tap to skip, gentle streaks with collectible orbs, a visual focus timer, and a brain-dump planner that turns messy text or speech into a plan.
 
+On iOS 26 the floating buttons and the tab bar use Liquid Glass, and content scrolls softly under the pinned headers. The streak flame, the completed-tasks orb and the milestone orbs idle-animate. Turning on Reduce Motion in iPhone Settings stills them.
+
 Everything stays on the phone. There are no accounts, no paywall and no network calls.
 
 ## What's inside
@@ -42,7 +44,7 @@ If your provisioning profile is for one specific App ID, change the bundle ID to
 
 ## Build it yourself
 
-**With a Mac:** open `Orbit.xcodeproj`. Under Signing & Capabilities pick your Team, plug in your iPhone and press Run.
+**With a Mac:** open `Orbit.xcodeproj` in Xcode 26 or later (the iOS 26 SDK is needed for Liquid Glass). Under Signing & Capabilities pick your Team, plug in your iPhone and press Run.
 
 **Without a Mac (GitHub Actions):** push this folder to a GitHub repo. Then go to the Actions tab, choose **Build unsigned IPA** and click Run workflow. The IPA shows up as a downloadable artifact on the finished run (it uses a free macOS runner).
 

@@ -22,8 +22,7 @@ struct PlannerView: View {
             ScreenBackground(top: Theme.plumTop, reach: 0.6)
             VStack(spacing: 0) {
                 topBar
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .padding(.horizontal, 16)
                 if showResults {
                     resultsView
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -36,10 +35,10 @@ struct PlannerView: View {
                 VStack {
                     Spacer()
                     Text(message)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.black)
-                        .padding(.horizontal, 22)
-                        .frame(height: 50)
+                        .padding(.horizontal, 20)
+                        .frame(height: 42)
                         .background(Capsule().fill(Color.white))
                         .padding(.bottom, 120)
                 }
@@ -69,7 +68,7 @@ struct PlannerView: View {
 
     private var topBar: some View {
         HStack {
-            CircleIconButton(systemName: showResults ? "chevron.left" : "xmark", size: 46) {
+            CircleIconButton(systemName: showResults ? "chevron.left" : "xmark", size: 44) {
                 if showResults {
                     withAnimation(.easeInOut(duration: 0.3)) { showResults = false }
                 } else {
@@ -79,15 +78,14 @@ struct PlannerView: View {
             }
             Spacer()
             Text("BRAIN DUMP")
-                .font(.system(size: 16, weight: .semibold))
-                .tracking(2)
+                .font(.system(size: 13, weight: .semibold))
+                .tracking(1.6)
                 .foregroundColor(.white)
-                .padding(.horizontal, 20)
-                .frame(height: 44)
-                .background(Capsule().fill(Color.white.opacity(0.1)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .padding(.horizontal, 18)
+                .frame(height: 38)
+                .liquidGlass(in: Capsule(), interactive: false)
             Spacer()
-            Color.clear.frame(width: 46, height: 46)
+            Color.clear.frame(width: 44, height: 44)
         }
     }
 
@@ -100,26 +98,26 @@ struct PlannerView: View {
                     orb
                         .padding(.top, 40)
                     Text("Tell me everything you need to do. I'll turn it into a plan.")
-                        .font(AppFont.display(30))
+                        .font(AppFont.display(22))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 26)
-                        .padding(.top, 34)
+                        .padding(.horizontal, 36)
+                        .padding(.top, 36)
                     Text("Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
-                        .font(.system(size: 15))
+                        .font(.system(size: 13.5))
                         .foregroundColor(Theme.secondaryText)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 30)
-                        .padding(.top, 14)
+                        .padding(.horizontal, 36)
+                        .padding(.top, 12)
                     modeChips
-                        .padding(.top, 34)
+                        .padding(.top, 36)
                         .padding(.horizontal, 20)
                 }
             }
             .scrollDismissesKeyboard(.interactively)
             inputBar
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 10)
         }
     }
@@ -129,42 +127,43 @@ struct PlannerView: View {
             Circle()
                 .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x8F74F5).opacity(0.5), Color.clear]),
                                      center: .center, startRadius: 10, endRadius: 120))
-                .frame(width: 240, height: 240)
+                .frame(width: 190, height: 190)
                 .scaleEffect(speech.isRecording ? 1.15 : 1)
-            OrbView(palette: OrbPalette.of(7), size: 110, seed: 5)
-                .offset(y: float ? -6 : 6)
+            OrbView(palette: OrbPalette.of(7), size: 88, seed: 5, spinning: true)
+                .offset(y: float ? -5 : 5)
             Image(systemName: speech.isRecording ? "waveform" : "sparkles")
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(.white)
-                .offset(y: float ? -6 : 6)
+                .offset(y: float ? -5 : 5)
         }
-        .frame(height: 200)
+        .frame(height: 160)
         .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: float)
         .animation(.easeInOut(duration: 0.4), value: speech.isRecording)
         .onAppear { float = true }
     }
 
     private var modeChips: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 9) {
             ForEach(PlannerMode.allCases) { m in
                 Button {
                     Haptics.selection()
                     withAnimation(.easeInOut(duration: 0.2)) { mode = m }
                     inputFocused = true
                 } label: {
-                    HStack(spacing: 10) {
-                        Text(m.emoji).font(.system(size: 20))
+                    HStack(spacing: 8) {
+                        Text(m.emoji).font(.system(size: 15))
                         Text(m.title)
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 15, weight: .medium))
                             .foregroundColor(mode == m ? .white : Color(hex: 0xBDBDC2))
                         if mode == m {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(Theme.hint)
+                                .transition(.scale.combined(with: .opacity))
                         }
                     }
-                    .padding(.horizontal, 18)
-                    .frame(height: 50)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
                     .background(Capsule().fill(mode == m ? Theme.chipSelected : Color(hex: 0x1C1C1F)))
                     .overlay(Capsule().stroke(mode == m ? Theme.hint.opacity(0.8) : Color(hex: 0x2C2C30), lineWidth: 1))
                 }
@@ -177,12 +176,12 @@ struct PlannerView: View {
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("", text: $text, prompt: Text(mode.prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
-                .font(.system(size: 18))
+                .font(.system(size: 15.5))
                 .foregroundColor(.white)
                 .lineLimit(1...6)
                 .focused($inputFocused)
                 .padding(.vertical, 16)
-                .padding(.leading, 22)
+                .padding(.leading, 20)
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || speech.isRecording {
                 Button {
                     Haptics.medium()
@@ -192,35 +191,35 @@ struct PlannerView: View {
                     }
                     speech.toggle()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Image(systemName: speech.isRecording ? "stop.fill" : "waveform")
-                            .font(.system(size: 17, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                         Text(speech.isRecording ? "Stop" : "Speak")
-                            .font(.system(size: 18, weight: .bold))
+                            .font(.system(size: 15, weight: .bold))
                     }
                     .foregroundColor(.black)
-                    .padding(.horizontal, 20)
-                    .frame(height: 48)
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
                     .background(Capsule().fill(Color(hex: 0xF7F3EF)))
                 }
                 .buttonStyle(PressableStyle())
-                .padding(6)
+                .padding(9)
             } else {
                 Button {
                     makePlan()
                 } label: {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.black)
-                        .frame(width: 48, height: 48)
+                        .frame(width: 34, height: 34)
                         .background(Circle().fill(Color(hex: 0xF7F3EF)))
                 }
                 .buttonStyle(PressableStyle())
-                .padding(6)
+                .padding(9)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Color(hex: 0x1C1C1F)))
-        .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(Color(hex: 0x2C2C30), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x1C1C1F)))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color(hex: 0x2C2C30), lineWidth: 1))
     }
 
     private func makePlan() {
@@ -241,13 +240,13 @@ struct PlannerView: View {
     private var resultsView: some View {
         VStack(spacing: 0) {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(resultsTitle)
-                        .font(AppFont.display(34))
+                        .font(AppFont.display(28))
                         .foregroundColor(.white)
-                        .padding(.top, 26)
+                        .padding(.top, 24)
                     Text("Tap to leave anything out. You can tweak tasks later.")
-                        .font(.system(size: 16))
+                        .font(.system(size: 14.5))
                         .foregroundColor(Theme.secondaryText)
                         .padding(.bottom, 10)
                     ForEach($results) { $item in
@@ -263,7 +262,7 @@ struct PlannerView: View {
                     addToTodo()
                 } label: {
                     Text("Save to my To-do list instead")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
                         .padding(8)
                 }
@@ -290,31 +289,33 @@ struct PlannerView: View {
             Haptics.selection()
             item.wrappedValue.include.toggle()
         } label: {
-            HStack(spacing: 14) {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(abs(task.title.count * 7) % Pastel.allCases.count).color, size: 44, muted: !task.include)
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                EmojiBadge(emoji: task.emoji, color: Pastel.of(abs(task.title.count * 7) % Pastel.allCases.count).color, size: 30, muted: !task.include)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(task.include ? .white : Theme.tertiaryText)
                         .strikethrough(!task.include, color: Theme.tertiaryText)
                         .multilineTextAlignment(.leading)
                     Text(resultMeta(task))
-                        .font(.system(size: 14))
+                        .font(.system(size: 12))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer(minLength: 6)
                 if task.priority == .high || task.priority == .low {
                     Image(systemName: task.priority.symbol ?? "circle")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 26, height: 26)
+                        .frame(width: 22, height: 22)
                         .background(Circle().fill(task.priority.pillColor))
                 }
-                CheckCircle(status: task.include ? .done : nil, size: 24)
+                CheckCircle(status: task.include ? .done : nil, size: 20)
             }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+            .padding(.leading, 11.5)
+            .padding(.trailing, 13)
+            .padding(.vertical, 8.5)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         }
         .buttonStyle(PressableStyle())
     }

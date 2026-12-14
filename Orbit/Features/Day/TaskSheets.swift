@@ -27,7 +27,7 @@ struct TaskDetailSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.sheet)
-        .presentationCornerRadius(34)
+        .presentationCornerRadius(32)
         .sheet(item: $editing) { ctx in
             TaskEditor(task: ctx.task, isNew: false, date: ctx.date)
                 .environmentObject(store)
@@ -40,22 +40,22 @@ struct TaskDetailSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 headerBlock(task)
                 actions(task, status: status)
-                    .padding(.top, 22)
+                    .padding(.top, 18)
                 stepsBlock(task)
-                    .padding(.top, 28)
+                    .padding(.top, 24)
                 if !task.notes.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         FieldLabel(text: "Notes")
                         Text(task.notes)
-                            .font(.system(size: 17))
+                            .font(.system(size: 15.5))
                             .foregroundColor(.white.opacity(0.9))
                     }
-                    .padding(.top, 26)
+                    .padding(.top, 22)
                 }
                 Color.clear.frame(height: 30)
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 26)
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
         }
         .scrollDismissesKeyboard(.interactively)
         .confirmationDialog("Delete this task?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -78,25 +78,25 @@ struct TaskDetailSheet: View {
     }
 
     private func headerBlock(_ task: PlanTask) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 66)
+                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 52)
                 Spacer()
-                CircleIconButton(systemName: "pencil", size: 42) {
+                CircleIconButton(systemName: "pencil", size: 38) {
                     editing = EditorContext(task: task, isNew: false, date: date)
                 }
-                CircleIconButton(systemName: "trash", size: 42) {
+                CircleIconButton(systemName: "trash", size: 38) {
                     confirmDelete = true
                 }
             }
             Text(task.title)
-                .font(AppFont.display(32))
+                .font(AppFont.display(26))
                 .foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Pill(tod: task.timeOfDay)
                 Text(metaLine(task))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundColor(Theme.secondaryText)
                     .lineLimit(1)
             }
@@ -141,13 +141,15 @@ struct TaskDetailSheet: View {
                 if !task.subtasks.isEmpty {
                     let done = task.subtasks.filter { store.isSubtaskDone($0, of: task, on: date) }.count
                     Text("\(done)/\(task.subtasks.count)")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.secondaryText)
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: done)
                 }
             }
             if task.subtasks.isEmpty {
                 Text("Feeling stuck? Break it into steps so small they feel easy.")
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundColor(Theme.tertiaryText)
             }
             ForEach(task.subtasks) { sub in
@@ -156,37 +158,37 @@ struct TaskDetailSheet: View {
                     Haptics.selection()
                     store.toggleSubtask(sub, of: task, on: date)
                 } label: {
-                    HStack(spacing: 12) {
-                        CheckCircle(status: isDone ? .done : nil, size: 22)
+                    HStack(spacing: 11) {
+                        CheckCircle(status: isDone ? .done : nil, size: 20)
                         Text(sub.title)
-                            .font(.system(size: 17))
+                            .font(.system(size: 15))
                             .strikethrough(isDone, color: Theme.secondaryText)
                             .foregroundColor(isDone ? Theme.secondaryText : .white)
                             .multilineTextAlignment(.leading)
                         Spacer()
                     }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 50)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+                    .padding(.horizontal, 13)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
             }
-            HStack(spacing: 12) {
+            HStack(spacing: 11) {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(Theme.hint)
                 TextField("", text: $newStep, prompt: Text("Add a tiny step").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 17))
+                    .font(.system(size: 15))
                     .foregroundColor(.white)
                     .focused($stepFocused)
                     .submitLabel(.next)
                     .onSubmit { addStep(to: task) }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 50)
+            .padding(.horizontal, 13)
+            .frame(height: 44)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
             )
         }
@@ -213,12 +215,12 @@ struct ActionCapsule: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 14, weight: .bold))
-                Text(title).font(.system(size: 16, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 12.5, weight: .bold))
+                Text(title).font(.system(size: 15, weight: .semibold))
             }
             .foregroundColor(foreground)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(height: 42)
             .background(Capsule().fill(fill))
         }
         .buttonStyle(PressableStyle())
@@ -286,7 +288,7 @@ struct TaskEditor: View {
         VStack(spacing: 0) {
             topBar
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 22) {
                     titleBlock
                     if showEmojis { emojiGrid }
                     whenBlock
@@ -331,15 +333,15 @@ struct TaskEditor: View {
     private var topBar: some View {
         HStack {
             Button("Cancel") { dismiss() }
-                .font(.system(size: 17))
+                .font(.system(size: 16))
                 .foregroundColor(Theme.secondaryText)
             Spacer()
             Text(isNew ? "New task" : "Edit task")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
             Spacer()
             Button("Save") { save() }
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(canSave ? Theme.hint : Theme.tertiaryText)
                 .disabled(!canSave)
         }
@@ -353,17 +355,17 @@ struct TaskEditor: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) { showEmojis.toggle() }
             } label: {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 62)
+                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 50)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "pencil.circle.fill")
-                            .font(.system(size: 20))
+                            .font(.system(size: 17))
                             .foregroundStyle(Color.white, Theme.button)
                             .offset(x: 4, y: 4)
                     }
             }
             .buttonStyle(PressableStyle())
             TextField("", text: $task.title, prompt: Text("What do you need to do?").foregroundColor(Theme.tertiaryText))
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundColor(.white)
                 .focused($titleFocused)
                 .submitLabel(.done)
@@ -381,8 +383,8 @@ struct TaskEditor: View {
                     withAnimation(.easeInOut(duration: 0.2)) { showEmojis = false }
                 } label: {
                     Text(emoji)
-                        .font(.system(size: 25))
-                        .frame(width: 38, height: 38)
+                        .font(.system(size: 22))
+                        .frame(width: 36, height: 36)
                         .background(Circle().fill(task.emoji == emoji ? Theme.chipSelected : Color.clear))
                 }
                 .buttonStyle(.plain)
@@ -413,7 +415,7 @@ struct TaskEditor: View {
             }
             Toggle(isOn: $hasTime.animation(.easeInOut(duration: 0.2))) {
                 Text("Set a start time")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 15.5, weight: .medium))
                     .foregroundColor(.white)
             }
             .tint(Theme.accent)
@@ -443,8 +445,10 @@ struct TaskEditor: View {
                 FieldLabel(text: "How long")
                 Spacer()
                 Text(Day.duration(task.minutes))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
+                    .contentTransition(.numericText())
+                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: task.minutes)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -462,7 +466,7 @@ struct TaskEditor: View {
             }
             Stepper(value: $task.minutes, in: 1...600, step: 5) {
                 Text("Fine-tune")
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundColor(Theme.secondaryText)
             }
         }
@@ -497,9 +501,9 @@ struct TaskEditor: View {
                             }
                         } label: {
                             Text(Calendar.current.veryShortWeekdaySymbols[weekday - 1])
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.system(size: 13.5, weight: .semibold))
                                 .foregroundColor(.white)
-                                .frame(width: 38, height: 38)
+                                .frame(width: 34, height: 34)
                                 .background(Circle().fill(customDays.contains(weekday) ? Theme.chipSelected : Theme.chip))
                                 .overlay(Circle().stroke(customDays.contains(weekday) ? Theme.hint : Theme.chipBorder, lineWidth: 1))
                         }
@@ -522,7 +526,7 @@ struct TaskEditor: View {
                     } label: {
                         Circle()
                             .fill(pastel.color)
-                            .frame(width: 27, height: 27)
+                            .frame(width: 26, height: 26)
                             .overlay(
                                 Circle()
                                     .stroke(Color.white, lineWidth: task.color == pastel.rawValue ? 2.5 : 0)
@@ -542,42 +546,42 @@ struct TaskEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel(text: "Tiny steps")
             Text("Big task? Break it into small, doable steps.")
-                .font(.system(size: 14))
+                .font(.system(size: 13))
                 .foregroundColor(Theme.tertiaryText)
             ForEach(task.subtasks) { sub in
-                HStack(spacing: 12) {
+                HStack(spacing: 11) {
                     Circle()
                         .strokeBorder(Theme.secondaryText, lineWidth: 1.5)
-                        .frame(width: 20, height: 20)
+                        .frame(width: 18, height: 18)
                     Text(sub.title)
-                        .font(.system(size: 17))
+                        .font(.system(size: 15))
                         .foregroundColor(.white)
                     Spacer()
                     Button {
-                        task.subtasks.removeAll { $0.id == sub.id }
+                        withAnimation(.easeInOut(duration: 0.2)) { task.subtasks.removeAll { $0.id == sub.id } }
                     } label: {
                         Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 20))
+                            .font(.system(size: 18))
                             .foregroundColor(Theme.tertiaryText)
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
+                .padding(.horizontal, 13)
+                .frame(height: 44)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
             }
-            HStack(spacing: 12) {
+            HStack(spacing: 11) {
                 Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundColor(Theme.hint)
                 TextField("", text: $newStep, prompt: Text("Add a step").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 17))
+                    .font(.system(size: 15))
                     .foregroundColor(.white)
                     .submitLabel(.next)
                     .onSubmit { addStep() }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
+            .padding(.horizontal, 13)
+            .frame(height: 44)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
@@ -590,7 +594,7 @@ struct TaskEditor: View {
             FieldLabel(text: "Notes")
             TextEditor(text: $task.notes)
                 .scrollContentBackground(.hidden)
-                .font(.system(size: 17))
+                .font(.system(size: 15.5))
                 .foregroundColor(.white)
                 .frame(minHeight: 90)
                 .padding(10)

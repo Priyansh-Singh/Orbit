@@ -157,7 +157,7 @@ struct SlideToConfirm: View {
 
     @State private var offset: CGFloat = 0
     @State private var done = false
-    private let knob: CGFloat = 64
+    private let knob: CGFloat = 60
 
     var body: some View {
         GeometryReader { geo in
@@ -168,8 +168,9 @@ struct SlideToConfirm: View {
                     .padding(.leading, 4)
                     .opacity(done ? 0 : 1)
                 Text(title)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Color(hex: 0x9384E0))
+                    .modifier(Shimmer(active: !done))
                     .frame(maxWidth: .infinity)
                     .padding(.leading, knob)
                     .opacity(done ? 0 : Double(1 - min(1, offset / max(1, geo.size.width - knob))))
@@ -204,9 +205,9 @@ struct SlideToConfirm: View {
     private var knobView: some View {
         ZStack {
             Circle().fill(Color.black)
-            Circle().stroke(Color(hex: 0x7E6CD9), lineWidth: 6)
+            Circle().stroke(Color(hex: 0x7E6CD9), lineWidth: 5)
             Image(systemName: "chevron.right")
-                .font(.system(size: 24, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundColor(.white)
         }
         .frame(width: knob, height: knob)
@@ -240,7 +241,7 @@ final class PileScene: SKScene {
     }
 
     private func drop() {
-        let radius = max(24, min(32, size.width / 12))
+        let radius = max(22, min(30, size.width / 13.5))
         var delay: TimeInterval = 0.2
         for (emoji, color) in pending.shuffled() {
             let image = PileScene.ball(emoji: emoji, color: color, radius: radius)
@@ -274,4 +275,32 @@ final class PileScene: SKScene {
             text.draw(at: CGPoint(x: (size.width - bounds.width) / 2, y: (size.height - bounds.height) / 2))
         }
     }
+}
+
+/// A soft band of light that sweeps across text, hinting that it can be slid.
+struct Shimmer: ViewModifier {
+    var active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if active && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let phase = CGFloat((timeline.date.timeIntervalSinceReferenceDate / 2.6).truncatingRemainder(dividingBy: 1))
+                let center = phase * 1.6 - 0.3
+                content.overlay(
+                    LinearGradient(stops: [
+                        Gradient.Stop(color: Color.white.opacity(0), location: Shimmer.clamp(center - 0.15)),
+                        Gradient.Stop(color: Color.white.opacity(0.75), location: Shimmer.clamp(center)),
+                        Gradient.Stop(color: Color.white.opacity(0), location: Shimmer.clamp(center + 0.15)),
+                    ], startPoint: .leading, endPoint: .trailing)
+                    .mask(content)
+                )
+            }
+        } else {
+            content
+        }
+    }
+
+    static func clamp(_ x: CGFloat) -> CGFloat { min(1, max(0, x)) }
 }

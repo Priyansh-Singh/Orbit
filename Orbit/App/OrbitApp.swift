@@ -88,8 +88,8 @@ struct MainView: View {
             currentTab
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             BottomBar(tab: $tab, onPlanner: { showPlanner = true })
-                .padding(.horizontal, 18)
-                .padding(.bottom, 2)
+                .padding(.horizontal, 20)
+                .padding(.bottom, ScreenInsets.tabBarBottomPadding)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .overlay(alignment: .top) { toastView }
@@ -107,7 +107,7 @@ struct MainView: View {
         .onChange(of: focus.finishCount) { _ in
             store.addFocus(minutes: focus.sessionMinutes)
             Haptics.success()
-            withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = .focus }
         }
     }
 
@@ -158,18 +158,18 @@ struct BottomBar: View {
     @Binding var tab: MainTab
     var onPlanner: () -> Void
 
+    @Namespace private var pillSpace
+
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
-                item(.lists, glyph: AnyView(TodoGlyph(selected: tab == .lists)))
-                item(.day, glyph: AnyView(CalendarGlyph(day: Calendar.current.component(.day, from: Date()), selected: tab == .day)))
-                item(.focus, glyph: AnyView(FocusGlyph(selected: tab == .focus)))
-                item(.progress, glyph: AnyView(StatsGlyph(selected: tab == .progress)))
+                item(.lists) { TodoGlyph(selected: tab == .lists) }
+                item(.day) { CalendarGlyph(day: Calendar.current.component(.day, from: Date()), selected: tab == .day) }
+                item(.focus) { FocusGlyph(selected: tab == .focus) }
+                item(.progress) { StatsGlyph(selected: tab == .progress) }
             }
-            .padding(5)
-            .background(Capsule().fill(Color(hex: 0x1D1D1F)))
-            .overlay(Capsule().stroke(Color(hex: 0x2E2E30), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 4)
+            .padding(4.5)
+            .liquidGlass(in: Capsule())
             Button {
                 Haptics.soft()
                 onPlanner()
@@ -181,17 +181,24 @@ struct BottomBar: View {
         }
     }
 
-    private func item(_ t: MainTab, glyph: AnyView) -> some View {
+    private func item<Glyph: View>(_ t: MainTab, @ViewBuilder glyph: () -> Glyph) -> some View {
         Button {
             if tab != t {
                 Haptics.selection()
-                withAnimation(.easeInOut(duration: 0.2)) { tab = t }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { tab = t }
             }
         } label: {
-            glyph
+            glyph()
+                .scaleEffect(tab == t ? 1.06 : 1)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(Capsule().fill(tab == t ? Color(hex: 0x0A0A0B) : Color.clear))
+                .frame(height: 53)
+                .background {
+                    if tab == t {
+                        Capsule()
+                            .fill(Color.black.opacity(0.55))
+                            .matchedGeometryEffect(id: "selected-tab", in: pillSpace)
+                    }
+                }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -202,7 +209,7 @@ struct TodoGlyph: View {
     let selected: Bool
     var body: some View {
         Image(systemName: selected ? "checkmark.square.fill" : "checkmark.square")
-            .font(.system(size: 25, weight: .regular))
+            .font(.system(size: 24, weight: .regular))
             .foregroundColor(selected ? .white : Color(hex: 0x8E8E93))
     }
 }
@@ -264,28 +271,28 @@ struct TrophyToast: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Trophy unlocked!")
-                    .font(AppFont.display(30))
+                    .font(AppFont.display(24))
                     .foregroundColor(.white)
                 Text("Showing up \(streak) day\(streak == 1 ? "" : "s") in a row")
-                    .font(.system(size: 16))
+                    .font(.system(size: 14.5))
                     .foregroundColor(.white.opacity(0.9))
                 Capsule()
                     .fill(Color.white)
-                    .frame(height: 7)
-                    .padding(.top, 14)
+                    .frame(height: 5)
+                    .padding(.top, 12)
                     .padding(.trailing, 24)
             }
             Spacer(minLength: 0)
             VStack(spacing: 8) {
-                OrbView(palette: OrbPalette.of(milestone.palette), size: 78, seed: milestone.days, glow: false)
+                OrbView(palette: OrbPalette.of(milestone.palette), size: 68, seed: milestone.days, glow: false, spinning: true)
                 Text(milestone.name.uppercased())
-                    .font(.system(size: 12, weight: .semibold))
-                    .tracking(1.6)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(1.4)
                     .foregroundColor(.white.opacity(0.85))
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
         .background(
             RoundedRectangle(cornerRadius: 40, style: .continuous)
                 .fill(LinearGradient(colors: [Color(hex: 0x7A7681), Color(hex: 0x58508A)], startPoint: .top, endPoint: .bottom))

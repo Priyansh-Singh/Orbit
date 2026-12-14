@@ -25,24 +25,24 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Text("Settings")
-                        .font(AppFont.display(36))
+                        .font(AppFont.display(28))
                         .foregroundColor(.white)
                     Spacer()
-                    CircleIconButton(systemName: "xmark", size: 40) { dismiss() }
+                    CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
                 }
-                .padding(.top, 26)
+                .padding(.top, 24)
 
                 group(title: "You") {
                     TextField("", text: $name, prompt: Text("Your name").foregroundColor(Theme.tertiaryText))
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(.white)
                         .submitLabel(.done)
                         .onSubmit { store.setName(name) }
-                        .padding(.horizontal, 16)
-                        .frame(height: 52)
+                        .padding(.horizontal, 15)
+                        .frame(height: 46)
                 }
 
                 syncGroup
@@ -56,7 +56,7 @@ struct SettingsView: View {
                         divider
                         HStack {
                             Text("Remind me")
-                                .font(.system(size: 17))
+                                .font(.system(size: 15.5))
                                 .foregroundColor(.white)
                             Spacer()
                             Menu {
@@ -68,19 +68,19 @@ struct SettingsView: View {
                                     Text(leadText(store.settings.leadMinutes))
                                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
                                 }
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 15, weight: .medium))
                                 .foregroundColor(Theme.hint)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 52)
+                        .padding(.horizontal, 15)
+                        .frame(height: 46)
                         if store.notificationStatus == .denied {
                             divider
                             Button {
                                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                             } label: {
                                 Text("Notifications are off for Orbit. Open iPhone Settings")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(.system(size: 14, weight: .medium))
                                     .foregroundColor(Theme.hint)
                                     .multilineTextAlignment(.leading)
                                     .padding(16)
@@ -96,7 +96,7 @@ struct SettingsView: View {
                             set: { on in store.updateSettings { $0.gentleStreaks = on } }
                         ))
                         Text("One missed day won't break your streak. Life happens.")
-                            .font(.system(size: 14))
+                            .font(.system(size: 13))
                             .foregroundColor(Theme.tertiaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 16)
@@ -132,7 +132,7 @@ struct SettingsView: View {
                 }
 
                 Text("Orbit 1.0 · Everything stays on this iPhone.")
-                    .font(.system(size: 13))
+                    .font(.system(size: 12))
                     .foregroundColor(Theme.tertiaryText)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
@@ -195,15 +195,15 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         Image(systemName: cloudSymbol)
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: 18, weight: .medium))
                             .foregroundColor(cloud.isFailed ? Theme.danger : Theme.hint)
-                            .frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
+                            .frame(width: 26)
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(cloud.isOn ? "iCloud Drive sync is on" : "Sync with iCloud Drive")
-                                .font(.system(size: 17, weight: .medium))
+                                .font(.system(size: 15.5, weight: .medium))
                                 .foregroundColor(.white)
                             Text(cloud.statusText)
-                                .font(.system(size: 14))
+                                .font(.system(size: 13))
                                 .foregroundColor(cloud.isFailed ? Theme.danger : Theme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -212,7 +212,7 @@ struct SettingsView: View {
                             ProgressView().tint(.white)
                         }
                     }
-                    .padding(16)
+                    .padding(15)
                     divider
                     if cloud.isOn {
                         Button {
@@ -243,7 +243,7 @@ struct SettingsView: View {
                 }
             }
             Text("Pick a folder in iCloud Drive, like iCloud Drive › Orbit, then pick the same folder on your other devices. Changes from every device merge together.")
-                .font(.system(size: 13))
+                .font(.system(size: 12.5))
                 .foregroundColor(Theme.tertiaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
@@ -295,31 +295,31 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel(text: title)
             content()
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         }
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             Text(title)
-                .font(.system(size: 17))
+                .font(.system(size: 15.5))
                 .foregroundColor(.white)
         }
         .tint(Theme.accent)
-        .padding(.horizontal, 16)
-        .frame(height: 52)
+        .padding(.horizontal, 15)
+        .frame(height: 46)
     }
 
     private func rowLabel(_ title: String, icon: String, color: Color) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-            Text(title).font(.system(size: 17, weight: .medium))
+            Image(systemName: icon).font(.system(size: 14.5, weight: .semibold))
+            Text(title).font(.system(size: 15.5, weight: .medium))
             Spacer()
         }
         .foregroundColor(color)
-        .padding(.horizontal, 16)
-        .frame(height: 52)
+        .padding(.horizontal, 15)
+        .frame(height: 46)
         .contentShape(Rectangle())
     }
 

@@ -37,19 +37,23 @@ struct DayView: View {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
-                        header
-                        titleRow.padding(.top, 22)
-                        WeekStrip(selected: $selectedDate).padding(.top, 12)
-                        progressRow.padding(.top, 12)
-                        tips.padding(.top, 16)
-                        sections.padding(.top, 22)
-                        Color.clear.frame(height: 130)
+                        titleRow.padding(.top, 14)
+                        WeekStrip(selected: $selectedDate)
+                            .padding(.top, 13)
+                            .padding(.horizontal, -8)
+                        progressRow.padding(.top, 10)
+                        tips.padding(.top, 12)
+                        sections.padding(.top, 28)
+                        Color.clear.frame(height: 120)
                     }
                     .padding(.horizontal, 20)
                 }
+                .pinnedHeader {
+                    header.padding(.horizontal, 20)
+                }
                 .onAppear { runDemoHook(proxy) }
             }
-            TopFade()
+            TopFade(header: 44)
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
@@ -90,7 +94,7 @@ struct DayView: View {
                 } label: {
                     SyncBadge(state: cloud.state)
                 }
-                .padding(.leading, 8)
+                .padding(.leading, 4)
             }
             Spacer()
             MenuPlusCapsule {
@@ -113,26 +117,28 @@ struct DayView: View {
                 editor = EditorContext(task: newTask(for: .anytime), isNew: true, date: selectedDate)
             }
         }
-        .padding(.top, 6)
+        .frame(height: 44)
     }
 
     private var titleRow: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(weekdayTitle)
-                .font(AppFont.display(46))
+                .font(AppFont.display(31))
                 .foregroundColor(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .id(weekdayTitle)
+                .transition(.opacity.combined(with: .offset(y: 6)))
             Spacer()
             Button {
                 showDatePicker = true
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     Text(monthTitle)
-                        .font(.system(size: 17, weight: .medium))
-                        .tracking(1.2)
+                        .font(.system(size: 13, weight: .medium))
+                        .tracking(0.8)
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundColor(.white)
             }
@@ -156,12 +162,14 @@ struct DayView: View {
         if p.total > 0 || !Day.isToday(selectedDate) {
             HStack(spacing: 12) {
                 if p.total > 0 {
-                    ProgressCapsule(fraction: Double(p.done + p.skipped) / Double(max(1, p.total)))
-                        .frame(maxWidth: 140)
+                    ProgressCapsule(fraction: Double(p.done + p.skipped) / Double(max(1, p.total)), height: 5)
+                        .frame(maxWidth: 110)
                     Text(progressText(p.done, p.skipped, p.total))
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: p.done + p.skipped)
                 }
                 Spacer()
                 if !Day.isToday(selectedDate) {
@@ -170,11 +178,11 @@ struct DayView: View {
                         withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
                     } label: {
                         Text("Today")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 30)
-                            .background(Capsule().fill(Theme.elevated))
+                            .padding(.horizontal, 13)
+                            .frame(height: 28)
+                            .liquidGlass(in: Capsule())
                     }
                 }
             }
@@ -212,7 +220,7 @@ struct DayView: View {
         let list = activeTips
         if !list.isEmpty && Day.isToday(selectedDate) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     ForEach(list) { tip in
                         TipCard(title: tip.title, icon: tip.icon, color: tip.color,
                                 onTap: { runTip(tip.id) },
@@ -249,7 +257,7 @@ struct DayView: View {
     // MARK: Sections
 
     private var sections: some View {
-        VStack(alignment: .leading, spacing: 26) {
+        VStack(alignment: .leading, spacing: 16) {
             ForEach(TimeOfDay.allCases) { tod in
                 section(tod).id(tod)
             }
@@ -261,10 +269,10 @@ struct DayView: View {
         let visible = store.settings.showCompleted ? all : all.filter { store.status(of: $0, on: selectedDate) == nil }
         let isCollapsed = collapsed.contains(tod)
         let upNext = store.upNextTaskId(on: selectedDate)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 10) {
             Button {
                 Haptics.selection()
-                withAnimation(.easeInOut(duration: 0.25)) {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                     if isCollapsed { collapsed.remove(tod) } else { collapsed.insert(tod) }
                 }
             } label: {
@@ -274,6 +282,8 @@ struct DayView: View {
             if !isCollapsed {
                 ForEach(visible) { task in
                     row(task, upNext: upNext == task.id)
+                        .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
+                                                removal: .opacity))
                 }
                 DashedSlot(placeholder: tod.placeholder) {
                     editor = EditorContext(task: newTask(for: tod), isNew: true, date: selectedDate)
@@ -375,6 +385,7 @@ struct DayView: View {
 struct WeekStrip: View {
     @Binding var selected: Date
     @State private var dragX: CGFloat = 0
+    @Namespace private var selection
 
     var body: some View {
         let start = Day.startOfWeek(selected)
@@ -406,22 +417,33 @@ struct WeekStrip: View {
         let isToday = Day.isToday(day)
         return Button {
             Haptics.selection()
-            withAnimation(.easeInOut(duration: 0.2)) { selected = day }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selected = day }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 0) {
                 Text(Day.weekdayLetter(day))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold))
                     .foregroundColor(isSelected ? .white : Theme.secondaryText)
+                    .padding(.top, 9)
                 Text("\(Calendar.current.component(.day, from: day))")
-                    .font(AppFont.display(34))
+                    .font(AppFont.display(20))
                     .foregroundColor(isSelected ? .white : Color(hex: 0x8C8C91))
+                    .padding(.top, 5)
                 Capsule()
                     .fill(isToday ? (isSelected ? Color(hex: 0x6B6B70) : Theme.accent) : Color.clear)
-                    .frame(width: 30, height: 4)
+                    .frame(width: 28, height: 3)
+                    .padding(.top, 7)
+                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(isSelected ? Color(hex: 0x1A1A1C) : Color.clear))
+            .frame(height: 64)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(hex: 0x1A1A1C))
+                        .matchedGeometryEffect(id: "selected-day", in: selection)
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -438,18 +460,24 @@ struct ProgressCapsule: View {
     let fraction: Double
     var color: Color = Theme.accent
     var height: CGFloat = 6
+    var track: Color = Color(hex: 0x252528)
+
+    @State private var shown = false
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color(hex: 0x252528))
+                Capsule().fill(track)
                 Capsule()
                     .fill(color)
-                    .frame(width: max(height, geo.size.width * CGFloat(min(1, max(0, fraction)))))
+                    .frame(width: max(height, geo.size.width * CGFloat(shown ? min(1, max(0, fraction)) : 0)))
             }
         }
         .frame(height: height)
-        .animation(.easeInOut(duration: 0.4), value: fraction)
+        .animation(.spring(response: 0.55, dampingFraction: 0.85), value: fraction)
+        .onAppear {
+            withAnimation(.spring(response: 0.8, dampingFraction: 0.85).delay(0.15)) { shown = true }
+        }
     }
 }
 
@@ -465,26 +493,29 @@ struct TipCard: View {
             Button(action: onTap) {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: icon)
-                        .font(.system(size: 32, weight: .regular))
+                        .font(.system(size: 28, weight: .regular))
                         .foregroundColor(.black)
+                        .padding(.top, 4)
                     Spacer(minLength: 8)
                     Text(title)
-                        .font(.system(size: 19))
+                        .font(.system(size: 16))
                         .foregroundColor(Color(hex: 0x111111))
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(18)
-                .frame(width: 140, height: 140, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(color))
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 22)
+                .frame(width: 134, height: 134, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(color))
             }
             .buttonStyle(PressableStyle())
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.black.opacity(0.8))
-                    .padding(14)
+                    .padding(13)
             }
             .accessibilityLabel("Dismiss")
         }

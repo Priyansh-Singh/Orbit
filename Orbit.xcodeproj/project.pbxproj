@@ -12,6 +12,7 @@
 		94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */; };
 		EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D7B97C663B0F62FF107CE3 /* Components.swift */; };
 		659BEA14F566D545860BD41A /* Effects.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3AE0B4A30651DF8B0DE7811 /* Effects.swift */; };
+		7F04AFD85A72D2EF3798C104 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE8E802F733F8840A5652F85 /* Motion.swift */; };
 		5F65DE52DBD664D5F9ACCE72 /* OrbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EBB807121F32F811EA54F85 /* OrbView.swift */; };
 		2CC4D1F7C2D45C938CA18D8E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46BF14ADFE50B3F3339A248 /* Theme.swift */; };
 		A5E30D03201EBA5645D62DC1 /* DayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25C8E67B1D11CC67F5B6D864 /* DayView.swift */; };
@@ -32,6 +33,7 @@
 		730B4FCC68F8F8ED82BAD1C8 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2CEE1B860EACD915D5248A4 /* Sync.swift */; };
 		DACD7F24ED61C9E65F05DC1E /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */; };
 		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
+		C9DA811EAC14B7418172F997 /* OrbitSerifDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9F18AD2FCFBA9996D58313D0 /* OrbitSerifDisplay-Bold.ttf */; };
 		3D3B4C33B0A03552CCF513C0 /* OrbitSerifDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 60C5855FBBB53A43F463D132 /* OrbitSerifDisplay-Regular.ttf */; };
 		BDDAF4DB101DB6240CC7B306 /* OrbitSerifText-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3074CE7A59246514C420C34C /* OrbitSerifText-Regular.ttf */; };
 /* End PBXBuildFile section */
@@ -43,6 +45,7 @@
 		1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncSelfTest.swift"; sourceTree = "<group>"; };
 		26D7B97C663B0F62FF107CE3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components.swift"; sourceTree = "<group>"; };
 		E3AE0B4A30651DF8B0DE7811 /* Effects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Effects.swift"; sourceTree = "<group>"; };
+		CE8E802F733F8840A5652F85 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Motion.swift"; sourceTree = "<group>"; };
 		3EBB807121F32F811EA54F85 /* OrbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbView.swift"; sourceTree = "<group>"; };
 		F46BF14ADFE50B3F3339A248 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		25C8E67B1D11CC67F5B6D864 /* DayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DayView.swift"; sourceTree = "<group>"; };
@@ -65,6 +68,7 @@
 		110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncMerge.swift"; sourceTree = "<group>"; };
 		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		135028707955DEF73F89F30B /* OFL-Fraunces.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Fraunces.txt"; sourceTree = "<group>"; };
+		9F18AD2FCFBA9996D58313D0 /* OrbitSerifDisplay-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OrbitSerifDisplay-Bold.ttf"; sourceTree = "<group>"; };
 		60C5855FBBB53A43F463D132 /* OrbitSerifDisplay-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OrbitSerifDisplay-Regular.ttf"; sourceTree = "<group>"; };
 		3074CE7A59246514C420C34C /* OrbitSerifText-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OrbitSerifText-Regular.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -124,6 +128,7 @@
 			children = (
 				26D7B97C663B0F62FF107CE3,
 				E3AE0B4A30651DF8B0DE7811,
+				CE8E802F733F8840A5652F85,
 				3EBB807121F32F811EA54F85,
 				F46BF14ADFE50B3F3339A248,
 			);
@@ -222,6 +227,7 @@
 			isa = PBXGroup;
 			children = (
 				135028707955DEF73F89F30B,
+				9F18AD2FCFBA9996D58313D0,
 				60C5855FBBB53A43F463D132,
 				3074CE7A59246514C420C34C,
 			);
@@ -287,6 +293,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */,
+				C9DA811EAC14B7418172F997 /* OrbitSerifDisplay-Bold.ttf in Resources */,
 				3D3B4C33B0A03552CCF513C0 /* OrbitSerifDisplay-Regular.ttf in Resources */,
 				BDDAF4DB101DB6240CC7B306 /* OrbitSerifText-Regular.ttf in Resources */,
 			);
@@ -304,6 +311,7 @@
 				94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */,
 				EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */,
 				659BEA14F566D545860BD41A /* Effects.swift in Sources */,
+				7F04AFD85A72D2EF3798C104 /* Motion.swift in Sources */,
 				5F65DE52DBD664D5F9ACCE72 /* OrbView.swift in Sources */,
 				2CC4D1F7C2D45C938CA18D8E /* Theme.swift in Sources */,
 				A5E30D03201EBA5645D62DC1 /* DayView.swift in Sources */,

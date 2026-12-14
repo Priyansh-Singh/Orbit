@@ -12,24 +12,24 @@ struct FocusView: View {
             ScreenBackground(top: Theme.purpleTop, reach: 0.5)
             VStack(spacing: 0) {
                 topButtons
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
+                    .padding(.horizontal, 16)
                 titleBlock
-                    .padding(.top, 26)
-                Spacer(minLength: 12)
+                    .padding(.top, 49)
                 FocusDial(fraction: focus.dialFraction,
                           centerValue: centerValue,
                           centerLabel: centerLabel,
                           interactive: focus.phase == .idle,
+                          running: focus.phase == .running,
                           minutes: $focus.minutes)
-                    .frame(width: 300, height: 300)
+                    .frame(width: 242, height: 242)
+                    .padding(.top, 45)
                 controls
-                    .padding(.top, 30)
+                    .padding(.top, 20)
                 Text(todayLine)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundColor(Theme.tertiaryText)
-                    .padding(.top, 18)
-                Spacer(minLength: 120)
+                    .padding(.top, 16)
+                Spacer(minLength: 100)
             }
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
@@ -90,22 +90,24 @@ struct FocusView: View {
     }
 
     private var titleBlock: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if focus.taskId != nil {
                 Text(focus.emoji)
-                    .font(.system(size: 30))
+                    .font(.system(size: 24))
                 Text(focus.label)
-                    .font(AppFont.display(36))
+                    .font(AppFont.display(28))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .padding(.horizontal, 30)
             } else {
                 Text(focus.phase == .finished ? "Nice focus ✨" : "Focus")
-                    .font(AppFont.display(56))
+                    .font(AppFont.display(36))
                     .foregroundColor(.white)
             }
         }
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.3), value: focus.taskId)
     }
 
     // MARK: Dial text
@@ -188,7 +190,7 @@ struct FocusView: View {
                     focus.reset()
                 } label: {
                     Text("Start another")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
                         .padding(10)
                 }
@@ -211,13 +213,26 @@ struct FocusDial: View {
     let centerValue: String
     let centerLabel: String
     let interactive: Bool
+    var running: Bool = false
     @Binding var minutes: Int
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
 
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            let ring = size * 0.15
+            let ring = size * 0.149
             ZStack {
+                Circle()
+                    .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
+                                         center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
+                    .frame(width: size * 1.3, height: size * 1.3)
+                    .scaleEffect(breathe ? 1.04 : 0.96)
+                    .opacity(running ? (breathe ? 1 : 0.55) : 0)
+                    .animation(running && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
+                    .animation(.easeInOut(duration: 0.5), value: running)
+                    .allowsHitTesting(false)
                 Circle()
                     .fill(LinearGradient(colors: [Color(hex: 0x3A2E5E), Color(hex: 0x2A2246)], startPoint: .top, endPoint: .bottom))
                 Circle()
@@ -232,19 +247,23 @@ struct FocusDial: View {
                     .stroke(Color(hex: 0x6E5BD0).opacity(0.75), lineWidth: 1.2)
                 handle(size: size, ring: ring)
                 labels(size: size, ring: ring)
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     Text(centerValue)
-                        .font(AppFont.display(size * 0.25))
+                        .font(AppFont.display(size * 0.215))
                         .foregroundColor(.white)
                         .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: running))
+                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: centerValue)
                     Text(centerLabel)
-                        .font(.system(size: size * 0.06, weight: .medium))
-                        .tracking(1)
+                        .font(.system(size: size * 0.074, weight: .medium))
+                        .tracking(0.6)
                         .foregroundColor(.white)
                 }
             }
             .frame(width: size, height: size)
             .contentShape(Circle())
+            .onAppear { breathe = running }
+            .onChange(of: running) { on in breathe = on }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
@@ -329,15 +348,16 @@ struct TopCapsule: View {
     var active: Bool = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-            Text(title).font(.system(size: 18, weight: .medium)).lineLimit(1)
+        HStack(spacing: 7) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.system(size: 17, weight: .medium)).lineLimit(1)
         }
         .foregroundColor(.white)
-        .padding(.horizontal, 18)
-        .frame(height: 46)
-        .background(Capsule().fill(active ? Color(hex: 0x6A57C8) : Color(hex: 0x4D3F6B).opacity(0.85)))
-        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .padding(.leading, 17)
+        .padding(.trailing, 19)
+        .frame(height: 44)
+        .contentShape(Capsule())
+        .liquidGlass(in: Capsule(), tint: active ? Color(hex: 0x6A57C8).opacity(0.75) : nil)
     }
 }
 
@@ -348,16 +368,16 @@ struct FocusButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 14) {
                 Text(title)
-                    .font(.system(size: 21, weight: .bold))
+                    .font(.system(size: 17, weight: .bold))
                     .lineLimit(1)
                 Image(systemName: icon)
-                    .font(.system(size: 19, weight: .bold))
+                    .font(.system(size: 16, weight: .bold))
             }
             .foregroundColor(.white)
             .padding(.horizontal, 30)
-            .frame(height: 56)
+            .frame(height: 48)
             .background(Capsule().fill(Color(hex: 0x2F2929)))
         }
         .buttonStyle(PressableStyle())
@@ -371,11 +391,11 @@ struct SmallRoundButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(Color(hex: 0x1F1D24)))
-                .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 1))
+                .frame(width: 48, height: 48)
+                .contentShape(Circle())
+                .liquidGlass(in: Circle())
         }
         .buttonStyle(PressableStyle())
     }

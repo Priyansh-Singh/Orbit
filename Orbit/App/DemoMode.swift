@@ -17,7 +17,7 @@ enum Demo {
         switch name {
         case "lists": return .lists
         case "focus", "focus-running": return .focus
-        case "progress": return .progress
+        case "progress", "progress-scroll": return .progress
         default: return .day
         }
     }

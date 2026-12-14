@@ -5,12 +5,20 @@ set -uo pipefail
 OUT="${1:-shots}"
 mkdir -p "$OUT"
 
+# iPhone 16e has the same 390x844pt screen and safe areas as an iPhone 13, on the newest iOS runtime.
 UDID=$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
+import json, re, sys
 devices = json.load(sys.stdin)["devices"]
-phones = [d for runtime, ds in devices.items() if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
-pick = [d for d in phones if d["name"] == "iPhone 16 Pro"] or [d for d in phones if "Pro" in d["name"] and "Max" not in d["name"]] or phones
-print(pick[0]["udid"])')
+def version(runtime):
+    m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+phones = []
+for runtime in sorted(devices, key=version, reverse=True):
+    if "iOS" in runtime:
+        phones += [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+pick = [d for d in phones if d["name"] == "iPhone 16e"] or [d for d in phones if d["name"] == "iPhone 17e"] or phones
+print(pick[0]["udid"])
+print(pick[0]["name"], file=sys.stderr)')
 echo "Simulator: $UDID"
 
 xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Debug -sdk iphonesimulator \
@@ -28,14 +36,26 @@ xcrun simctl install "$UDID" "$APP" || exit 1
 echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
-SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast detail editor lists focus focus-running progress planner planner-results mood settings"
+SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast detail editor lists focus focus-running progress progress-scroll planner planner-results mood settings"
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
   xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
   sleep 4
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
-  sips -Z 1300 "$OUT/$s.png" >/dev/null 2>&1
   echo "captured $s"
+done
+
+# Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
+for s in progress day; do
+  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+  xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
+  sleep 4
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$s.mp4" >/dev/null 2>&1 &
+  REC=$!
+  sleep 6
+  kill -INT "$REC" 2>/dev/null
+  wait "$REC" 2>/dev/null
+  echo "recorded $s.mp4"
 done
 
 # Any crash reports from the simulator end up on the host.

@@ -36,15 +36,32 @@ struct OrbPalette {
     static func of(_ index: Int) -> OrbPalette { all[max(0, min(all.count - 1, index))] }
 }
 
-/// Marbled sphere used for milestones.
+/// Marbled sphere used for milestones. When `spinning`, the marbling slowly turns and the orb floats.
 struct OrbView: View {
     var palette: OrbPalette
     var size: CGFloat
     var seed: Int = 0
     var glow: Bool = true
+    var spinning: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
+        if spinning && !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                sphere(turn: t * 9, shine: t)
+                    .offset(y: size * 0.035 * CGFloat(sin(t * 1.35)))
+            }
+        } else {
+            sphere(turn: 0, shine: 0)
+        }
+    }
+
+    private func sphere(turn: Double, shine: Double) -> some View {
+        let hx = 0.7 + 0.06 * CGFloat(sin(shine * 0.6))
+        let hy = 0.8 + 0.04 * CGFloat(cos(shine * 0.45))
+        return ZStack {
             Circle()
                 .fill(RadialGradient(gradient: Gradient(colors: palette.colors),
                                      center: UnitPoint(x: 0.66, y: 0.74),
@@ -56,11 +73,13 @@ struct OrbView: View {
                                      startRadius: size * 0.2,
                                      endRadius: size * 0.68))
             swirls
+                .rotationEffect(.degrees(turn))
             SpeckShape(seed: seed + 3, count: 24)
                 .fill(Color.white.opacity(0.9))
+                .rotationEffect(.degrees(turn))
             Circle()
                 .fill(RadialGradient(gradient: Gradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0)]),
-                                     center: UnitPoint(x: 0.7, y: 0.8),
+                                     center: UnitPoint(x: hx, y: hy),
                                      startRadius: 0,
                                      endRadius: size * 0.36))
         }
@@ -190,65 +209,33 @@ struct LockedOrb: View {
     }
 }
 
-struct GemIcon: View {
-    var size: CGFloat = 26
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0xB3E8E4), Color(hex: 0x3F8E92), Color(hex: 0x1D4A50)]),
-                                     center: UnitPoint(x: 0.38, y: 0.32),
-                                     startRadius: 0,
-                                     endRadius: size * 0.62))
-            Sparkle4()
-                .fill(Color.white.opacity(0.85))
-                .frame(width: size * 0.42, height: size * 0.42)
-            Sparkle4()
-                .fill(Color(hex: 0xBFF3EF))
-                .frame(width: size * 0.18, height: size * 0.18)
-                .offset(x: size * 0.46, y: -size * 0.44)
-            Sparkle4()
-                .fill(Color(hex: 0xBFF3EF))
-                .frame(width: size * 0.13, height: size * 0.13)
-                .offset(x: -size * 0.52, y: size * 0.32)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-struct FlameIcon: View {
-    var size: CGFloat = 22
-
-    var body: some View {
-        Image(systemName: "flame.fill")
-            .font(.system(size: size, weight: .regular))
-            .foregroundStyle(
-                LinearGradient(colors: [Color(hex: 0xEDE6FF), Color(hex: 0xA08AF7), Color(hex: 0x6A50DA)],
-                               startPoint: .bottom, endPoint: .top)
-            )
-    }
-}
-
-/// Round button on the right of the tab bar: opens the brain-dump planner.
+/// Round glass button on the right of the tab bar: opens the brain-dump planner.
+/// The orb inside slowly swirls and its sparkles twinkle.
 struct PlannerOrbGlyph: View {
     var size: CGFloat = 62
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(Color(hex: 0x1D1D1F))
-                .overlay(Circle().stroke(Color(hex: 0x2E2E30), lineWidth: 1))
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0xEDE7FF), Color(hex: 0xA58EFA), Color(hex: 0x6A4FE0)]),
-                                     center: UnitPoint(x: 0.35, y: 0.3),
-                                     startRadius: 0,
-                                     endRadius: size * 0.55))
-                .frame(width: size * 0.8, height: size * 0.8)
-                .shadow(color: Color(hex: 0x8F75F5).opacity(0.55), radius: 10)
-            Image(systemName: "sparkles")
-                .font(.system(size: size * 0.34, weight: .semibold))
-                .foregroundColor(.white)
+        let still = reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+            let t = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0xEDE7FF), Color(hex: 0xA58EFA), Color(hex: 0x6A4FE0)]),
+                                         center: UnitPoint(x: 0.36 + 0.1 * CGFloat(cos(t * 0.8)), y: 0.32 + 0.1 * CGFloat(sin(t * 0.8))),
+                                         startRadius: 0,
+                                         endRadius: size * 0.55))
+                    .frame(width: size * 0.78, height: size * 0.78)
+                    .shadow(color: Color(hex: 0x8F75F5).opacity(0.5 + 0.15 * sin(t * 1.4)), radius: 9 + 3 * CGFloat(sin(t * 1.4)))
+                Image(systemName: "sparkles")
+                    .font(.system(size: size * 0.31, weight: .semibold))
+                    .foregroundColor(.white)
+                    .scaleEffect(1 + 0.09 * CGFloat(max(0, sin(t * 2.1))))
+                    .rotationEffect(.degrees(6 * sin(t * 1.05)))
+            }
+            .frame(width: size, height: size)
         }
-        .frame(width: size, height: size)
+        .liquidGlass(in: Circle())
     }
 }

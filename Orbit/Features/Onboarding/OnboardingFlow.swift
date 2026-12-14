@@ -149,37 +149,37 @@ struct WelcomeStep: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        OrbView(palette: OrbPalette.of(0), size: 150, seed: 2)
+                        OrbView(palette: OrbPalette.of(0), size: 124, seed: 2, spinning: true)
                             .scaleEffect(appear ? 1 : 0.6)
                             .opacity(appear ? 1 : 0)
                         Spacer()
                     }
-                    .padding(.top, 50)
-                    .padding(.bottom, 44)
+                    .padding(.top, 36)
+                    .padding(.bottom, 38)
                     Text("A calmer way\nto plan your day")
-                        .font(AppFont.display(42))
+                        .font(AppFont.display(36))
                         .foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Orbit turns your day into small, visual steps. Built for busy, wonderful brains.")
-                        .font(.system(size: 18))
+                        .font(.system(size: 17))
                         .foregroundColor(.white.opacity(0.9))
-                        .padding(.top, 18)
+                        .padding(.top, 16)
                         .fixedSize(horizontal: false, vertical: true)
                     FieldLabel(text: "What should we call you?")
-                        .padding(.top, 40)
-                        .padding(.bottom, 10)
+                        .padding(.top, 34)
+                        .padding(.bottom, 9)
                     TextField("", text: $name, prompt: Text("Your name").foregroundColor(Theme.tertiaryText))
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundColor(.white)
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .submitLabel(.continue)
                         .focused($focused)
                         .onSubmit { onNext() }
-                        .padding(.horizontal, 18)
-                        .frame(height: 56)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.chip))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
                     Button {
                         focused = false
                         showRestorePicker = true
@@ -192,11 +192,11 @@ struct WelcomeStep: View {
                             }
                             Text("Already use Orbit? Restore from iCloud Drive")
                         }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(Theme.hint)
                     }
                     .disabled(restoring)
-                    .padding(.top, 22)
+                    .padding(.top, 20)
                     Spacer(minLength: 140)
                 }
                 .padding(.horizontal, 22)
@@ -207,7 +207,7 @@ struct WelcomeStep: View {
                 onNext()
             }
             .padding(.horizontal, 22)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
         }
         .onAppear {
             withAnimation(.spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { appear = true }
@@ -254,19 +254,19 @@ struct RoutineStep: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     BackChevron(action: onBack)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 10)
                     Pill(tod: tod)
                     Text("Build your\n\(tod.label.lowercased()) routine")
-                        .font(AppFont.display(40))
+                        .font(AppFont.display(36))
                         .foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 26)
+                        .padding(.top, 19)
                     Text("Pick what fits your \(tod.label.lowercased()). You can change it later.")
-                        .font(.system(size: 18))
+                        .font(.system(size: 17))
                         .foregroundColor(.white.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 18)
-                    FlowLayout(spacing: 14, lineSpacing: 14) {
+                        .padding(.top, 16)
+                    FlowLayout(spacing: 14, lineSpacing: 16) {
                         ForEach(Catalog.items(for: tod)) { item in
                             Button {
                                 toggle(item.id)
@@ -276,15 +276,15 @@ struct RoutineStep: View {
                             .buttonStyle(PressableStyle())
                         }
                     }
-                    .padding(.top, 34)
-                    Spacer(minLength: 130)
+                    .padding(.top, 29)
+                    Spacer(minLength: 120)
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
             bottomButton
                 .padding(.horizontal, 22)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
         }
     }
 
@@ -320,10 +320,11 @@ struct BackChevron: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "chevron.left")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.white.opacity(0.85))
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.white.opacity(0.08)))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white.opacity(0.9))
+                .frame(width: 36, height: 36)
+                .contentShape(Circle())
+                .liquidGlass(in: Circle())
         }
         .buttonStyle(PressableStyle())
     }
@@ -359,7 +360,7 @@ struct CelebrateStep: View {
             VStack {
                 Spacer()
                 Text("Great plan! I've added\nthem to your day.")
-                    .font(AppFont.display(36))
+                    .font(AppFont.display(28))
                     .multilineTextAlignment(.center)
                     .foregroundColor(.white)
                     .padding(.horizontal, 24)
@@ -370,7 +371,7 @@ struct CelebrateStep: View {
             }
             GlassButton(title: "Continue", action: onNext)
                 .padding(.horizontal, 22)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
         }
         .onAppear {
             Haptics.success()
@@ -393,44 +394,44 @@ struct NotificationPrompt: View {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 0) {
                 fakeNotification
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 32)
                 Text("Never miss a task! Turn on notifications")
-                    .font(AppFont.display(32))
+                    .font(AppFont.display(24))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("We'll nudge you with gentle reminders, so you can stay on top of your day.")
-                    .font(.system(size: 18))
+                    .font(.system(size: 16))
                     .foregroundColor(.white.opacity(0.9))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
+                    .padding(.top, 12)
                 Button(action: onAllow) {
                     Text("Allow notifications")
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(.black)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 56)
+                        .frame(height: 44)
                         .background(Capsule().fill(Color(hex: 0xF7F3EF)))
                 }
                 .buttonStyle(PressableStyle())
-                .padding(.top, 28)
+                .padding(.top, 22)
                 Button(action: onSkip) {
                     Text("Skip for now")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .underline()
                         .foregroundColor(.white)
                         .padding(10)
                 }
-                .padding(.top, 12)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 30)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 26)
+            .padding(.top, 26)
+            .padding(.bottom, 14)
             .background(
-                RoundedRectangle(cornerRadius: 44, style: .continuous)
+                RoundedRectangle(cornerRadius: 40, style: .continuous)
                     .fill(Color(hex: 0x19191B))
-                    .overlay(RoundedRectangle(cornerRadius: 44, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).stroke(Color.white.opacity(0.06), lineWidth: 1))
                     .ignoresSafeArea(edges: .bottom)
             )
             .padding(.horizontal, 8)
@@ -443,27 +444,27 @@ struct NotificationPrompt: View {
 
     private var fakeNotification: some View {
         ZStack(alignment: .top) {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .fill(Color(hex: 0x1F1F22))
-                .frame(height: 70)
-                .padding(.horizontal, 30)
-                .offset(y: 22)
-            HStack(spacing: 14) {
-                EmojiBadge(emoji: sample.0, color: Color(hex: 0x6E9FC9), size: 48)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(sample.1).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    Text("Starts in 10 mins").font(.system(size: 15)).foregroundColor(.white.opacity(0.85))
+                .frame(height: 58)
+                .padding(.horizontal, 26)
+                .offset(y: 18)
+            HStack(spacing: 12) {
+                EmojiBadge(emoji: sample.0, color: Color(hex: 0x6E9FC9), size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(sample.1).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                    Text("Starts in 10 mins").font(.system(size: 13.5)).foregroundColor(.white.opacity(0.85))
                 }
                 Spacer()
                 Text("Now")
-                    .font(.system(size: 14))
+                    .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.7))
                     .frame(maxHeight: .infinity, alignment: .top)
             }
-            .padding(16)
-            .frame(height: 80)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x121213)))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(hex: 0x2A2A2C), lineWidth: 1))
+            .padding(14)
+            .frame(height: 66)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color(hex: 0x121213)))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color(hex: 0x2A2A2C), lineWidth: 1))
         }
     }
 }
@@ -481,16 +482,16 @@ struct ListsPickerStep: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     BackChevron(action: onBack)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 14)
                     Text("Create your first lists")
-                        .font(AppFont.display(40))
+                        .font(AppFont.display(36))
                         .foregroundColor(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Pick a few lists for tasks you'll add later.")
-                        .font(.system(size: 18))
+                        .font(.system(size: 17))
                         .foregroundColor(.white.opacity(0.92))
-                        .padding(.top, 18)
-                    FlowLayout(spacing: 14, lineSpacing: 14) {
+                        .padding(.top, 14)
+                    FlowLayout(spacing: 14, lineSpacing: 16) {
                         ForEach(Catalog.lists) { template in
                             Button {
                                 Haptics.selection()
@@ -501,11 +502,11 @@ struct ListsPickerStep: View {
                             .buttonStyle(PressableStyle())
                         }
                     }
-                    .padding(.top, 34)
-                    Spacer(minLength: 130)
+                    .padding(.top, 30)
+                    Spacer(minLength: 120)
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
             Group {
                 if selection.isEmpty {
@@ -515,7 +516,7 @@ struct ListsPickerStep: View {
                 }
             }
             .padding(.horizontal, 22)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
         }
     }
 

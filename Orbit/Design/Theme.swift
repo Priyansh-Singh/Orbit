@@ -60,8 +60,15 @@ enum Theme {
 enum AppFont {
     static let displayName = "OrbitSerifDisplay-Regular"
     static let textName = "OrbitSerifText-Regular"
+    static let boldName = "OrbitSerifDisplay-Bold"
     private static let hasDisplay = UIFont(name: displayName, size: 12) != nil
     private static let hasText = UIFont(name: textName, size: 12) != nil
+    private static let hasBold = UIFont(name: boldName, size: 12) != nil
+
+    /// Heavy serif for big counters (streak, completed).
+    static func number(_ size: CGFloat) -> Font {
+        hasBold ? Font.custom(boldName, fixedSize: size) : Font.system(size: size, weight: .bold, design: .serif)
+    }
 
     /// Big, soft serif used for headings.
     static func display(_ size: CGFloat) -> Font {

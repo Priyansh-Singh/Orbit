@@ -14,26 +14,35 @@ struct JourneyView: View {
     var body: some View {
         ZStack(alignment: .top) {
             ScreenBackground(top: Theme.silverTop, reach: 0.4)
-            TopFade(color: Theme.silverTop).zIndex(1)
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                        .padding(.horizontal, 20)
-                        .padding(.top, 6)
-                    milestoneCarousel
-                        .padding(.top, 26)
-                    statsCard
-                        .padding(.horizontal, 20)
-                        .padding(.top, 28)
-                    weekCard
-                        .padding(.horizontal, 20)
-                        .padding(.top, 36)
-                    moodCard
-                        .padding(.horizontal, 20)
-                        .padding(.top, 20)
-                    Color.clear.frame(height: 140)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        milestoneCarousel
+                            .padding(.top, 24)
+                        statsCard
+                            .padding(.horizontal, 16)
+                            .padding(.top, 26)
+                            .id("stats")
+                        weekCard
+                            .padding(.horizontal, 16)
+                            .padding(.top, 28)
+                        moodCard
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
+                        Color.clear.frame(height: 130)
+                    }
+                }
+                .pinnedHeader {
+                    header.padding(.horizontal, 16)
+                }
+                .onAppear {
+                    guard Demo.name == "progress-scroll" else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        proxy.scrollTo("stats", anchor: UnitPoint(x: 0.5, y: 0.02))
+                    }
                 }
             }
+            TopFade(color: Theme.silverTop, header: 44).zIndex(1)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -60,34 +69,38 @@ struct JourneyView: View {
                 editingName = true
             } label: {
                 Text(store.userName.isEmpty ? "You" : store.userName)
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 16.5, weight: .medium))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .padding(.horizontal, 22)
-                    .frame(height: 48)
-                    .background(Capsule().fill(Color.white.opacity(0.12)))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                    .padding(.horizontal, 24)
+                    .frame(height: 44)
+                    .contentShape(Capsule())
+                    .liquidGlass(in: Capsule())
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(.plain)
             Spacer()
             HStack(spacing: 0) {
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 19, weight: .medium))
-                        .frame(width: 52, height: 48)
+                        .font(.system(size: 18, weight: .regular))
+                        .frame(width: 50, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Share")
                 Button {
                     showSettings = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 20, weight: .medium))
-                        .frame(width: 52, height: 48)
+                        .font(.system(size: 19, weight: .regular))
+                        .frame(width: 50, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Settings")
             }
             .foregroundColor(.white)
-            .background(Capsule().fill(Color.white.opacity(0.12)))
-            .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+            .liquidGlass(in: Capsule())
         }
+        .frame(height: 44)
     }
 
     private var shareText: String {
@@ -104,10 +117,10 @@ struct JourneyView: View {
     }
 
     private var milestoneCarousel: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 13) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 22) {
+                    HStack(spacing: 8) {
                         ForEach(Milestone.all) { m in
                             Button {
                                 Haptics.selection()
@@ -122,8 +135,8 @@ struct JourneyView: View {
                             .id(m.days)
                         }
                     }
-                    .padding(.horizontal, 160)
-                    .frame(height: 150)
+                    .padding(.horizontal, 165)
+                    .frame(height: 76)
                 }
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
@@ -134,31 +147,34 @@ struct JourneyView: View {
     }
 
     private func milestoneOrb(_ m: Milestone, selected: Bool) -> some View {
-        let size: CGFloat = selected ? 74 : 56
+        let size: CGFloat = selected ? 60 : 42
         return Group {
             if store.isUnlocked(m) {
-                OrbView(palette: OrbPalette.of(m.palette), size: size, seed: m.days, glow: selected)
+                OrbView(palette: OrbPalette.of(m.palette), size: size, seed: m.days, glow: selected, spinning: selected)
             } else {
                 LockedOrb(size: size)
                     .opacity(selected ? 1 : 0.8)
             }
         }
-        .frame(width: 80, height: 100)
+        .frame(width: 60, height: 76)
     }
 
     private var milestoneCaption: some View {
         let m = Milestone.all.first { $0.days == currentMilestoneDays } ?? Milestone.all[0]
         let unlocked = store.isUnlocked(m)
-        return VStack(spacing: 4) {
+        return VStack(spacing: 3) {
             Text(m.name)
-                .font(AppFont.serif(22))
+                .font(AppFont.serif(16))
                 .foregroundColor(.white)
             Text(unlocked ? "\(m.days) day\(m.days == 1 ? "" : "s") · unlocked" : "Reach a \(m.days)-day streak")
-                .font(.system(size: 15, weight: .medium))
-                .tracking(1)
+                .font(.system(size: 12.5, weight: .medium))
+                .tracking(1.2)
                 .foregroundColor(.white.opacity(0.75))
         }
         .frame(maxWidth: .infinity)
+        .id(m.days)
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.25), value: m.days)
     }
 
     // MARK: Stats
@@ -169,9 +185,11 @@ struct JourneyView: View {
         let target = next?.days ?? max(streak, 1)
         let done = store.gems
         let goal = Milestone.nextCompletionGoal(after: done)
+        let cardColor = Color(hex: 0x121213)
         return HStack(spacing: 0) {
-            statColumn(icon: AnyView(FlameIcon(size: 46)),
-                       value: "\(streak)",
+            statColumn(icon: AnyView(LivingFlame(height: 36, aspect: 0.92, style: .deep, embers: true)),
+                       iconLift: 26,
+                       value: streak,
                        title: "DAY STREAK",
                        fraction: Double(streak) / Double(max(1, target)),
                        caption: next == nil ? "All milestones reached" : "\(streak)/\(target) days",
@@ -179,46 +197,51 @@ struct JourneyView: View {
             Rectangle()
                 .fill(Color(hex: 0x2A2A2D))
                 .frame(width: 1)
-                .padding(.vertical, 18)
-            statColumn(icon: AnyView(GemIcon(size: 50)),
-                       value: "\(done)",
+                .padding(.vertical, 14)
+            statColumn(icon: AnyView(LivingOrb(size: 47, twinkles: false, fade: cardColor)),
+                       iconLift: 22,
+                       value: done,
                        title: "COMPLETED",
                        fraction: Double(done) / Double(max(1, goal)),
                        caption: "\(done)/\(goal) task\(goal == 1 ? "" : "s")",
                        color: Color(hex: 0x4FB3AE))
         }
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Color(hex: 0x121213)))
-        .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardColor))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
     }
 
-    private func statColumn(icon: AnyView, value: String, title: String, fraction: Double, caption: String, color: Color) -> some View {
-        VStack(spacing: 10) {
+    private func statColumn(icon: AnyView, iconLift: CGFloat, value: Int, title: String, fraction: Double, caption: String, color: Color) -> some View {
+        VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 icon
-                    .offset(y: -18)
-                Text(value)
-                    .font(AppFont.display(48))
+                    .offset(y: -iconLift)
+                Text("\(value)")
+                    .font(AppFont.number(32))
                     .foregroundColor(.white)
-                    .shadow(color: Color.black.opacity(0.6), radius: 6)
+                    .contentTransition(.numericText())
+                    .animation(.spring(response: 0.45, dampingFraction: 0.8), value: value)
+                    .shadow(color: Color.black.opacity(0.55), radius: 5)
             }
-            .frame(height: 96)
+            .frame(height: 62, alignment: .bottom)
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .tracking(1.4)
+                .font(.system(size: 11.5, weight: .medium))
+                .tracking(0.6)
                 .foregroundColor(.white)
-            ProgressCapsule(fraction: fraction, color: color, height: 8)
-                .frame(width: 130)
-                .padding(.top, 8)
+                .padding(.top, 4)
+            ProgressCapsule(fraction: fraction, color: color, height: 6, track: Color(hex: 0x2A2A2D))
+                .frame(width: 90)
+                .padding(.top, 20)
             Text(caption)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .tracking(1.2)
                 .foregroundColor(.white.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
+        .padding(.top, 45)
+        .padding(.bottom, 17)
     }
 
     // MARK: Week
@@ -232,46 +255,46 @@ struct JourneyView: View {
         let counts = days.map { store.completedCount(on: $0) }
         let maxCount = max(1, counts.max() ?? 1)
         let focusTotal = days.reduce(0) { $0 + store.focusMinutes(on: $1) }
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your week")
-                    .font(AppFont.display(30))
+                    .font(AppFont.display(21))
                     .foregroundColor(.white)
                 Spacer()
                 Text("\(counts.reduce(0, +)) done · \(Day.duration(focusTotal)) focus")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(Theme.secondaryText)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 9) {
                 ForEach(0..<7, id: \.self) { i in
-                    VStack(spacing: 8) {
+                    VStack(spacing: 6) {
                         Text(counts[i] > 0 ? "\(counts[i])" : "")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(Theme.secondaryText)
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Day.isToday(days[i]) ? Theme.accent : Color(hex: 0x4A4366))
-                            .frame(height: max(8, CGFloat(counts[i]) / CGFloat(maxCount) * 90))
+                        WeekBar(height: max(6, CGFloat(counts[i]) / CGFloat(maxCount) * 70),
+                                color: Day.isToday(days[i]) ? Theme.accent : Color(hex: 0x4A4366),
+                                delay: Double(i) * 0.05)
                         Text(Day.weekdayLetter(days[i]))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(Day.isToday(days[i]) ? .white : Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 140, alignment: .bottom)
+            .frame(height: 108, alignment: .bottom)
         }
-        .padding(22)
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color(hex: 0x121213)))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x121213)))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
     }
 
     // MARK: Mood
 
     private var moodCard: some View {
         let days = (0..<7).map { Day.add($0, to: weekStart) }
-        return VStack(alignment: .leading, spacing: 22) {
+        return VStack(alignment: .leading, spacing: 18) {
             Text("Mood and Daily Reflection")
-                .font(AppFont.display(28))
+                .font(AppFont.display(21))
                 .foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 0) {
@@ -286,20 +309,20 @@ struct JourneyView: View {
                     withAnimation(.easeInOut(duration: 0.2)) { weekOffset -= 1 }
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 44, height: 44)
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 40, height: 40)
                 }
                 Spacer()
                 Text(weekTitle)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 14.5, weight: .semibold))
                 Spacer()
                 Button {
                     Haptics.selection()
                     withAnimation(.easeInOut(duration: 0.2)) { weekOffset += 1 }
                 } label: {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 44, height: 44)
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 40, height: 40)
                 }
                 .disabled(weekOffset >= 0)
                 .opacity(weekOffset >= 0 ? 0.3 : 1)
@@ -308,9 +331,9 @@ struct JourneyView: View {
             .padding(.horizontal, 6)
             .background(Capsule().stroke(Color(hex: 0x2A2A2D), lineWidth: 1))
         }
-        .padding(22)
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color(hex: 0x121213)))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x121213)))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
     }
 
     private var weekTitle: String {
@@ -328,7 +351,7 @@ struct JourneyView: View {
         let entry = store.mood(on: day)
         let isFuture = Day.start(day) > Day.start(Date())
         let isToday = Day.isToday(day)
-        return VStack(spacing: 10) {
+        return VStack(spacing: 8) {
             Button {
                 Haptics.light()
                 moodDate = day
@@ -336,12 +359,12 @@ struct JourneyView: View {
                 ZStack {
                     Circle()
                         .fill(Color(hex: 0x1E1E21))
-                        .frame(width: 42, height: 42)
+                        .frame(width: 34, height: 34)
                     if let entry = entry {
-                        Text(Mood.emoji(entry.mood)).font(.system(size: 22))
+                        Text(Mood.emoji(entry.mood)).font(.system(size: 18))
                     } else if isToday {
                         Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white.opacity(0.85))
                     }
                 }
@@ -350,9 +373,28 @@ struct JourneyView: View {
             .buttonStyle(PressableStyle())
             .disabled(isFuture)
             Text(Day.weekdayLetter(day))
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundColor(isToday ? .white : Theme.secondaryText)
         }
+    }
+}
+
+/// A bar in the week chart that grows up from zero when it appears.
+struct WeekBar: View {
+    let height: CGFloat
+    let color: Color
+    var delay: Double = 0
+
+    @State private var grown = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(color)
+            .frame(height: grown ? height : 4)
+            .animation(.spring(response: 0.6, dampingFraction: 0.75), value: height)
+            .onAppear {
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.72).delay(0.2 + delay)) { grown = true }
+            }
     }
 }
 
@@ -381,13 +423,13 @@ struct MoodSheet: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(Day.isToday(date) ? "How are you, really?" : "How was that day?")
-                        .font(AppFont.display(34))
+                        .font(AppFont.display(28))
                         .foregroundColor(.white)
                     Text("No right answers. Noticing is the win.")
-                        .font(.system(size: 17))
+                        .font(.system(size: 15.5))
                         .foregroundColor(Theme.secondaryText)
                 }
                 .padding(.top, 30)
@@ -399,18 +441,18 @@ struct MoodSheet: View {
                         } label: {
                             VStack(spacing: 6) {
                                 Text(Mood.emojis[i])
-                                    .font(.system(size: 30))
+                                    .font(.system(size: 26))
                                     .scaleEffect(mood == i ? 1.15 : 1)
                                 Text(Mood.labels[i])
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundColor(mood == i ? .white : Theme.secondaryText)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(mood == i ? Theme.chipSelected : Theme.card))
-                            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(mood == i ? Theme.hint : Theme.cardBorder, lineWidth: 1))
+                            .padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mood == i ? Theme.chipSelected : Theme.card))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(mood == i ? Theme.hint : Theme.cardBorder, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -437,10 +479,10 @@ struct MoodSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel(text: title)
             TextField("", text: text, prompt: Text(prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
-                .font(.system(size: 17))
+                .font(.system(size: 15.5))
                 .foregroundColor(.white)
                 .lineLimit(2...5)
-                .padding(14)
+                .padding(13)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
         }
     }

@@ -18,17 +18,17 @@ struct TutorialStep: View {
             ScreenBackground(top: Theme.navyTop)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(AppFont.display(40))
+                    .font(AppFont.display(33))
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 40)
+                    .padding(.top, 36)
                     .id("title-\(title)")
                     .transition(.opacity)
                 Text(subtitle)
-                    .font(.system(size: 18))
+                    .font(.system(size: 17))
                     .foregroundColor(.white.opacity(0.92))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
+                    .padding(.top, 20)
                     .id("sub-\(subtitle)")
                     .transition(.opacity)
                 Spacer()
@@ -42,13 +42,13 @@ struct TutorialStep: View {
                 .allowsHitTesting(false)
             PrimaryButton(title: "Continue", enabled: phase == .done, action: onNext)
                 .padding(.horizontal, 22)
-                .padding(.bottom, 12)
+                .padding(.bottom, 20)
         }
     }
 
     private var practice: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Pill(tod: .morning)
+        VStack(alignment: .leading, spacing: 8) {
+            Pill(tod: .morning, large: true)
             TaskCard(emoji: "🪥", title: "Brush teeth", meta: "5m", color: Pastel.lime.color,
                      status: brushDone ? .done : nil,
                      highlighted: phase == .complete,
@@ -58,11 +58,11 @@ struct TutorialStep: View {
                      highlighted: phase == .skip,
                      onCheck: singleTapShower, onSkip: skipShower)
             Text(hint)
-                .font(.system(size: 19, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundColor(Theme.hint)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 16)
+                .padding(.top, 22)
                 .id(hint)
                 .transition(.opacity)
         }
@@ -128,32 +128,32 @@ struct StreakStep: View {
             ScreenBackground(top: Theme.navyTop)
             VStack(alignment: .leading, spacing: 0) {
                 Text(unlocked ? "You're on your way ✨" : "Your first streak starts today")
-                    .font(AppFont.display(40))
+                    .font(AppFont.display(36))
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 40)
+                    .padding(.top, 34)
                 Text(unlocked ? "Keep going. You're already building momentum." : "One small step at a time. We'll celebrate every step with you.")
-                    .font(.system(size: 18))
+                    .font(.system(size: 17))
                     .foregroundColor(.white.opacity(0.92))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 18)
+                    .padding(.top, 20)
                 Spacer()
                 HStack {
                     Spacer()
                     orb
                     Spacer()
                 }
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
                     Text(Milestone.all[0].name)
-                        .font(AppFont.serif(24))
+                        .font(AppFont.serif(16))
                         .foregroundColor(.white)
                     Text(unlocked ? "YOUR FIRST MILESTONE" : "READY TO UNLOCK?")
-                        .font(.system(size: 15, weight: .medium))
-                        .tracking(3)
+                        .font(.system(size: 11, weight: .medium))
+                        .tracking(2.5)
                         .foregroundColor(.white.opacity(0.75))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.top, 34)
+                .padding(.top, 30)
                 Spacer()
                 Spacer()
             }
@@ -170,25 +170,25 @@ struct StreakStep: View {
                 }
             }
             .padding(.horizontal, 22)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
         }
         .onAppear { drift = true }
     }
 
     private var orb: some View {
-        OrbView(palette: OrbPalette.of(0), size: 210, seed: 1, glow: unlocked)
-            .blur(radius: unlocked ? 0 : 22)
-            .scaleEffect(unlocked ? 1.0 : 0.9)
+        OrbView(palette: OrbPalette.of(0), size: 212, seed: 1, glow: unlocked, spinning: unlocked)
+            .blur(radius: unlocked ? 0 : 20)
+            .scaleEffect(unlocked ? 1.0 : 0.86)
             .rotationEffect(.degrees(drift ? 6 : -6))
             .animation(.easeInOut(duration: 5).repeatForever(autoreverses: true), value: drift)
             .background(
                 Circle()
                     .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x6B55D6).opacity(0.5), Color.clear]),
                                          center: .center, startRadius: 40, endRadius: 200))
-                    .frame(width: 400, height: 400)
+                    .frame(width: 380, height: 380)
                     .opacity(unlocked ? 1 : 0)
                     .allowsHitTesting(false)
             )
-            .frame(height: 280)
+            .frame(height: 250)
     }
 }
