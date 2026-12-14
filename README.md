@@ -13,6 +13,16 @@ Everything stays on the phone. There are no accounts, no paywall and no network 
 - **Progress:** gentle streaks (one missed day is forgiven), 8 milestone orbs (Spark → Full Orbit), completed count, a weekly bar chart, and a daily mood and reflection log.
 - **Brain dump:** type or tap **Speak**. Plain-language times like "gym at 6pm", "tomorrow", "tonight", "asap", "for 30 min" and "no rush" are understood. Then add the result to your day or to your To-do list.
 - **Reminders:** local notifications before timed tasks (lead time is set in Settings).
+- **Sync:** keeps every device in step through a folder in iCloud Drive (details below).
+
+## Sync with iCloud Drive
+
+1. On your main device, open Settings › Sync › **Choose a folder**, then pick or create a folder in iCloud Drive (for example iCloud Drive › Orbit).
+2. On another device, either pick the same folder in Settings, or on a fresh install tap **Already use Orbit? Restore from iCloud Drive** on the welcome screen.
+
+Orbit keeps one file in that folder (`Orbit.json`) and merges changes from every device. Edits made on different devices are all kept. If the same task was changed on two devices before they synced, the device you're using wins, and an edit always beats a delete. Settings such as haptics and reminders stay separate on each device.
+
+It syncs a couple of seconds after a change, when the app opens, and every 30 seconds while it's open. This needs no paid developer account and no iCloud setup in Apple's developer portal. It also works with any Files location that syncs, such as Google Drive or Dropbox.
 
 ## Install it with your developer certificate
 
@@ -45,7 +55,7 @@ python3 tools/build_ipa.py --swiftc /path/to/swiftc --sdk /path/to/iPhoneOS16.5.
 
 ## Not included (yet)
 
-Home Screen widgets, calendar import, iCloud sync.
+Home Screen widgets, calendar import.
 
 ## Credits
 

@@ -1,13 +1,25 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import UniformTypeIdentifiers
+
+struct PendingFolder: Identifiable {
+    let id = UUID()
+    let url: URL
+    let envelope: SyncEnvelope
+}
 
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var cloud: SyncEngine
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
     @State private var confirmReset = false
+    @State private var showFolderPicker = false
+    @State private var pendingFolder: PendingFolder?
+    @State private var confirmStopSync = false
+    @State private var syncNotice: String?
 
     private let leadOptions = [0, 5, 10, 15, 30]
 
@@ -32,6 +44,8 @@ struct SettingsView: View {
                         .padding(.horizontal, 16)
                         .frame(height: 52)
                 }
+
+                syncGroup
 
                 group(title: "Reminders") {
                     VStack(spacing: 0) {
@@ -140,11 +154,133 @@ struct SettingsView: View {
         }
         .confirmationDialog("Reset everything?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Erase all tasks, lists and streaks", role: .destructive) {
+                cloud.disconnect()
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetEverything() }
             }
         } message: {
-            Text("This can't be undone.")
+            Text(cloud.isOn ? "This can't be undone. Sync turns off first, so the copy in your sync folder stays." : "This can't be undone.")
+        }
+        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [UTType.folder]) { result in
+            handlePickedFolder(result)
+        }
+        .confirmationDialog("This folder already has Orbit data",
+                            isPresented: Binding(get: { pendingFolder != nil }, set: { if !$0 { pendingFolder = nil } }),
+                            titleVisibility: .visible,
+                            presenting: pendingFolder) { folder in
+            Button("Use the folder's copy") { cloud.connect(folder.url, choice: .useFolderCopy, remote: folder.envelope) }
+            Button("Merge both") { cloud.connect(folder.url, choice: .mergeBoth, remote: folder.envelope) }
+            Button("Keep only this device's data", role: .destructive) { cloud.connect(folder.url, choice: .keepThisDevice, remote: folder.envelope) }
+            Button("Cancel", role: .cancel) {}
+        } message: { folder in
+            Text("Saved from \(folder.envelope.deviceName) \(relativeDate(folder.envelope.updatedAt)) with \(folder.envelope.data.tasks.count) tasks. New device? Use the folder's copy.")
+        }
+        .confirmationDialog("Turn off sync?", isPresented: $confirmStopSync, titleVisibility: .visible) {
+            Button("Turn off sync", role: .destructive) { cloud.disconnect() }
+        } message: {
+            Text("Your data stays on this device and in the folder.")
+        }
+        .alert("Sync", isPresented: Binding(get: { syncNotice != nil }, set: { if !$0 { syncNotice = nil } })) {
+            Button("OK", role: .cancel) { syncNotice = nil }
+        } message: {
+            Text(syncNotice ?? "")
+        }
+    }
+
+    // MARK: Sync
+
+    private var syncGroup: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            group(title: "Sync") {
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        Image(systemName: cloudSymbol)
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(cloud.isFailed ? Theme.danger : Theme.hint)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(cloud.isOn ? "iCloud Drive sync is on" : "Sync with iCloud Drive")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundColor(.white)
+                            Text(cloud.statusText)
+                                .font(.system(size: 14))
+                                .foregroundColor(cloud.isFailed ? Theme.danger : Theme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        if cloud.state == .syncing {
+                            ProgressView().tint(.white)
+                        }
+                    }
+                    .padding(16)
+                    divider
+                    if cloud.isOn {
+                        Button {
+                            Haptics.light()
+                            cloud.sync()
+                        } label: {
+                            rowLabel("Sync now", icon: "arrow.triangle.2.circlepath", color: .white)
+                        }
+                        divider
+                        Button {
+                            showFolderPicker = true
+                        } label: {
+                            rowLabel("Use a different folder", icon: "folder", color: .white)
+                        }
+                        divider
+                        Button {
+                            confirmStopSync = true
+                        } label: {
+                            rowLabel("Turn off sync", icon: "icloud.slash", color: Theme.danger)
+                        }
+                    } else {
+                        Button {
+                            showFolderPicker = true
+                        } label: {
+                            rowLabel("Choose a folder", icon: "folder.badge.plus", color: Theme.hint)
+                        }
+                    }
+                }
+            }
+            Text("Pick a folder in iCloud Drive, like iCloud Drive › Orbit, then pick the same folder on your other devices. Changes from every device merge together.")
+                .font(.system(size: 13))
+                .foregroundColor(Theme.tertiaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private var cloudSymbol: String {
+        switch cloud.state {
+        case .off: return "icloud"
+        case .idle: return "checkmark.icloud"
+        case .syncing: return "arrow.triangle.2.circlepath.icloud"
+        case .failed: return "exclamationmark.icloud"
+        }
+    }
+
+    private func relativeDate(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func handlePickedFolder(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let error):
+            syncNotice = error.localizedDescription
+        case .success(let url):
+            cloud.inspect(url) { inspected in
+                switch inspected {
+                case .failure:
+                    syncNotice = "Orbit couldn't read that folder. Try another one."
+                case .success(.none):
+                    cloud.connect(url, choice: .keepThisDevice, remote: nil)
+                    Haptics.success()
+                case .success(.some(let envelope)):
+                    pendingFolder = PendingFolder(url: url, envelope: envelope)
+                }
+            }
         }
     }
 

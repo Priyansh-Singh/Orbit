@@ -2,6 +2,7 @@ import SwiftUI
 
 struct JourneyView: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var cloud: SyncEngine
 
     @State private var selectedMilestone: Int?
     @State private var weekOffset = 0
@@ -35,7 +36,9 @@ struct JourneyView: View {
             }
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView().environmentObject(store)
+            SettingsView()
+                .environmentObject(store)
+                .environmentObject(cloud)
         }
         .sheet(item: Binding(get: { moodDate.map { MoodTarget(date: $0) } }, set: { moodDate = $0?.date })) { target in
             MoodSheet(date: target.date, existing: store.mood(on: target.date))

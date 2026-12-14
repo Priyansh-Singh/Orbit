@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import SpriteKit
+import UniformTypeIdentifiers
 
 struct OnboardingFlow: View {
     @EnvironmentObject var store: AppStore
@@ -131,11 +132,15 @@ struct OnboardingFlow: View {
 // MARK: - Welcome
 
 struct WelcomeStep: View {
+    @EnvironmentObject var cloud: SyncEngine
     @Binding var name: String
     var onNext: () -> Void
 
     @FocusState private var focused: Bool
     @State private var appear = false
+    @State private var showRestorePicker = false
+    @State private var restoring = false
+    @State private var restoreMessage: String?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -175,6 +180,23 @@ struct WelcomeStep: View {
                         .frame(height: 56)
                         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.chip))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
+                    Button {
+                        focused = false
+                        showRestorePicker = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            if restoring {
+                                ProgressView().tint(Theme.hint)
+                            } else {
+                                Image(systemName: "icloud.and.arrow.down")
+                            }
+                            Text("Already use Orbit? Restore from iCloud Drive")
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.hint)
+                    }
+                    .disabled(restoring)
+                    .padding(.top, 22)
                     Spacer(minLength: 140)
                 }
                 .padding(.horizontal, 22)
@@ -189,6 +211,31 @@ struct WelcomeStep: View {
         }
         .onAppear {
             withAnimation(.spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { appear = true }
+        }
+        .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [UTType.folder]) { result in
+            restore(result)
+        }
+        .alert("Restore from iCloud Drive", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+            Button("OK", role: .cancel) { restoreMessage = nil }
+        } message: {
+            Text(restoreMessage ?? "")
+        }
+    }
+
+    private func restore(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        restoring = true
+        cloud.inspect(url) { inspected in
+            restoring = false
+            switch inspected {
+            case .success(.some(let envelope)):
+                Haptics.success()
+                cloud.connect(url, choice: .useFolderCopy, remote: envelope)
+            case .success(.none):
+                restoreMessage = "There's no Orbit data in that folder yet. Pick the folder you chose on your other device, or set up Orbit here and turn on sync in Settings."
+            case .failure:
+                restoreMessage = "Orbit couldn't read that folder."
+            }
         }
     }
 }

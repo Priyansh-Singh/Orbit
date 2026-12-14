@@ -13,6 +13,11 @@ final class AppStore: ObservableObject {
     private var saveScheduled = false
     private var rescheduleWork: DispatchWorkItem?
 
+    /// Counts local edits; sync uses it to tell its own updates from the user's.
+    private(set) var changeCount = 0
+    /// Called after every local edit (sync listens to push changes).
+    var onLocalChange: (() -> Void)?
+
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -35,7 +40,24 @@ final class AppStore: ObservableObject {
 
     private func mutate(_ change: (inout AppData) -> Void) {
         change(&data)
+        changeCount += 1
         scheduleSave()
+        onLocalChange?()
+    }
+
+    /// Replaces the data with a copy merged from the sync folder.
+    func applySynced(_ newData: AppData) {
+        data = newData
+        Haptics.enabled = data.settings.haptics
+        scheduleSave()
+        rescheduleNotifications()
+    }
+
+    /// In-memory store for the sync self-test. Never touches the real data file.
+    init(testData: AppData) {
+        fileURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("orbit-test-\(UUID().uuidString).json")
+        isDemo = true
+        data = testData
     }
 
     private func scheduleSave() {

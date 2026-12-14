@@ -6,6 +6,7 @@ struct OrbitApp: App {
     @StateObject private var store = AppStore()
     @StateObject private var focus = FocusTimer()
     @StateObject private var noise = NoisePlayer()
+    @StateObject private var cloud = SyncEngine()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -19,8 +20,16 @@ struct OrbitApp: App {
                 .environmentObject(store)
                 .environmentObject(focus)
                 .environmentObject(noise)
+                .environmentObject(cloud)
                 .preferredColorScheme(.dark)
                 .tint(Theme.hint)
+                .onAppear {
+                    cloud.attach(store, restore: !Demo.isActive)
+                    if Demo.name == "settings" || Demo.name == "day" { cloud.showDemoState() }
+                    if Demo.name == "sync-selftest" {
+                        Task { @MainActor in await SyncSelfTest.run() }
+                    }
+                }
         }
         .onChange(of: scenePhase) { phase in
             switch phase {
@@ -28,8 +37,10 @@ struct OrbitApp: App {
                 store.refreshNotificationStatus()
                 store.rescheduleNotifications()
                 store.checkMilestones()
+                cloud.sync()
             case .background:
                 store.saveNow()
+                cloud.flush()
             default:
                 break
             }

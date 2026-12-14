@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore:
+      - "README.md"
 
 permissions:
   contents: write
@@ -16,6 +18,14 @@ jobs:
 
       - name: Show Xcode
         run: xcodebuild -version
+
+      - name: Logic tests (sync merge, brain dump)
+        run: |
+          mkdir -p build-tests
+          xcrun swiftc -O -o build-tests/logictests \
+            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift \
+            Tests/LogicTests/main.swift
+          ./build-tests/logictests
 
       - name: Build for iPhone (no signing)
         run: |
@@ -40,6 +50,12 @@ jobs:
           name: Orbit-unsigned-ipa
           path: Orbit-unsigned.ipa
 
+      - name: Simulator screenshots
+        run: bash tools/sim_screenshots.sh shots
+
+      - name: Sync self-test (two simulated devices)
+        run: bash tools/sim_synctest.sh shots
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,14 +64,13 @@ jobs:
             --title "Orbit build ${{ github.run_number }}" \
             --notes "Unsigned IPA built from ${GITHUB_SHA::7}. Sign it with your developer certificate (Sideloadly or zsign) before installing."
 
-      - name: Simulator screenshots
-        run: bash tools/sim_screenshots.sh shots
-
       - name: Publish screenshots branch
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp Orbit-unsigned.ipa shots/
+          [ -d shots ] || exit 0
+          [ -f Orbit-unsigned.ipa ] && cp Orbit-unsigned.ipa shots/
           cd shots
           git init -q -b ci-screenshots
           git add -A

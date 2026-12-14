@@ -25,6 +25,8 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --
 APP=build-sim/Build/Products/Debug-iphonesimulator/Orbit.app
 BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
 xcrun simctl install "$UDID" "$APP" || exit 1
+echo "$UDID" > /tmp/orbit_sim_udid
+echo "$BID" > /tmp/orbit_sim_bid
 
 SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast detail editor lists focus focus-running progress planner planner-results mood settings"
 for s in $SCREENS; do

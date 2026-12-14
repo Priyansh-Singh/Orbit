@@ -289,7 +289,7 @@ extension AppSettings {
     }
 }
 
-struct AppData: Codable {
+struct AppData: Codable, Equatable {
     var userName: String = ""
     var onboarded: Bool = false
     var tasks: [PlanTask] = []

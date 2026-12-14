@@ -17,6 +17,7 @@ struct DetailContext: Identifiable {
 
 struct DayView: View {
     @EnvironmentObject var store: AppStore
+    @EnvironmentObject var cloud: SyncEngine
     @Binding var selectedDate: Date
     var onPlanner: () -> Void
     var onFocus: (PlanTask) -> Void
@@ -65,7 +66,9 @@ struct DayView: View {
                 .environmentObject(store)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView().environmentObject(store)
+            SettingsView()
+                .environmentObject(store)
+                .environmentObject(cloud)
         }
         .sheet(isPresented: $showDatePicker) {
             DatePickerSheet(date: $selectedDate)
@@ -81,6 +84,14 @@ struct DayView: View {
     private var header: some View {
         HStack {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
+            if cloud.isOn || cloud.isFailed {
+                Button {
+                    showSettings = true
+                } label: {
+                    SyncBadge(state: cloud.state)
+                }
+                .padding(.leading, 8)
+            }
             Spacer()
             MenuPlusCapsule {
                 Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }

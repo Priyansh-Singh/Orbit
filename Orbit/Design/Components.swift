@@ -353,6 +353,45 @@ struct MenuPlusCapsule<MenuContent: View>: View {
     }
 }
 
+/// Small cloud next to the streak badges showing sync state.
+struct SyncBadge: View {
+    let state: SyncEngine.State
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundColor(color)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(Theme.elevated))
+            .accessibilityLabel(label)
+    }
+
+    private var symbol: String {
+        switch state {
+        case .off: return "icloud"
+        case .idle: return "checkmark.icloud"
+        case .syncing: return "arrow.triangle.2.circlepath.icloud"
+        case .failed: return "exclamationmark.icloud"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .failed: return Theme.danger
+        case .syncing: return Theme.hint
+        default: return Theme.secondaryText
+        }
+    }
+
+    private var label: String {
+        switch state {
+        case .failed: return "Sync problem"
+        case .syncing: return "Syncing"
+        default: return "Synced"
+        }
+    }
+}
+
 /// Fades scrolled content out under the status bar.
 struct TopFade: View {
     var color: Color = Theme.background
