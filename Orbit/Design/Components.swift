@@ -373,21 +373,15 @@ struct MenuPlusCapsule<MenuContent: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if Demo.off("menu") {
+            Menu {
+                menu()
+            } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 49, height: 44)
-            } else {
-                Menu {
-                    menu()
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .bold))
-                        .frame(width: 49, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("More")
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("More")
             Button {
                 Haptics.light()
                 onPlus()
@@ -473,25 +467,18 @@ struct TopFade: View {
     /// Height of a pinned header below the status bar, if any.
     var header: CGFloat = 0
 
-    private var topInset: CGFloat { ScreenInsets.current.top }
-
     var body: some View {
-        if !Demo.off("fade") {
-            fade
-        }
-    }
-
-    private var fade: some View {
-        let reach = (header > 0 && !GlassSupport.isLiquid) ? header + 16 : 14
-        let total = topInset + reach
-        return VStack(spacing: 0) {
+        GeometryReader { geo in
+            let topInset = geo.safeAreaInsets.top
+            let reachesHeader = header > 0 && !GlassSupport.isLiquid
+            let total = topInset + (reachesHeader ? header + 16 : 14)
             LinearGradient(stops: [
                 Gradient.Stop(color: color, location: 0),
-                Gradient.Stop(color: color, location: header > 0 && !GlassSupport.isLiquid ? (topInset + header * 0.35) / total : 0.62),
+                Gradient.Stop(color: color, location: reachesHeader ? (topInset + header * 0.35) / total : 0.62),
                 Gradient.Stop(color: color.opacity(0), location: 1),
             ], startPoint: .top, endPoint: .bottom)
             .frame(height: total)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)

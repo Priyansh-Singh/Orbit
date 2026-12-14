@@ -48,20 +48,14 @@ for s in $SCREENS; do
   echo "captured $s ($(grep -a -c 'cycle detected' "$OUT/logs/$s.txt") layout cycles)"
 done
 
-# Which feature causes a layout cycle on the Day screen? Launch it with each one switched off.
-for flag in none glass bar matched motion insets menu fade all; do
-  case $flag in
-    none) ARGS="" ;;
-    all) ARGS="-demoOff-glass YES -demoOff-bar YES -demoOff-matched YES -demoOff-motion YES -demoOff-insets YES -demoOff-menu YES -demoOff-fade YES" ;;
-    *) ARGS="-demoOff-$flag YES" ;;
-  esac
-  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen day $ARGS > "$OUT/logs/bisect-$flag.txt" 2>&1 &
-  LP=$!
-  sleep 5
-  kill "$LP" 2>/dev/null
-  echo "day without $flag: $(grep -a -c 'cycle detected' "$OUT/logs/bisect-$flag.txt") layout cycles" | tee -a "$OUT/logs/bisect-summary.txt"
-done
+# Checks: no SwiftUI layout cycles anywhere, the main view redraws when its state changes
+# (programmatic tab switch), and the trophy toast really appears.
+FAILED=0
+CYCLES=$(cat "$OUT"/logs/*.txt | grep -a -c "cycle detected")
+echo "layout cycles across all screens: $CYCLES"
+[ "$CYCLES" -eq 0 ] || FAILED=1
+if grep -a -q "TAB main body, tab: focus" "$OUT/logs/tab-switch.txt"; then echo "tab switch: ok"; else echo "tab switch: FAILED"; FAILED=1; fi
+if grep -a -q "TOAST visible" "$OUT/logs/day-toast.txt"; then echo "trophy toast: ok"; else echo "trophy toast: FAILED"; FAILED=1; fi
 
 # Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
 for s in progress day; do
@@ -79,3 +73,4 @@ done
 # Any crash reports from the simulator end up on the host.
 find ~/Library/Logs/DiagnosticReports -name "Orbit*" -mmin -30 -exec cp {} "$OUT/" \; 2>/dev/null
 ls "$OUT"
+exit $FAILED

@@ -81,6 +81,7 @@ struct MainView: View {
     @State private var selectedDate = Date()
     @State private var showPlanner = Demo.name.hasPrefix("planner")
     @State private var toast: Milestone?
+    @State private var safeBottom: CGFloat = 34
 
     var body: some View {
         let _ = Demo.isActive ? print("TAB main body, tab: \(tab)") : ()
@@ -90,12 +91,17 @@ struct MainView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             BottomBar(tab: $tab, onPlanner: { showPlanner = true })
                 .padding(.horizontal, 20)
-                .padding(.bottom, ScreenInsets.tabBarBottomPadding)
+                .padding(.bottom, TabBarPlacement.bottomPadding(safeBottom: safeBottom))
             toastView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .zIndex(10)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        .background(SafeAreaProbe())
+        .onPreferenceChange(SafeAreaInsetsKey.self) { insets in
+            // Home-indicator insets are small; a big value means the keyboard is up, which the bar ignores.
+            if insets.bottom < 60 && insets.bottom != safeBottom { safeBottom = insets.bottom }
+        }
         .fullScreenCover(isPresented: $showPlanner) {
             PlannerView(onAdded: {
                 selectedDate = Date()
@@ -214,7 +220,7 @@ struct BottomBar: View {
                     if tab == t {
                         Capsule()
                             .fill(Color.black.opacity(0.55))
-                            .modifier(MatchedPill(id: "selected-tab", namespace: pillSpace))
+                            .matchedGeometryEffect(id: "selected-tab", in: pillSpace)
                     }
                 }
                 .contentShape(Capsule())

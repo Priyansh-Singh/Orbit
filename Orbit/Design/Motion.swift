@@ -8,11 +8,7 @@ extension View {
     @ViewBuilder
     func liquidGlass<S: Shape>(in shape: S, interactive: Bool = true, tint: Color? = nil) -> some View {
         if #available(iOS 26.0, *) {
-            if Demo.off("glass") {
-                self.modifier(FrostedGlassEffect(shape: shape, tint: tint))
-            } else {
-                self.modifier(LiquidGlassEffect(shape: shape, interactive: interactive, tint: tint))
-            }
+            self.modifier(LiquidGlassEffect(shape: shape, interactive: interactive, tint: tint))
         } else {
             self.modifier(FrostedGlassEffect(shape: shape, tint: tint))
         }
@@ -22,12 +18,8 @@ extension View {
     @ViewBuilder
     func pinnedHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
         if #available(iOS 26.0, *) {
-            if Demo.off("bar") {
-                self.safeAreaInset(edge: .top, spacing: 0) { header() }
-            } else {
-                self.safeAreaBar(edge: .top, spacing: 0) { header() }
-                    .scrollEdgeEffectStyle(.soft, for: .top)
-            }
+            self.safeAreaBar(edge: .top, spacing: 0) { header() }
+                .scrollEdgeEffectStyle(.soft, for: .top)
         } else {
             self.safeAreaInset(edge: .top, spacing: 0) { header() }
         }
@@ -75,23 +67,30 @@ enum GlassSupport {
     }
 }
 
-/// Safe-area insets of the key window, for the few layouts that sit partly inside them.
-@MainActor
-enum ScreenInsets {
-    static var current: UIEdgeInsets {
-        if Demo.off("insets") { return UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0) }
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-        let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
-        return window?.safeAreaInsets ?? UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+/// Reports the screen's safe-area insets through a preference, measured by SwiftUI itself.
+/// (Reading them from UIKit while SwiftUI builds a view causes a layout cycle on iOS 26.)
+struct SafeAreaInsetsKey: PreferenceKey {
+    static let defaultValue = EdgeInsets()
+    static func reduce(value: inout EdgeInsets, nextValue: () -> EdgeInsets) {
+        value = nextValue()
     }
+}
 
+struct SafeAreaProbe: View {
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear.preference(key: SafeAreaInsetsKey.self, value: geo.safeAreaInsets)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
+enum TabBarPlacement {
     /// Distance from the bottom safe-area edge to the floating tab bar: it sits 21pt above the screen edge,
     /// partly inside the home-indicator area, the way iOS 26 tab bars do.
-    static var tabBarBottomPadding: CGFloat {
-        let bottom = current.bottom
-        return bottom > 0 ? 21 - bottom : 10
+    static func bottomPadding(safeBottom: CGFloat) -> CGFloat {
+        safeBottom > 0 ? 21 - safeBottom : 10
     }
 }
 
@@ -158,18 +157,10 @@ struct LivingFlame: View {
         let flame = CGSize(width: width, height: height)
         let still = reduceMotion
         let painter = FlamePainter(style: style, embers: embers)
-        Group {
-            if Demo.off("motion") {
-                Canvas { context, size in
-                    painter.draw(&context, canvas: size, flame: flame, t: 0.6)
-                }
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
-                    let t = still ? 0.6 : timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { context, size in
-                        painter.draw(&context, canvas: size, flame: flame, t: t)
-                    }
-                }
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+            let t = still ? 0.6 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                painter.draw(&context, canvas: size, flame: flame, t: t)
             }
         }
         .frame(width: width * 1.7, height: height * 1.7)
@@ -309,18 +300,10 @@ struct LivingOrb: View {
         let still = reduceMotion
         let painter = OrbPainter(tone: tone, twinkles: twinkles, fade: fade)
         let diameter = size
-        Group {
-            if Demo.off("motion") {
-                Canvas { context, canvas in
-                    painter.draw(&context, canvas: canvas, diameter: diameter, t: 1.0)
-                }
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
-                    let t = still ? 1.0 : timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { context, canvas in
-                        painter.draw(&context, canvas: canvas, diameter: diameter, t: t)
-                    }
-                }
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+            let t = still ? 1.0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, canvas in
+                painter.draw(&context, canvas: canvas, diameter: diameter, t: t)
             }
         }
         .frame(width: size * 1.8, height: size * 1.8)
@@ -427,21 +410,6 @@ struct Floating: ViewModifier {
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 content.offset(y: amplitude * CGFloat(sin(t * 2 * Double.pi / period)))
             }
-        }
-    }
-}
-
-/// matchedGeometryEffect that can be switched off in screenshot mode (`-demoOff-matched YES`).
-struct MatchedPill: ViewModifier {
-    let id: String
-    let namespace: Namespace.ID
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if Demo.off("matched") {
-            content
-        } else {
-            content.matchedGeometryEffect(id: id, in: namespace)
         }
     }
 }

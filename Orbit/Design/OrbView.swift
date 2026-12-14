@@ -47,7 +47,7 @@ struct OrbView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if spinning && !reduceMotion && !Demo.off("motion") {
+        if spinning && !reduceMotion {
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 sphere(turn: t * 9, shine: t)
@@ -217,7 +217,7 @@ struct PlannerOrbGlyph: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let still = reduceMotion || Demo.off("motion")
+        let still = reduceMotion
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
             let t = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
             ZStack {
