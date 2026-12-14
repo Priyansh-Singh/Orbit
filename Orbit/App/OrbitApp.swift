@@ -102,8 +102,10 @@ struct MainView: View {
             .environmentObject(focus)
             .environmentObject(noise)
         }
-        .onAppear { presentPendingTrophy() }
-        .onChange(of: store.pendingTrophy) { _ in presentPendingTrophy() }
+        .onAppear {
+            if Demo.isActive { print("TOAST main view appeared, pending: \(store.pendingTrophy?.name ?? "none")") }
+        }
+        .task(id: store.pendingTrophy?.days) { await presentPendingTrophy() }
         .onChange(of: focus.finishCount) { _ in
             store.addFocus(minutes: focus.sessionMinutes)
             Haptics.success()
@@ -140,16 +142,20 @@ struct MainView: View {
         }
     }
 
-    private func presentPendingTrophy() {
-        guard let milestone = store.pendingTrophy else { return }
+    /// Shows a newly unlocked trophy. The pending trophy is only cleared once this view has actually
+    /// shown it, so a view that goes away during the short delay can't swallow it.
+    @MainActor
+    private func presentPendingTrophy() async {
+        guard store.pendingTrophy != nil else { return }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        guard !Task.isCancelled, let milestone = store.pendingTrophy else { return }
         store.pendingTrophy = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { toast = milestone }
-            guard Demo.name != "day-toast" else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
-                if toast == milestone {
-                    withAnimation(.easeInOut(duration: 0.35)) { toast = nil }
-                }
+        if Demo.isActive { print("TOAST showing \(milestone.name)") }
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { toast = milestone }
+        guard Demo.name != "day-toast" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+            if toast == milestone {
+                withAnimation(.easeInOut(duration: 0.35)) { toast = nil }
             }
         }
     }
@@ -300,5 +306,8 @@ struct TrophyToast: View {
         )
         .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 20, x: 0, y: 8)
+        .onAppear {
+            if Demo.isActive { print("TOAST visible") }
+        }
     }
 }

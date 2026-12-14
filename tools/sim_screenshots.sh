@@ -45,6 +45,14 @@ for s in $SCREENS; do
   echo "captured $s"
 done
 
+# Console output of the trophy-toast demo, to check that the toast is shown.
+xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen day-toast > "$OUT/day-toast-log.txt" 2>&1 &
+LOGPID=$!
+sleep 7
+kill "$LOGPID" 2>/dev/null
+grep "TOAST" "$OUT/day-toast-log.txt" || echo "no TOAST lines"
+
 # Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
 for s in progress day; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
