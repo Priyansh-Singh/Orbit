@@ -467,11 +467,13 @@ struct TopFade: View {
     /// Height of a pinned header below the status bar, if any.
     var header: CGFloat = 0
 
+    @State private var topInset: CGFloat = 47
+
     var body: some View {
-        GeometryReader { geo in
-            let topInset = geo.safeAreaInsets.top
-            let reachesHeader = header > 0 && !GlassSupport.isLiquid
-            let total = topInset + (reachesHeader ? header + 16 : 14)
+        let reachesHeader = header > 0 && !GlassSupport.isLiquid
+        let total = topInset + (reachesHeader ? header + 16 : 14)
+        ZStack(alignment: .top) {
+            SafeAreaProbe()
             LinearGradient(stops: [
                 Gradient.Stop(color: color, location: 0),
                 Gradient.Stop(color: color, location: reachesHeader ? (topInset + header * 0.35) / total : 0.62),
@@ -479,9 +481,12 @@ struct TopFade: View {
             ], startPoint: .top, endPoint: .bottom)
             .frame(height: total)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
+        .onPreferenceChange(SafeAreaInsetsKey.self) { insets in
+            if insets.top > 0 && insets.top != topInset { topInset = insets.top }
+        }
     }
 }
 

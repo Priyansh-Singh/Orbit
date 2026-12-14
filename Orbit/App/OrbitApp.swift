@@ -99,6 +99,7 @@ struct MainView: View {
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .background(SafeAreaProbe())
         .onPreferenceChange(SafeAreaInsetsKey.self) { insets in
+            if Demo.isActive { print("INSETS top \(insets.top) bottom \(insets.bottom)") }
             // Home-indicator insets are small; a big value means the keyboard is up, which the bar ignores.
             if insets.bottom < 60 && insets.bottom != safeBottom { safeBottom = insets.bottom }
         }

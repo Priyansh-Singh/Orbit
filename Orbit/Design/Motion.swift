@@ -76,13 +76,26 @@ struct SafeAreaInsetsKey: PreferenceKey {
     }
 }
 
+/// Place it where the layout respects the safe area. It measures the insets two ways (the reader's own insets,
+/// and how far a full-screen reader reaches past it) and reports the larger.
 struct SafeAreaProbe: View {
     var body: some View {
-        GeometryReader { geo in
-            Color.clear.preference(key: SafeAreaInsetsKey.self, value: geo.safeAreaInsets)
+        GeometryReader { safe in
+            GeometryReader { full in
+                Color.clear.preference(key: SafeAreaInsetsKey.self, value: SafeAreaProbe.insets(safe: safe, full: full))
+            }
+            .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
+    }
+
+    static func insets(safe: GeometryProxy, full: GeometryProxy) -> EdgeInsets {
+        let inner = safe.frame(in: .global)
+        let outer = full.frame(in: .global)
+        return EdgeInsets(top: max(safe.safeAreaInsets.top, inner.minY - outer.minY),
+                          leading: 0,
+                          bottom: max(safe.safeAreaInsets.bottom, outer.maxY - inner.maxY),
+                          trailing: 0)
     }
 }
 
