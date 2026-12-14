@@ -460,8 +460,8 @@ struct SyncBadge: View {
     }
 }
 
-/// Fades scrolled content out under the status bar. Before iOS 26 it also reaches down behind a pinned header
-/// (on iOS 26 the scroll view's soft edge effect does that part).
+/// Before iOS 26: fades scrolled content out under the status bar and a pinned header.
+/// On iOS 26 the scroll views' soft edge effect does this, so nothing is drawn.
 struct TopFade: View {
     var color: Color = Theme.background
     /// Height of a pinned header below the status bar, if any.
@@ -470,22 +470,34 @@ struct TopFade: View {
     @State private var topInset: CGFloat = 47
 
     var body: some View {
-        let reachesHeader = header > 0 && !GlassSupport.isLiquid
-        let total = topInset + (reachesHeader ? header + 16 : 14)
-        ZStack(alignment: .top) {
-            SafeAreaProbe()
+        if !GlassSupport.isLiquid {
+            fade
+        }
+    }
+
+    private var fade: some View {
+        let reach = header > 0 ? header + 16 : 14
+        let total = topInset + reach
+        return VStack(spacing: 0) {
             LinearGradient(stops: [
                 Gradient.Stop(color: color, location: 0),
-                Gradient.Stop(color: color, location: reachesHeader ? (topInset + header * 0.35) / total : 0.62),
+                Gradient.Stop(color: color, location: header > 0 ? (topInset + header * 0.35) / total : 0.62),
                 Gradient.Stop(color: color.opacity(0), location: 1),
             ], startPoint: .top, endPoint: .bottom)
             .frame(height: total)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
+            Spacer(minLength: 0)
         }
+        .ignoresSafeArea()
         .allowsHitTesting(false)
-        .onPreferenceChange(SafeAreaInsetsKey.self) { insets in
-            if insets.top > 0 && insets.top != topInset { topInset = insets.top }
+        .onAppear {
+            // Read the status bar height once, after layout (reading it during layout can loop).
+            DispatchQueue.main.async {
+                let windows = UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .flatMap { $0.windows }
+                let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
+                if let top = window?.safeAreaInsets.top, top > 0, top != topInset { topInset = top }
+            }
         }
     }
 }

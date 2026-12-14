@@ -81,7 +81,6 @@ struct MainView: View {
     @State private var selectedDate = Date()
     @State private var showPlanner = Demo.name.hasPrefix("planner")
     @State private var toast: Milestone?
-    @State private var safeBottom: CGFloat = 34
 
     var body: some View {
         let _ = Demo.isActive ? print("TAB main body, tab: \(tab)") : ()
@@ -89,20 +88,18 @@ struct MainView: View {
             Theme.background.ignoresSafeArea()
             currentTab
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The bar sits 21pt above the screen edge, partly inside the home-indicator area,
+            // the way iOS 26 tab bars do.
             BottomBar(tab: $tab, onPlanner: { showPlanner = true })
                 .padding(.horizontal, 20)
-                .padding(.bottom, TabBarPlacement.bottomPadding(safeBottom: safeBottom))
+                .padding(.bottom, 21)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(edges: .bottom)
             toastView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .zIndex(10)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .background(SafeAreaProbe())
-        .onPreferenceChange(SafeAreaInsetsKey.self) { insets in
-            if Demo.isActive { print("INSETS top \(insets.top) bottom \(insets.bottom)") }
-            // Home-indicator insets are small; a big value means the keyboard is up, which the bar ignores.
-            if insets.bottom < 60 && insets.bottom != safeBottom { safeBottom = insets.bottom }
-        }
         .fullScreenCover(isPresented: $showPlanner) {
             PlannerView(onAdded: {
                 selectedDate = Date()
