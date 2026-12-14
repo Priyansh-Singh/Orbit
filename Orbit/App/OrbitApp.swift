@@ -145,6 +145,7 @@ struct MainView: View {
         store.pendingTrophy = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { toast = milestone }
+            guard Demo.name != "day-toast" else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
                 if toast == milestone {
                     withAnimation(.easeInOut(duration: 0.35)) { toast = nil }

@@ -18,7 +18,7 @@ struct JourneyView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         milestoneCarousel
-                            .padding(.top, 24)
+                            .padding(.top, 10)
                         statsCard
                             .padding(.horizontal, 16)
                             .padding(.top, 26)
@@ -117,7 +117,7 @@ struct JourneyView: View {
     }
 
     private var milestoneCarousel: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: -1) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -136,7 +136,7 @@ struct JourneyView: View {
                         }
                     }
                     .padding(.horizontal, 165)
-                    .frame(height: 76)
+                    .frame(height: 104)
                 }
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
@@ -156,7 +156,7 @@ struct JourneyView: View {
                     .opacity(selected ? 1 : 0.8)
             }
         }
-        .frame(width: 60, height: 76)
+        .frame(width: 60, height: 104)
     }
 
     private var milestoneCaption: some View {
@@ -187,8 +187,8 @@ struct JourneyView: View {
         let goal = Milestone.nextCompletionGoal(after: done)
         let cardColor = Color(hex: 0x121213)
         return HStack(spacing: 0) {
-            statColumn(icon: AnyView(LivingFlame(height: 36, aspect: 0.92, style: .deep, embers: true)),
-                       iconLift: 26,
+            statColumn(icon: AnyView(LivingFlame(height: 44, aspect: 0.72, style: .deep, embers: true)),
+                       iconLift: 18,
                        value: streak,
                        title: "DAY STREAK",
                        fraction: Double(streak) / Double(max(1, target)),
@@ -198,8 +198,8 @@ struct JourneyView: View {
                 .fill(Color(hex: 0x2A2A2D))
                 .frame(width: 1)
                 .padding(.vertical, 14)
-            statColumn(icon: AnyView(LivingOrb(size: 47, twinkles: false, fade: cardColor)),
-                       iconLift: 22,
+            statColumn(icon: AnyView(LivingOrb(size: 47, tone: .teal, twinkles: false, fade: cardColor)),
+                       iconLift: 18,
                        value: done,
                        title: "COMPLETED",
                        fraction: Double(done) / Double(max(1, goal)),

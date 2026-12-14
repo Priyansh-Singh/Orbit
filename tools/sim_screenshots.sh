@@ -40,7 +40,7 @@ SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-list
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
   xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
-  sleep 4
+  sleep 5
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
   echo "captured $s"
 done

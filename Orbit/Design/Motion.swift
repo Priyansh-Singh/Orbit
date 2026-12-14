@@ -33,7 +33,9 @@ private struct LiquidGlassEffect<S: Shape>: ViewModifier {
     let tint: Color?
 
     func body(content: Content) -> some View {
-        content.glassEffect(style, in: shape)
+        content
+            .background(shape.fill(Color.white.opacity(tint == nil ? 0.07 : 0)))
+            .glassEffect(style, in: shape)
     }
 
     private var style: Glass {
@@ -96,11 +98,12 @@ enum FlameStyle {
         switch self {
         case .deep:
             return [
-                .init(color: Color(hex: 0x2A2062), location: 0),
-                .init(color: Color(hex: 0x4A3AA4), location: 0.3),
-                .init(color: Color(hex: 0x9E8BF4), location: 0.58),
-                .init(color: Color(hex: 0xDAD1FF), location: 0.82),
-                .init(color: Color(hex: 0xEFEAFF, opacity: 0.22), location: 1),
+                .init(color: Color(hex: 0x2B2066), location: 0),
+                .init(color: Color(hex: 0x4A3BA8), location: 0.27),
+                .init(color: Color(hex: 0x9784F2), location: 0.48),
+                .init(color: Color(hex: 0xC3B5FF), location: 0.66),
+                .init(color: Color(hex: 0xA897F0, opacity: 0.55), location: 0.86),
+                .init(color: Color(hex: 0x8E7EDC, opacity: 0), location: 1),
             ]
         case .soft:
             return [
@@ -116,9 +119,9 @@ enum FlameStyle {
         switch self {
         case .deep:
             return [
-                .init(color: Color(hex: 0xBBAAFF), location: 0),
-                .init(color: Color(hex: 0xE2DAFF), location: 0.55),
-                .init(color: Color(hex: 0xFFFFFF, opacity: 0.18), location: 1),
+                .init(color: Color(hex: 0xC2B3FF, opacity: 0.95), location: 0),
+                .init(color: Color(hex: 0xE4DCFF, opacity: 0.8), location: 0.5),
+                .init(color: Color(hex: 0xFFFFFF, opacity: 0), location: 1),
             ]
         case .soft:
             return [
@@ -184,7 +187,7 @@ struct FlamePainter {
         ctx.drawLayer { layer in
             layer.addFilter(.blur(radius: max(0.8, w * 0.05)))
             let core = FlamePainter.shape(t: t + 1.7, amp: 0.6) { x, y in p(0.32 + 0.36 * x, 0.62 + 0.38 * y) }
-            layer.fill(core, with: .color(Color.white.opacity(0.42)))
+            layer.fill(core, with: .color(Color.white.opacity(style == .deep ? 0.22 : 0.42)))
         }
 
         let glint = 0.5 + 0.5 * sin(t * 3.1)
@@ -220,12 +223,12 @@ struct FlamePainter {
         let vy: CGFloat = 0.33 + 0.03 * b
         var path = Path()
         path.move(to: map(0.5, 1))
-        path.addCurve(to: map(0, 0.64), control1: map(0.12, 1), control2: map(0, 0.86))
-        path.addCurve(to: map(ltx, lty), control1: map(0, 0.42), control2: map(ltx - 0.13, lty + 0.12))
+        path.addCurve(to: map(0.01, 0.7), control1: map(0.16, 1), control2: map(0.01, 0.9))
+        path.addCurve(to: map(ltx, lty), control1: map(0.01, 0.46), control2: map(ltx - 0.12, lty + 0.14))
         path.addCurve(to: map(vx, vy), control1: map(ltx + 0.06, lty + 0.03), control2: map(vx - 0.1, vy - 0.02))
         path.addCurve(to: map(rtx, rty), control1: map(vx + 0.1, vy - 0.02), control2: map(rtx - 0.1, rty + 0.1))
-        path.addCurve(to: map(1, 0.62), control1: map(rtx + 0.12, rty + 0.1), control2: map(1, 0.38))
-        path.addCurve(to: map(0.5, 1), control1: map(1, 0.86), control2: map(0.88, 1))
+        path.addCurve(to: map(0.99, 0.68), control1: map(rtx + 0.12, rty + 0.12), control2: map(0.99, 0.42))
+        path.addCurve(to: map(0.5, 1), control1: map(0.99, 0.9), control2: map(0.84, 1))
         path.closeSubpath()
         return path
     }
@@ -233,9 +236,52 @@ struct FlamePainter {
 
 // MARK: - Living orb (completed tasks)
 
-/// A teal sphere that slowly turns: its highlight drifts, sparkles ride across it and twinkles pop around it.
+enum OrbTone {
+    /// Deep teal, used on the progress card.
+    case teal
+    /// Silvery blue-grey, used for the small header badge.
+    case silver
+
+    var stops: [Gradient.Stop] {
+        switch self {
+        case .teal:
+            return [
+                .init(color: Color(hex: 0xE4F6F2), location: 0),
+                .init(color: Color(hex: 0xA6D9D3), location: 0.14),
+                .init(color: Color(hex: 0x5BA3A1), location: 0.4),
+                .init(color: Color(hex: 0x2C787C), location: 0.72),
+                .init(color: Color(hex: 0x1A4A50), location: 1),
+            ]
+        case .silver:
+            return [
+                .init(color: Color(hex: 0xF1F6F6), location: 0),
+                .init(color: Color(hex: 0xD2E0E1), location: 0.16),
+                .init(color: Color(hex: 0x9FB7BA), location: 0.42),
+                .init(color: Color(hex: 0x6C8C91), location: 0.74),
+                .init(color: Color(hex: 0x46646A), location: 1),
+            ]
+        }
+    }
+
+    var star: Color {
+        switch self {
+        case .teal: return Color(hex: 0x1C585C)
+        case .silver: return Color(hex: 0x2F5F66)
+        }
+    }
+
+    var glint: Double {
+        switch self {
+        case .teal: return 0.38
+        case .silver: return 0.5
+        }
+    }
+}
+
+/// A sphere that slowly turns: its highlight drifts, sparkles ride across it and twinkles pop around it.
 struct LivingOrb: View {
     var size: CGFloat
+    var tone: OrbTone = .teal
     var twinkles: Bool = true
     /// Fades the lower part into this color, so a number can sit on top of it.
     var fade: Color? = nil
@@ -244,7 +290,7 @@ struct LivingOrb: View {
 
     var body: some View {
         let still = reduceMotion
-        let painter = OrbPainter(twinkles: twinkles, fade: fade)
+        let painter = OrbPainter(tone: tone, twinkles: twinkles, fade: fade)
         let diameter = size
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
             let t = still ? 1.0 : timeline.date.timeIntervalSinceReferenceDate
@@ -260,6 +306,7 @@ struct LivingOrb: View {
 }
 
 struct OrbPainter {
+    let tone: OrbTone
     let twinkles: Bool
     let fade: Color?
 
@@ -274,13 +321,7 @@ struct OrbPainter {
         ctx.drawLayer { layer in
             layer.clip(to: sphere)
             layer.fill(sphere, with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: Color(hex: 0xF6FFFD), location: 0),
-                    .init(color: Color(hex: 0xC5EBE6), location: 0.14),
-                    .init(color: Color(hex: 0x7BBAB5), location: 0.4),
-                    .init(color: Color(hex: 0x3E898B), location: 0.72),
-                    .init(color: Color(hex: 0x23565C), location: 1),
-                ]),
+                Gradient(stops: tone.stops),
                 center: CGPoint(x: hx, y: hy), startRadius: 0, endRadius: r * 1.35))
             layer.fill(sphere, with: .radialGradient(
                 Gradient(stops: [
@@ -296,7 +337,7 @@ struct OrbPainter {
                 let y = c.y - r * (i == 0 ? 0.16 : -0.06)
                 let s = r * (i == 0 ? 0.3 : 0.2) * (0.75 + 0.25 * front)
                 let star = OrbPainter.star(center: CGPoint(x: x, y: y), radius: s, rotation: t * 0.35 + Double(i))
-                layer.fill(star, with: .color(Color(hex: 0x2A6C70).opacity(Double(0.25 + 0.65 * max(0, front)))))
+                layer.fill(star, with: .color(tone.star.opacity(Double(0.25 + 0.65 * max(0, front)))))
             }
             if let fadeColor = fadeColor {
                 layer.fill(sphere, with: .linearGradient(
@@ -312,7 +353,7 @@ struct OrbPainter {
             layer.addFilter(.blur(radius: max(0.6, r * 0.1)))
             let gr = r * 0.22
             layer.fill(Path(ellipseIn: CGRect(x: hx - gr, y: hy - gr * 0.8, width: gr * 2, height: gr * 1.6)),
-                       with: .color(Color.white.opacity(0.55)))
+                       with: .color(Color.white.opacity(tone.glint)))
         }
 
         guard twinkles else { return }

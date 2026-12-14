@@ -396,7 +396,7 @@ struct NotificationPrompt: View {
                 fakeNotification
                     .padding(.bottom, 32)
                 Text("Never miss a task! Turn on notifications")
-                    .font(AppFont.display(24))
+                    .font(AppFont.display(27))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

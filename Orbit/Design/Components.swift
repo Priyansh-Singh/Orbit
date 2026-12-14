@@ -351,7 +351,7 @@ struct StreakBadges: View {
                     .contentTransition(.numericText())
             }
             HStack(spacing: 9) {
-                LivingOrb(size: 17, twinkles: true)
+                LivingOrb(size: 17, tone: .silver, twinkles: true)
                 Text("\(gems)")
                     .font(.system(size: 14, weight: .medium))
                     .monospacedDigit()
@@ -403,13 +403,16 @@ struct GlassCircleButton: View {
     let systemName: String
     var size: CGFloat = 44
     var iconSize: CGFloat = 18
+    /// Colors the symbol's badge layer (the "+" on "rectangle.stack.badge.plus").
+    var badge: Color? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: iconSize, weight: .medium))
-                .foregroundColor(.white)
+                .symbolRenderingMode(badge == nil ? SymbolRenderingMode.monochrome : SymbolRenderingMode.palette)
+                .foregroundStyle(Color.white, badge ?? Color.white)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }

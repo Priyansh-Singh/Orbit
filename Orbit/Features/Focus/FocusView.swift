@@ -225,15 +225,6 @@ struct FocusDial: View {
             let ring = size * 0.149
             ZStack {
                 Circle()
-                    .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
-                                         center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
-                    .frame(width: size * 1.3, height: size * 1.3)
-                    .scaleEffect(breathe ? 1.04 : 0.96)
-                    .opacity(running ? (breathe ? 1 : 0.55) : 0)
-                    .animation(running && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
-                    .animation(.easeInOut(duration: 0.5), value: running)
-                    .allowsHitTesting(false)
-                Circle()
                     .fill(LinearGradient(colors: [Color(hex: 0x3A2E5E), Color(hex: 0x2A2246)], startPoint: .top, endPoint: .bottom))
                 Circle()
                     .fill(Color(hex: 0x0E0C14))
@@ -261,6 +252,17 @@ struct FocusDial: View {
                 }
             }
             .frame(width: size, height: size)
+            .background(
+                Circle()
+                    .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
+                                         center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
+                    .frame(width: size * 1.3, height: size * 1.3)
+                    .scaleEffect(breathe ? 1.04 : 0.96)
+                    .opacity(running ? (breathe ? 1 : 0.55) : 0)
+                    .animation(running && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
+                    .animation(.easeInOut(duration: 0.5), value: running)
+                    .allowsHitTesting(false)
+            )
             .contentShape(Circle())
             .onAppear { breathe = running }
             .onChange(of: running) { on in breathe = on }

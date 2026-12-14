@@ -86,7 +86,7 @@ struct ListsView: View {
         HStack(spacing: 11) {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
             Spacer()
-            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17) {
+            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17, badge: Theme.hint) {
                 Haptics.light()
                 showNewList = true
             }
