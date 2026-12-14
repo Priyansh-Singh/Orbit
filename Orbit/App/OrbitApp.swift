@@ -90,9 +90,11 @@ struct MainView: View {
             BottomBar(tab: $tab, onPlanner: { showPlanner = true })
                 .padding(.horizontal, 20)
                 .padding(.bottom, ScreenInsets.tabBarBottomPadding)
+            toastView
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .zIndex(10)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .overlay(alignment: .top) { toastView }
         .fullScreenCover(isPresented: $showPlanner) {
             PlannerView(onAdded: {
                 selectedDate = Date()
@@ -133,6 +135,7 @@ struct MainView: View {
     }
 
     @ViewBuilder private var toastView: some View {
+        let _ = Demo.isActive ? print("TOAST layer built, toast: \(toast?.name ?? "none")") : ()
         if let milestone = toast {
             TrophyToast(milestone: milestone, streak: store.currentStreak)
                 .padding(.horizontal, 10)
@@ -275,6 +278,7 @@ struct TrophyToast: View {
     let streak: Int
 
     var body: some View {
+        let _ = Demo.isActive ? print("TOAST body built") : ()
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Trophy unlocked!")
