@@ -7,6 +7,11 @@ enum Demo {
     static var isActive: Bool { screen != nil }
     static var name: String { screen ?? "" }
 
+    /// Screenshot-mode switches for tracking down layout problems: launch with `-demoOff-<feature> YES`.
+    static func off(_ feature: String) -> Bool {
+        isActive && UserDefaults.standard.bool(forKey: "demoOff-" + feature)
+    }
+
     static let morningPicks: Set<String> = ["m.wake", "m.teeth", "m.water", "m.meds", "m.shower", "m.breakfast", "m.plan"]
     static let afternoonPicks: Set<String> = ["a.lunch", "a.deep", "a.coffee", "a.water"]
     static let eveningPicks: Set<String> = ["e.dinner", "e.tidy", "e.read", "e.teeth", "e.bed"]

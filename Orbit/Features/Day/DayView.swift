@@ -440,7 +440,7 @@ struct WeekStrip: View {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color(hex: 0x1A1A1C))
-                        .matchedGeometryEffect(id: "selected-day", in: selection)
+                        .modifier(MatchedPill(id: "selected-day", namespace: selection))
                 }
             }
             .contentShape(Rectangle())

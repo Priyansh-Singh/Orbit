@@ -83,6 +83,7 @@ struct MainView: View {
     @State private var toast: Milestone?
 
     var body: some View {
+        let _ = Demo.isActive ? print("TAB main body, tab: \(tab)") : ()
         ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
             currentTab
@@ -108,6 +109,13 @@ struct MainView: View {
             if Demo.isActive { print("TOAST main view appeared, pending: \(store.pendingTrophy?.name ?? "none")") }
         }
         .task(id: store.pendingTrophy?.days) { await presentPendingTrophy() }
+        .task {
+            // Screenshot check that switching tabs redraws the main view.
+            guard Demo.name == "tab-switch" else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            print("TAB switching to focus")
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { tab = .focus }
+        }
         .onChange(of: focus.finishCount) { _ in
             store.addFocus(minutes: focus.sessionMinutes)
             Haptics.success()
@@ -206,7 +214,7 @@ struct BottomBar: View {
                     if tab == t {
                         Capsule()
                             .fill(Color.black.opacity(0.55))
-                            .matchedGeometryEffect(id: "selected-tab", in: pillSpace)
+                            .modifier(MatchedPill(id: "selected-tab", namespace: pillSpace))
                     }
                 }
                 .contentShape(Capsule())

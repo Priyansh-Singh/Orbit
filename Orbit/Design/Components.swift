@@ -373,15 +373,21 @@ struct MenuPlusCapsule<MenuContent: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Menu {
-                menu()
-            } label: {
+            if Demo.off("menu") {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 49, height: 44)
-                    .contentShape(Rectangle())
+            } else {
+                Menu {
+                    menu()
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .bold))
+                        .frame(width: 49, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("More")
             }
-            .accessibilityLabel("More")
             Button {
                 Haptics.light()
                 onPlus()
@@ -470,9 +476,15 @@ struct TopFade: View {
     private var topInset: CGFloat { ScreenInsets.current.top }
 
     var body: some View {
+        if !Demo.off("fade") {
+            fade
+        }
+    }
+
+    private var fade: some View {
         let reach = (header > 0 && !GlassSupport.isLiquid) ? header + 16 : 14
         let total = topInset + reach
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             LinearGradient(stops: [
                 Gradient.Stop(color: color, location: 0),
                 Gradient.Stop(color: color, location: header > 0 && !GlassSupport.isLiquid ? (topInset + header * 0.35) / total : 0.62),

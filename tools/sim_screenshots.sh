@@ -36,22 +36,32 @@ xcrun simctl install "$UDID" "$APP" || exit 1
 echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
-SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast detail editor lists focus focus-running progress progress-scroll planner planner-results mood settings"
+mkdir -p "$OUT/logs"
+SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast tab-switch detail editor lists focus focus-running progress progress-scroll planner planner-results mood settings"
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-  xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
+  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$s" > "$OUT/logs/$s.txt" 2>&1 &
+  LP=$!
   sleep 5
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
-  echo "captured $s"
+  kill "$LP" 2>/dev/null
+  echo "captured $s ($(grep -a -c 'cycle detected' "$OUT/logs/$s.txt") layout cycles)"
 done
 
-# Console output of the trophy-toast demo, to check that the toast is shown.
-xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen day-toast > "$OUT/day-toast-log.txt" 2>&1 &
-LOGPID=$!
-sleep 7
-kill "$LOGPID" 2>/dev/null
-grep "TOAST" "$OUT/day-toast-log.txt" || echo "no TOAST lines"
+# Which feature causes a layout cycle on the Day screen? Launch it with each one switched off.
+for flag in none glass bar matched motion insets menu fade all; do
+  case $flag in
+    none) ARGS="" ;;
+    all) ARGS="-demoOff-glass YES -demoOff-bar YES -demoOff-matched YES -demoOff-motion YES -demoOff-insets YES -demoOff-menu YES -demoOff-fade YES" ;;
+    *) ARGS="-demoOff-$flag YES" ;;
+  esac
+  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen day $ARGS > "$OUT/logs/bisect-$flag.txt" 2>&1 &
+  LP=$!
+  sleep 5
+  kill "$LP" 2>/dev/null
+  echo "day without $flag: $(grep -a -c 'cycle detected' "$OUT/logs/bisect-$flag.txt") layout cycles" | tee -a "$OUT/logs/bisect-summary.txt"
+done
 
 # Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
 for s in progress day; do
