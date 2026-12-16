@@ -37,7 +37,7 @@ echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
 mkdir -p "$OUT/logs"
-SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast tab-switch detail editor lists focus focus-running progress progress-scroll planner planner-results mood settings"
+SCREENS="onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-toast tab-switch detail editor lists focus focus-running progress progress-scroll planner planner-results mood settings settings-off github-sync"
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
   xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$s" > "$OUT/logs/$s.txt" 2>&1 &

@@ -1,12 +1,12 @@
 import Foundation
 
 /// Runs only when launched with `-demoScreen sync-selftest` (CI does this in the simulator).
-/// Two simulated devices share a temporary folder and edit while apart; then both must agree.
+/// Two simulated devices sync through a folder, then through a fake GitHub, edit while apart; both must agree.
 enum SyncSelfTest {
-    @MainActor
-    static func run() async {
+    final class Tally {
         var passed = 0
         var failed = 0
+
         func check(_ ok: Bool, _ name: String) {
             if ok {
                 passed += 1
@@ -16,35 +16,69 @@ enum SyncSelfTest {
                 print("SYNCTEST FAIL \(name)")
             }
         }
+    }
+
+    @MainActor
+    static func run() async {
+        let tally = Tally()
 
         let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("orbit-selftest-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await scenario("folder", location: .folder(folder), session: nil, tally: tally) {
+            (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        }
+        try? FileManager.default.removeItem(at: folder)
+
+        let server = FakeGitHub.start()
+        server.put("README.md", "# orbit-data")
+        await scenario("github", location: .gitHub(FakeGitHub.target(), token: FakeGitHub.token), session: FakeGitHub.session(), tally: tally) {
+            server.names()
+        }
+        tally.check(server.names().contains("README.md"), "[github] other files in the repository are left alone")
+        tally.check(server.notModified > 0, "[github] checking an unchanged repository costs nothing")
+
+        print("SYNCTEST DONE fail=\(tally.failed) pass=\(tally.passed)")
+        fflush(stdout)
+        exit(tally.failed == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    private static func scenario(_ label: String, location: SyncEngine.Location, session: URLSession?, tally: Tally, files: () -> [String]) async {
+        func check(_ ok: Bool, _ name: String) { tally.check(ok, "[\(label)] \(name)") }
         let today = Date()
 
         // Device A has been in use; device B is a fresh install.
         let storeA = AppStore(testData: Demo.sampleData())
         let storeB = AppStore(testData: AppData())
-        let a = SyncEngine(namespace: "selftest-a")
-        let b = SyncEngine(namespace: "selftest-b")
+        let a = SyncEngine(namespace: "selftest-a-\(label)")
+        let b = SyncEngine(namespace: "selftest-b-\(label)")
+        if let session = session {
+            a.gitHubSession = session
+            b.gitHubSession = session
+        }
         a.attach(storeA, restore: false)
         b.attach(storeB, restore: false)
 
         // A turns sync on and uploads its data.
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            a.connect(folder, choice: .keepThisDevice, remote: nil) { done.resume() }
+            a.connect(location, choice: .keepThisDevice, remote: nil) { done.resume() }
         }
-        let written = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let written = files()
         check(written.contains { $0.hasPrefix(SyncEngine.devicePrefix) && $0.hasSuffix(".json") }, "first device writes its own sync file")
         check(!written.contains(SyncEngine.fileName), "Orbit.json is no longer written")
         check(a.state == .idle, "first device reports synced")
+        if case .gitHub = location {
+            check(a.kind == .gitHub && a.folderName == FakeGitHub.target().fullName, "Settings shows the repository")
+            check(TokenVault.load(account: "selftest-a-\(label)") == FakeGitHub.token, "the token is kept on the device")
+        }
 
         // B finds A's data and restores from it.
         let found: FolderSnapshot? = await withCheckedContinuation { (done: CheckedContinuation<FolderSnapshot?, Never>) in
-            b.inspect(folder) { result in done.resume(returning: (try? result.get()) ?? nil) }
+            b.inspect(location) { result in done.resume(returning: (try? result.get()) ?? nil) }
         }
-        check(found != nil, "second device finds the folder's data")
+        check(found != nil, "second device finds the first device's data")
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            b.connect(folder, choice: .useFolderCopy, remote: found) { done.resume() }
+            b.connect(location, choice: .useFolderCopy, remote: found) { done.resume() }
         }
         check(storeB.data.tasks.count == storeA.data.tasks.count, "second device gets every task")
         check(storeB.data.onboarded, "restoring skips onboarding")
@@ -55,7 +89,6 @@ enum SyncSelfTest {
               let rent = storeB.data.tasks.first(where: { $0.title == "Pay rent" }),
               let groceries = storeB.data.lists.first(where: { $0.name == "Groceries" }) else {
             check(false, "sample data present")
-            finish(passed: passed, failed: failed, folder: folder)
             return
         }
         storeA.toggleDone(breakfast, on: today)
@@ -104,8 +137,10 @@ enum SyncSelfTest {
         let before = storeB.data.tasks.count
         b.disconnect()
         check(b.state == .off && storeB.data.tasks.count == before, "turning sync off keeps data")
-
-        finish(passed: passed, failed: failed, folder: folder)
+        a.disconnect()
+        if case .gitHub = location {
+            check(TokenVault.load(account: "selftest-a-\(label)") == nil, "turning sync off forgets the token")
+        }
     }
 
     @MainActor
@@ -113,12 +148,5 @@ enum SyncSelfTest {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             engine.sync { done.resume() }
         }
-    }
-
-    private static func finish(passed: Int, failed: Int, folder: URL) {
-        try? FileManager.default.removeItem(at: folder)
-        print("SYNCTEST DONE fail=\(failed) pass=\(passed)")
-        fflush(stdout)
-        exit(failed == 0 ? 0 : 1)
     }
 }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB1F5242A4EF1B730385937 /* DemoMode.swift */; };
+		A03DED0F137A0F528444ADF3 /* FakeGitHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ACCD38E4E66CFA4590106C /* FakeGitHub.swift */; };
 		23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */; };
 		DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67A4E828DE2B1BB066678DC /* OrbitApp.swift */; };
 		94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */; };
@@ -24,6 +25,7 @@
 		8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */; };
 		523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */; };
 		CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */; };
+		407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */; };
 		AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F21783F1C0BA321945C63BE /* JourneyView.swift */; };
 		7EC874B992FE9138DCD78ACA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118BE98EE24B4E85CBD78127 /* SettingsView.swift */; };
 		4906A8C0DAE5050D2E3E14D9 /* BrainDumpParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B299CEBC77B0AA6C57F75617 /* BrainDumpParser.swift */; };
@@ -33,6 +35,7 @@
 		ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D05D058D848240783CA4AE6 /* Store.swift */; };
 		730B4FCC68F8F8ED82BAD1C8 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2CEE1B860EACD915D5248A4 /* Sync.swift */; };
 		DACD7F24ED61C9E65F05DC1E /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */; };
+		95794A10816F0DA7E72E225A /* SyncStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D945A3021C2755C56E4E525 /* SyncStorage.swift */; };
 		31F8A10A4A6E26DD1517697C /* SyncV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E52D1C5219D93E54AB40BC6 /* SyncV2.swift */; };
 		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
 		C9DA811EAC14B7418172F997 /* OrbitSerifDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9F18AD2FCFBA9996D58313D0 /* OrbitSerifDisplay-Bold.ttf */; };
@@ -43,6 +46,7 @@
 /* Begin PBXFileReference section */
 		9B7FEA2BB3F061CC4A4D673A /* Orbit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1BB1F5242A4EF1B730385937 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DemoMode.swift"; sourceTree = "<group>"; };
+		67ACCD38E4E66CFA4590106C /* FakeGitHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FakeGitHub.swift"; sourceTree = "<group>"; };
 		B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FolderPicker.swift"; sourceTree = "<group>"; };
 		E67A4E828DE2B1BB066678DC /* OrbitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbitApp.swift"; sourceTree = "<group>"; };
 		1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncSelfTest.swift"; sourceTree = "<group>"; };
@@ -59,6 +63,7 @@
 		DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OnboardingFlow.swift"; sourceTree = "<group>"; };
 		856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TutorialAndStreak.swift"; sourceTree = "<group>"; };
 		6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlannerView.swift"; sourceTree = "<group>"; };
+		9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubSyncView.swift"; sourceTree = "<group>"; };
 		8F21783F1C0BA321945C63BE /* JourneyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JourneyView.swift"; sourceTree = "<group>"; };
 		118BE98EE24B4E85CBD78127 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
 		B15A13ACECE86FF5B996CE6C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
@@ -69,6 +74,7 @@
 		5D05D058D848240783CA4AE6 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Store.swift"; sourceTree = "<group>"; };
 		B2CEE1B860EACD915D5248A4 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sync.swift"; sourceTree = "<group>"; };
 		110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncMerge.swift"; sourceTree = "<group>"; };
+		5D945A3021C2755C56E4E525 /* SyncStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncStorage.swift"; sourceTree = "<group>"; };
 		7E52D1C5219D93E54AB40BC6 /* SyncV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncV2.swift"; sourceTree = "<group>"; };
 		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		135028707955DEF73F89F30B /* OFL-Fraunces.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Fraunces.txt"; sourceTree = "<group>"; };
@@ -121,6 +127,7 @@
 			isa = PBXGroup;
 			children = (
 				1BB1F5242A4EF1B730385937,
+				67ACCD38E4E66CFA4590106C,
 				B059320E2EE4D6E2C50F94D6,
 				E67A4E828DE2B1BB066678DC,
 				1E0DC8E2228A48141BA1C03D,
@@ -199,6 +206,7 @@
 		A37EDAD214FC8F8E1D6F4200 /* Progress */ = {
 			isa = PBXGroup;
 			children = (
+				9D48A6ACF267EE33AA77BFAA,
 				8F21783F1C0BA321945C63BE,
 				118BE98EE24B4E85CBD78127,
 			);
@@ -215,6 +223,7 @@
 				5D05D058D848240783CA4AE6,
 				B2CEE1B860EACD915D5248A4,
 				110FB85A63B2E1FA2132DD78,
+				5D945A3021C2755C56E4E525,
 				7E52D1C5219D93E54AB40BC6,
 			);
 			path = "Model";
@@ -313,6 +322,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */,
+				A03DED0F137A0F528444ADF3 /* FakeGitHub.swift in Sources */,
 				23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */,
 				DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */,
 				94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */,
@@ -329,6 +339,7 @@
 				8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */,
 				523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */,
 				CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */,
+				407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */,
 				AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */,
 				7EC874B992FE9138DCD78ACA /* SettingsView.swift in Sources */,
 				4906A8C0DAE5050D2E3E14D9 /* BrainDumpParser.swift in Sources */,
@@ -338,6 +349,7 @@
 				ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */,
 				730B4FCC68F8F8ED82BAD1C8 /* Sync.swift in Sources */,
 				DACD7F24ED61C9E65F05DC1E /* SyncMerge.swift in Sources */,
+				95794A10816F0DA7E72E225A /* SyncStorage.swift in Sources */,
 				31F8A10A4A6E26DD1517697C /* SyncV2.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

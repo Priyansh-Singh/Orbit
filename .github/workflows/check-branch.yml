@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p build-tests
           xcrun swiftc -O -o build-tests/logictests \
-            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift \
+            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/App/FakeGitHub.swift \
             Tests/LogicTests/main.swift
           ./build-tests/logictests
 

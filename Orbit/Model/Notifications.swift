@@ -31,12 +31,15 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Rebuilds reminders for the next 7 days (iOS allows 64 pending; we keep under 60).
-    func reschedule(_ data: AppData) {
+    func reschedule(_ data: AppData, completion: (() -> Void)? = nil) {
         let center = self.center
         center.getPendingNotificationRequests { pending in
             let old = pending.map { $0.identifier }.filter { $0.hasPrefix("task.") }
             center.removePendingNotificationRequests(withIdentifiers: old)
-            guard data.settings.notifications else { return }
+            guard data.settings.notifications else {
+                completion?()
+                return
+            }
 
             let cal = Calendar.current
             let now = Date()
@@ -66,9 +69,12 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                     if requests.count >= 58 { break dayLoop }
                 }
             }
+            let group = DispatchGroup()
             for request in requests {
-                center.add(request, withCompletionHandler: nil)
+                group.enter()
+                center.add(request) { _ in group.leave() }
             }
+            group.notify(queue: .main) { completion?() }
         }
     }
 

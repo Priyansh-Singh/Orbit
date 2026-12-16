@@ -361,7 +361,7 @@ struct DayView: View {
                 }
             case "mood":
                 showMood = true
-            case "settings":
+            case "settings", "settings-off", "github-sync":
                 showSettings = true
             default:
                 break

@@ -1,7 +1,7 @@
 import Foundation
 
 // Plain logic tests, compiled on the Mac CI runner together with the Model files:
-// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge}.swift Tests/LogicTests/main.swift
+// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge,SyncV2,SyncStorage}.swift Orbit/App/FakeGitHub.swift Tests/LogicTests/main.swift
 
 var passes = 0
 var failures = 0
@@ -400,6 +400,110 @@ do {
     let back = SyncV2.view([file], template: AppData()).data
     check(back.tasks.map { $0.id } == [t.id] && back.tasks.first?.title == t.title && back.tasks.first?.minutes == t.minutes, "v2: a task reads back the same")
     check(back.status == data.status, "v2: ticks read back the same")
+}
+
+// MARK: GitHub storage (a fake GitHub; docs/sync-v2.md, "Storage")
+
+func tempPaths(_ tag: String) -> SyncPaths {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("orbit-logic-\(tag)-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return SyncPaths(base: dir.appendingPathComponent("base.json"), state: dir.appendingPathComponent("state.json"))
+}
+
+func gitHubError(_ work: () throws -> Void) -> GitHubError? {
+    do {
+        try work()
+        return nil
+    } catch {
+        return error as? GitHubError
+    }
+}
+
+do {
+    let mine = GitHubTarget(owner: "me", repo: "orbit-data")
+    check(GitHubTarget.parse("me/orbit-data") == mine, "github: owner/repo is understood")
+    check(GitHubTarget.parse(" https://github.com/me/orbit-data.git ") == mine, "github: a pasted link is understood")
+    check(GitHubTarget.parse("github.com/me/orbit-data/") == mine, "github: a link without https is understood")
+    check(GitHubTarget.parse("orbit-data") == nil && GitHubTarget.parse("me/orbit data") == nil, "github: a bare or spaced name is refused")
+}
+
+do {
+    let server = FakeGitHub.start()
+    let session = FakeGitHub.session()
+    let wrongToken = GitHubStorage(target: FakeGitHub.target(), token: "wrong", session: session)
+    check(gitHubError { try wrongToken.check() } == .badToken, "github: a wrong token is reported")
+    let missing = GitHubStorage(target: GitHubTarget(owner: "me", repo: "nope"), token: FakeGitHub.token, session: session)
+    check(gitHubError { try missing.check() } == .noRepo("me/nope"), "github: a repository the token can't see is reported")
+
+    let storage = GitHubStorage(target: FakeGitHub.target(), token: FakeGitHub.token, session: session)
+    check(gitHubError { try storage.check() } == nil, "github: the repository is found")
+    check((try? storage.list())?.isEmpty == true, "github: an empty repository lists nothing")
+    check(gitHubError { try storage.write("Orbit-x.json", data: Data("one".utf8), message: "test") } == nil
+          && server.text("Orbit-x.json") == "one", "github: a file can be created in an empty repository")
+    let entries = (try? storage.list()) ?? []
+    check(entries.map { $0.name } == ["Orbit-x.json"] && (try? storage.read(entries[0])) == Data("one".utf8), "github: the file lists and reads back")
+
+    let signature = try? storage.signature(fresh: true)
+    let quietBefore = server.notModified
+    check(signature != nil && (try? storage.signature(fresh: true)) == signature && server.notModified == quietBefore + 1,
+          "github: an unchanged repository answers not modified")
+
+    check(gitHubError { try storage.write("Orbit-x.json", data: Data("two".utf8), message: "test") } == nil
+          && server.text("Orbit-x.json") == "two", "github: a file is replaced using its SHA")
+    server.conflictNextWrite = true
+    check(gitHubError { try storage.write("Orbit-x.json", data: Data("three".utf8), message: "test") } == nil
+          && server.text("Orbit-x.json") == "three", "github: a save that hits a conflict looks again and succeeds")
+
+    let other = GitHubStorage(target: FakeGitHub.target(), token: FakeGitHub.token, session: session)
+    check((try? other.signature(fresh: true)) != signature, "github: another device notices the change")
+
+    server.rateLimitNext = true
+    let limited = gitHubError { _ = try storage.signature(fresh: true) }
+    if case .rateLimited(let until)? = limited {
+        check(until > Date(), "github: a rate limit says when to try again")
+    } else {
+        check(false, "github: a rate limit says when to try again")
+    }
+}
+
+do {
+    let server = FakeGitHub.start()
+    server.put("README.md", "# orbit-data")
+    let session = FakeGitHub.session()
+    var start = AppData()
+    start.onboarded = true
+    start.userName = "Priyansh"
+    start.tasks = [task("Old"), task("Gym")]
+    let phone = SyncDeviceInfo(id: "aaaa", name: "iPhone", app: "Orbit for iPhone")
+    let pc = SyncDeviceInfo(id: "bbbb", name: "PC", app: "Orbit for Windows")
+    let phonePaths = tempPaths("phone")
+    let pcPaths = tempPaths("pc")
+    let phoneRepo = GitHubStorage(target: FakeGitHub.target(), token: FakeGitHub.token, session: session)
+    let pcRepo = GitHubStorage(target: FakeGitHub.target(), token: FakeGitHub.token, session: session)
+
+    var a = (try? SyncRunner.cycle(storage: phoneRepo, local: start, choice: .keepThisDevice, device: phone, paths: phonePaths, now: second(0)))?.merged ?? AppData()
+    check(server.names() == ["Orbit-aaaa.json", "README.md"], "github: the first device saves its own file next to the README")
+    let found = try? SyncRunner.snapshot(pcRepo, deviceId: pc.id, template: AppData())
+    check(found?.deviceName == "iPhone" && found?.data.tasks.count == 2, "github: a new device sees what the first one saved")
+
+    var b = (try? SyncRunner.cycle(storage: pcRepo, local: AppData(), choice: .useFolderCopy, device: pc, paths: pcPaths, now: second(1)))?.merged ?? AppData()
+    check(titles(b) == ["Old", "Gym"] && b.onboarded && b.userName == "Priyansh", "github: the new device restores everything")
+
+    a.tasks.append(task("From A"))
+    b.tasks.removeAll { $0.title == "Gym" }
+    b.tasks.append(task("From B"))
+    a = (try? SyncRunner.cycle(storage: phoneRepo, local: a, choice: nil, device: phone, paths: phonePaths, now: second(10)))?.merged ?? a
+    b = (try? SyncRunner.cycle(storage: pcRepo, local: b, choice: nil, device: pc, paths: pcPaths, now: second(11)))?.merged ?? b
+    a = (try? SyncRunner.cycle(storage: phoneRepo, local: a, choice: nil, device: phone, paths: phonePaths, now: second(12)))?.merged ?? a
+    check(titles(a) == ["Old", "From A", "From B"] && titles(b) == titles(a), "github: edits from both devices meet, and the deletion sticks")
+    check(SyncMerge.shared(a) == SyncMerge.shared(b), "github: both devices end up identical")
+
+    let writes = server.writes
+    let reads = server.blobReads
+    let quiet = try? SyncRunner.cycle(storage: phoneRepo, local: a, choice: nil, device: phone, paths: phonePaths, now: second(20))
+    check(quiet?.wrote == false && server.writes == writes, "github: a sync with nothing new makes no commit")
+    check(server.blobReads == reads, "github: files that didn't change aren't downloaded again")
+    check(!server.commitMessages.isEmpty && server.commitMessages.allSatisfy { $0.hasPrefix("Orbit: saved from ") }, "github: each commit says which device saved")
 }
 
 // MARK: Brain dump parser

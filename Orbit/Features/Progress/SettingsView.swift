@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var folderStep: FolderStep?
     @State private var checkToken = UUID()
     @State private var confirmStopSync = false
+    @State private var showGitHub = false
 
     private let leadOptions = [0, 5, 10, 15, 30]
 
@@ -155,6 +156,9 @@ struct SettingsView: View {
         .onAppear {
             name = store.userName
             store.refreshNotificationStatus()
+            if Demo.name == "github-sync" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showGitHub = true }
+            }
         }
         .onDisappear {
             if name != store.userName { store.setName(name) }
@@ -166,12 +170,16 @@ struct SettingsView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetEverything() }
             }
         } message: {
-            Text(cloud.isOn ? "This can't be undone. Sync turns off first, so the copy in your sync folder stays." : "This can't be undone.")
+            Text(cloud.isOn ? "This can't be undone. Sync turns off first, so the copy in \(cloud.folderName ?? "your sync folder") stays." : "This can't be undone.")
         }
         .confirmationDialog("Turn off sync?", isPresented: $confirmStopSync, titleVisibility: .visible) {
             Button("Turn off sync", role: .destructive) { cloud.disconnect() }
         } message: {
-            Text("Your data stays on this device and in the folder.")
+            Text("Your data stays on this device and in \(cloud.folderName ?? "the folder").")
+        }
+        .sheet(isPresented: $showGitHub) {
+            GitHubSyncView(purpose: .setUp, initialRepo: cloud.kind == .gitHub ? (cloud.folderName ?? "") : "")
+                .environmentObject(cloud)
         }
     }
 
@@ -187,7 +195,7 @@ struct SettingsView: View {
                             .foregroundColor(cloud.isFailed ? Theme.danger : Theme.hint)
                             .frame(width: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(cloud.isOn ? "iCloud Drive sync is on" : "Sync with iCloud Drive")
+                            Text(syncTitle)
                                 .font(.system(size: 15.5, weight: .medium))
                                 .foregroundColor(.white)
                             Text(cloud.statusText)
@@ -214,10 +222,18 @@ struct SettingsView: View {
                             rowLabel("Sync now", icon: "arrow.triangle.2.circlepath", color: .white)
                         }
                         divider
-                        Button {
-                            pickFolder()
-                        } label: {
-                            rowLabel("Use a different folder", icon: "folder", color: .white)
+                        if cloud.kind == .gitHub {
+                            Button {
+                                openGitHub()
+                            } label: {
+                                rowLabel("Change repository or token", icon: "key", color: .white)
+                            }
+                        } else {
+                            Button {
+                                pickFolder()
+                            } label: {
+                                rowLabel("Use a different folder", icon: "folder", color: .white)
+                            }
                         }
                         divider
                         Button {
@@ -227,19 +243,48 @@ struct SettingsView: View {
                         }
                     } else {
                         Button {
+                            openGitHub()
+                        } label: {
+                            rowLabel("Sync with GitHub", icon: "chevron.left.forwardslash.chevron.right", color: Theme.hint)
+                        }
+                        divider
+                        Button {
                             pickFolder()
                         } label: {
-                            rowLabel("Choose a folder", icon: "folder.badge.plus", color: Theme.hint)
+                            rowLabel("Use a folder in Files", icon: "folder.badge.plus", color: .white)
                         }
                     }
                 }
             }
-            Text("Pick a folder in iCloud Drive, like iCloud Drive › Orbit, then pick the same folder on your other devices. Changes from every device merge together.")
+            Text(syncFootnote)
                 .font(.system(size: 12.5))
                 .foregroundColor(Theme.tertiaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
+    }
+
+    private var syncTitle: String {
+        guard cloud.isOn else { return "Sync your devices" }
+        return cloud.kind == .gitHub ? "GitHub sync is on" : "Folder sync is on"
+    }
+
+    private var syncFootnote: String {
+        switch cloud.kind {
+        case .gitHub?:
+            return "Set up the same repository on your other devices. Every save is a commit in \(cloud.folderName ?? "the repository"), so you can look back on GitHub."
+        case .folder?:
+            return "Pick the same folder on your other devices. Changes from every device merge together."
+        case nil:
+            return "Use a private GitHub repository, which works however Orbit was installed, or a folder in iCloud Drive. Then set up the same one on your other devices."
+        }
+    }
+
+    private func openGitHub() {
+        Haptics.light()
+        checkToken = UUID()
+        folderStep = nil
+        showGitHub = true
     }
 
     private var cloudSymbol: String {

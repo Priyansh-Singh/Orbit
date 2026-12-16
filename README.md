@@ -15,18 +15,37 @@ Everything stays on the phone. There are no accounts, no paywall and no network 
 - **Progress:** gentle streaks (one missed day is forgiven), 8 milestone orbs (Spark → Full Orbit), completed count, a weekly bar chart, and a daily mood and reflection log.
 - **Brain dump:** type or tap **Speak**. Plain-language times like "gym at 6pm", "tomorrow", "tonight", "asap", "for 30 min" and "no rush" are understood. Then add the result to your day or to your To-do list.
 - **Reminders:** local notifications before timed tasks (lead time is set in Settings).
-- **Sync:** keeps every device in step through a folder in iCloud Drive (details below).
+- **Sync:** keeps every device in step through a private GitHub repository or a folder in iCloud Drive (details below).
 
-## Sync with iCloud Drive
+## Sync
 
-1. On your main device, open Settings › Sync › **Choose a folder**, then pick or create a folder in iCloud Drive (for example iCloud Drive › Orbit).
-2. On another device, either pick the same folder in Settings, or on a fresh install tap **Already use Orbit? Restore from iCloud Drive** on the welcome screen.
+Orbit can keep its sync files in either of two places. Use the same one on every device.
 
-Each device writes only its own file in that folder (`Orbit-<device id>.json`) and reads the others', so one device can never save over another's changes. Every change carries the time it was made, and deletions are written down rather than guessed from what's missing. When two devices changed the same thing, the newest change wins, and an edit beats a deletion that hadn't seen it. Settings such as haptics and reminders stay separate on each device. The full rules are in [docs/sync-v2.md](docs/sync-v2.md).
+### A private GitHub repository
 
-Orbit 1 kept a single shared `Orbit.json`. The first time a newer Orbit syncs with that folder it moves the data over and leaves `Orbit.json` as a backup, so update Orbit on every device.
+This works however Orbit was installed, including with a certificate that can't open iCloud Drive folders, because Orbit only makes ordinary web requests.
 
-It syncs a couple of seconds after a change, when the app opens, and every 30 seconds while it's open. This needs no paid developer account and no iCloud setup in Apple's developer portal. It also works with any Files location that syncs, such as Google Drive or Dropbox.
+1. On GitHub, make a new **private** repository, for example `orbit-data`, and tick **Add a README**.
+2. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Under repository access choose **Only select repositories** and pick that repository. Under permissions add **Contents** and set it to **Read and write**.
+3. In Orbit open Settings › Sync › **Sync with GitHub**, enter the repository as `you/orbit-data` and paste the token.
+4. On another device do the same, or on a fresh install tap **Already use Orbit? Restore your data › From GitHub** on the welcome screen.
+
+Every save is a commit, so the repository's history shows what changed and when. When the token expires, Orbit says so in Settings and you paste a new one.
+
+### A folder in iCloud Drive
+
+1. On your main device, open Settings › Sync › **Use a folder in Files**, then pick or create a folder in iCloud Drive (for example iCloud Drive › Orbit).
+2. On another device, either pick the same folder in Settings, or on a fresh install tap **Already use Orbit? Restore your data › From a folder in Files** on the welcome screen.
+
+If the folder picker closes without doing anything, the app's signing profile probably doesn't match its bundle ID. Use GitHub sync instead.
+
+### How it merges
+
+Each device writes only its own file (`Orbit-<device id>.json`) and reads the others', so one device can never save over another's changes. Every change carries the time it was made, and deletions are written down rather than guessed from what's missing. When two devices changed the same thing, the newest change wins, and an edit beats a deletion that hadn't seen it. Settings such as haptics and reminders stay separate on each device. The full rules are in [docs/sync-v2.md](docs/sync-v2.md).
+
+Orbit 1 kept a single shared `Orbit.json` in a folder. The first time a newer Orbit syncs with that folder it moves the data over and leaves `Orbit.json` as a backup, so update Orbit on every device.
+
+It syncs a few seconds after a change, when the app opens, when you leave it, and every 30 seconds while it's open. While Orbit is closed, Background App Refresh lets iOS wake it now and then to bring in changes and set their reminders; iOS decides when. Neither option needs a paid developer account or any iCloud setup in Apple's developer portal. The folder option also works with any Files location that syncs, such as Google Drive or Dropbox.
 
 ## Install it with your developer certificate
 

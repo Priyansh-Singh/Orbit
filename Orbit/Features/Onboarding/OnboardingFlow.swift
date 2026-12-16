@@ -140,6 +140,7 @@ struct WelcomeStep: View {
     @State private var appear = false
     @State private var restoring = false
     @State private var restoreMessage: String?
+    @State private var showGitHub = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -179,19 +180,32 @@ struct WelcomeStep: View {
                         .frame(height: 46)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
-                    Button {
-                        focused = false
-                        FolderPicker.shared.present { url in
-                            if let url = url { restore(url) }
+                    Menu {
+                        Button {
+                            focused = false
+                            showGitHub = true
+                        } label: {
+                            Label("From GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
+                        }
+                        Button {
+                            focused = false
+                            // Let the menu close before the folder picker opens.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                FolderPicker.shared.present { url in
+                                    if let url = url { restore(url) }
+                                }
+                            }
+                        } label: {
+                            Label("From a folder in Files", systemImage: "folder")
                         }
                     } label: {
                         HStack(spacing: 8) {
                             if restoring {
                                 ProgressView().tint(Theme.hint)
                             } else {
-                                Image(systemName: "icloud.and.arrow.down")
+                                Image(systemName: "arrow.down.circle")
                             }
-                            Text("Already use Orbit? Restore from iCloud Drive")
+                            Text("Already use Orbit? Restore your data")
                         }
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(Theme.hint)
@@ -213,7 +227,11 @@ struct WelcomeStep: View {
         .onAppear {
             withAnimation(.spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { appear = true }
         }
-        .alert("Restore from iCloud Drive", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+        .sheet(isPresented: $showGitHub) {
+            GitHubSyncView(purpose: .restore)
+                .environmentObject(cloud)
+        }
+        .alert("Restore from a folder", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
             Button("OK", role: .cancel) { restoreMessage = nil }
         } message: {
             Text(restoreMessage ?? "")

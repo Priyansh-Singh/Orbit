@@ -1,6 +1,6 @@
 # Orbit sync, version 2
 
-This is the contract every Orbit app follows when it shares data through a sync folder (iCloud Drive, Dropbox, Google Drive or any folder that a sync client keeps in step). The iPhone app, the Windows app and the MCP server for Claude all read and write the same files in the same way.
+This is the contract every Orbit app follows when it shares data, either through a sync folder (iCloud Drive, Dropbox, Google Drive or any folder that a sync client keeps in step) or through a private GitHub repository. The iPhone app, the Windows app and the MCP server for Claude all read and write the same files in the same way. Wherever this page says "the folder", the top of the repository works the same.
 
 ## Why version 2
 
@@ -111,11 +111,36 @@ Because a device only ever adds its own records, a device that saves from an out
 
 Clocks: devices set their clocks automatically, so they agree to within a second or two. If one device's clock is far off, its changes win or lose ties more often than they should, but nothing is lost.
 
+## Storage
+
+The same files can live in either place. An app treats both as a flat list of named files.
+
+### A folder
+
+Any folder the system can open. On iPhone the user picks it in Files and Orbit keeps a security-scoped bookmark. Reads and writes go through `NSFileCoordinator`, and iCloud placeholders (`.Orbit-….json.icloud`) count as their real names.
+
+### A GitHub repository
+
+The files sit at the top of a repository the user owns, ideally private, next to anything else there (a README is fine). The user makes a fine-grained personal access token limited to that one repository, with **Contents: Read and write**, and pastes it with the repository name (`owner/name`). The iPhone app keeps the token in the Keychain. This works however the app was signed, because it is ordinary HTTPS.
+
+All calls go to `https://api.github.com` with `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
+
+| Step | Call | Notes |
+| --- | --- | --- |
+| Check the repository | `GET /repos/{owner}/{repo}` | 401: the token is wrong or expired. 404: no such repository, or the token can't see it. |
+| List files | `GET /repos/{owner}/{repo}/contents` | Send the last `ETag` as `If-None-Match`; 304 means nothing changed and doesn't count against the rate limit. A brand-new repository answers 404 "This repository is empty.", which means no files. |
+| Read a file | `GET /repos/{owner}/{repo}/git/blobs/{sha}` | Base64 `content`. A SHA always means the same bytes, so apps cache by SHA and only download files whose SHA changed. Don't use `download_url`: it can lag behind. |
+| Save this device's file | `PUT /repos/{owner}/{repo}/contents/{name}` | Body: `message`, `content` (base64) and, when the file exists, its current `sha`. 409 or 422 means the SHA was stale: list again and retry once. 403 means the token can't write. |
+
+Each save is one commit, with a message like `Orbit: saved from Priyansh's iPhone`. To keep the history readable and stay well under GitHub's limits, apps wait for a 5-second pause in editing and keep their own saves at least 20 seconds apart. They poll the listing every 30 seconds while open. On a rate-limit answer (403 or 429 with `retry-after` or `x-ratelimit-remaining: 0`), they stop until the time GitHub gives.
+
+Only the default branch is used. A device still never writes another device's file, so commits from different devices never touch the same file.
+
 ## Connecting a device to a folder
 
-When the folder already has Orbit data, the app asks what to do:
+When the folder or repository already has Orbit data, the app asks what to do:
 
-- **Use the folder's copy**: local data is replaced by the merged state of the folder. The device starts with no own records.
+- **Use the folder's copy** (shown as "Use GitHub's copy" for a repository): local data is replaced by the merged state of the folder. The device starts with no own records.
 - **Merge both**: every local record becomes an own record, so both sets are kept. Routines that both devices made during onboarding (same title, time of day and days) are kept once.
 - **Keep only this device's data**: every local record becomes an own record, every other record in the folder gets a deletion, and the counter shares are set so the totals match this device.
 

@@ -4,6 +4,9 @@ import UserNotifications
 
 /// Single source of truth. Persists to a JSON file in Application Support.
 final class AppStore: ObservableObject {
+    /// The store the app uses (the self-test makes its own).
+    static let live = AppStore()
+
     @Published private(set) var data: AppData
     @Published var pendingTrophy: Milestone?
     @Published var notificationStatus: UNAuthorizationStatus = .notDetermined
@@ -486,5 +489,17 @@ final class AppStore: ObservableObject {
         }
         rescheduleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    /// Sets reminders straight away and waits until iOS has them (for Background App Refresh).
+    @MainActor
+    func rescheduleNotificationsNow() async {
+        guard !isDemo else { return }
+        rescheduleWork?.cancel()
+        rescheduleWork = nil
+        let snapshot = data
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            NotificationManager.shared.reschedule(snapshot) { done.resume() }
+        }
     }
 }

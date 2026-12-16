@@ -3,10 +3,10 @@ import UIKit
 
 @main
 struct OrbitApp: App {
-    @StateObject private var store = AppStore()
+    @StateObject private var store = AppStore.live
     @StateObject private var focus = FocusTimer()
     @StateObject private var noise = NoisePlayer()
-    @StateObject private var cloud = SyncEngine()
+    @StateObject private var cloud = SyncEngine.live
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -41,9 +41,13 @@ struct OrbitApp: App {
             case .background:
                 store.saveNow()
                 cloud.flush()
+                if cloud.isOn { SyncEngine.scheduleBackgroundRefresh() }
             default:
                 break
             }
+        }
+        .backgroundTask(.appRefresh(SyncEngine.refreshTaskId)) {
+            await SyncEngine.runBackgroundRefresh()
         }
     }
 }
