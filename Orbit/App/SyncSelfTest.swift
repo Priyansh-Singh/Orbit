@@ -133,6 +133,13 @@ enum SyncSelfTest {
         let lateTitles = Set(storeA.data.tasks.map { $0.title })
         check(lateTitles.contains("Late edit") && lateTitles.contains("During sync"), "edits made during a sync reach the other device")
 
+        if case .gitHub = location {
+            // Nothing new anywhere: these rounds should only ask GitHub "has anything changed?".
+            await syncAndWait(a)
+            await syncAndWait(a)
+            check(a.state == .idle, "quiet rounds sync cleanly")
+        }
+
         // Turning sync off keeps this device's data.
         let before = storeB.data.tasks.count
         b.disconnect()
