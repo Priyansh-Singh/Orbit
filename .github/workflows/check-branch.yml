@@ -1,0 +1,64 @@
+name: Check a branch
+
+# Runs on every branch except main: logic tests, an iPhone build and the two-device
+# sync self-test. Publishes no release; the unsigned IPA is kept as a run artifact.
+on:
+  push:
+    branches-ignore: [main, ci-screenshots]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XC"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Logic tests (sync merge, sync v2, brain dump)
+        run: |
+          mkdir -p build-tests
+          xcrun swiftc -O -o build-tests/logictests \
+            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift \
+            Tests/LogicTests/main.swift
+          ./build-tests/logictests
+
+      - name: Build for iPhone (no signing)
+        run: |
+          xcodebuild \
+            -project Orbit.xcodeproj \
+            -scheme Orbit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
+          zip -qry Orbit-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-unsigned-ipa
+          path: Orbit-unsigned.ipa
+
+      - name: Simulator screenshots
+        run: bash tools/sim_screenshots.sh shots
+
+      - name: Sync self-test (two simulated devices)
+        run: bash tools/sim_synctest.sh shots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots

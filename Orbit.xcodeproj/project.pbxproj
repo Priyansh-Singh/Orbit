@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB1F5242A4EF1B730385937 /* DemoMode.swift */; };
+		23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */; };
 		DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67A4E828DE2B1BB066678DC /* OrbitApp.swift */; };
 		94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */; };
 		EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26D7B97C663B0F62FF107CE3 /* Components.swift */; };
@@ -32,6 +33,7 @@
 		ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D05D058D848240783CA4AE6 /* Store.swift */; };
 		730B4FCC68F8F8ED82BAD1C8 /* Sync.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2CEE1B860EACD915D5248A4 /* Sync.swift */; };
 		DACD7F24ED61C9E65F05DC1E /* SyncMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */; };
+		31F8A10A4A6E26DD1517697C /* SyncV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E52D1C5219D93E54AB40BC6 /* SyncV2.swift */; };
 		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
 		C9DA811EAC14B7418172F997 /* OrbitSerifDisplay-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9F18AD2FCFBA9996D58313D0 /* OrbitSerifDisplay-Bold.ttf */; };
 		3D3B4C33B0A03552CCF513C0 /* OrbitSerifDisplay-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 60C5855FBBB53A43F463D132 /* OrbitSerifDisplay-Regular.ttf */; };
@@ -41,6 +43,7 @@
 /* Begin PBXFileReference section */
 		9B7FEA2BB3F061CC4A4D673A /* Orbit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1BB1F5242A4EF1B730385937 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DemoMode.swift"; sourceTree = "<group>"; };
+		B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FolderPicker.swift"; sourceTree = "<group>"; };
 		E67A4E828DE2B1BB066678DC /* OrbitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbitApp.swift"; sourceTree = "<group>"; };
 		1E0DC8E2228A48141BA1C03D /* SyncSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncSelfTest.swift"; sourceTree = "<group>"; };
 		26D7B97C663B0F62FF107CE3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Components.swift"; sourceTree = "<group>"; };
@@ -66,6 +69,7 @@
 		5D05D058D848240783CA4AE6 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Store.swift"; sourceTree = "<group>"; };
 		B2CEE1B860EACD915D5248A4 /* Sync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sync.swift"; sourceTree = "<group>"; };
 		110FB85A63B2E1FA2132DD78 /* SyncMerge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncMerge.swift"; sourceTree = "<group>"; };
+		7E52D1C5219D93E54AB40BC6 /* SyncV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncV2.swift"; sourceTree = "<group>"; };
 		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		135028707955DEF73F89F30B /* OFL-Fraunces.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OFL-Fraunces.txt"; sourceTree = "<group>"; };
 		9F18AD2FCFBA9996D58313D0 /* OrbitSerifDisplay-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "OrbitSerifDisplay-Bold.ttf"; sourceTree = "<group>"; };
@@ -117,6 +121,7 @@
 			isa = PBXGroup;
 			children = (
 				1BB1F5242A4EF1B730385937,
+				B059320E2EE4D6E2C50F94D6,
 				E67A4E828DE2B1BB066678DC,
 				1E0DC8E2228A48141BA1C03D,
 			);
@@ -210,6 +215,7 @@
 				5D05D058D848240783CA4AE6,
 				B2CEE1B860EACD915D5248A4,
 				110FB85A63B2E1FA2132DD78,
+				7E52D1C5219D93E54AB40BC6,
 			);
 			path = "Model";
 			sourceTree = "<group>";
@@ -307,6 +313,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */,
+				23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */,
 				DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */,
 				94409C93EA82BA9336EF3A21 /* SyncSelfTest.swift in Sources */,
 				EFE2C5FF82F620D2B72F6906 /* Components.swift in Sources */,
@@ -331,6 +338,7 @@
 				ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */,
 				730B4FCC68F8F8ED82BAD1C8 /* Sync.swift in Sources */,
 				DACD7F24ED61C9E65F05DC1E /* SyncMerge.swift in Sources */,
+				31F8A10A4A6E26DD1517697C /* SyncV2.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

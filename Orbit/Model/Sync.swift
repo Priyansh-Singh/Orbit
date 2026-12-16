@@ -4,17 +4,19 @@ import UIKit
 enum SyncError: LocalizedError {
     case newerFormat
     case stillDownloading
+    case unreadable(String)
 
     var errorDescription: String? {
         switch self {
-        case .newerFormat: return "The sync file was saved by a newer Orbit. Update Orbit on this device."
+        case .newerFormat: return "The sync folder was saved by a newer Orbit. Update Orbit on this device."
         case .stillDownloading: return "Waiting for iCloud Drive to download the latest copy."
+        case .unreadable(let name): return "Couldn't read \(name) in the sync folder. Nothing was changed."
         }
     }
 }
 
 /// Keeps Orbit's data in a folder the user picks (iCloud Drive, or any Files location).
-/// Every device that points at the same folder stays in step: changes are merged, not overwritten.
+/// Each device writes only its own file there and reads the others' (sync format 2, docs/sync-v2.md).
 final class SyncEngine: ObservableObject {
     enum State: Equatable {
         case off
@@ -27,6 +29,14 @@ final class SyncEngine: ObservableObject {
         case useFolderCopy
         case mergeBoth
         case keepThisDevice
+
+        var v2: SyncConnectChoice {
+            switch self {
+            case .useFolderCopy: return .useFolderCopy
+            case .mergeBoth: return .mergeBoth
+            case .keepThisDevice: return .keepThisDevice
+            }
+        }
     }
 
     @Published private(set) var state: State = .off
@@ -34,11 +44,15 @@ final class SyncEngine: ObservableObject {
     @Published private(set) var lastSynced: Date?
     @Published private var demoOn = false
 
+    /// The shared file of Orbit 1. Read once to move data over, never written.
     static let fileName = "Orbit.json"
+    static let proposalsName = "Orbit-proposals.json"
+    static let devicePrefix = "Orbit-"
 
     private let namespace: String
     private let queue: DispatchQueue
     private let baseURL: URL
+    private let stateURL: URL
     private let defaults = UserDefaults.standard
     private weak var store: AppStore?
     private var folderURL: URL?
@@ -47,7 +61,7 @@ final class SyncEngine: ObservableObject {
     private var pending: DispatchWorkItem?
     private var running = false
     private var rerun = false
-    private var overwriteNext = false
+    private var nextChoice: StartChoice?
     private var syncedChangeCount = -1
     private var remoteSignature: String?
     private var waiters: [() -> Void] = []
@@ -55,6 +69,7 @@ final class SyncEngine: ObservableObject {
 
     private var bookmarkKey: String { "orbit.sync.bookmark." + namespace }
     private var lastSyncedKey: String { "orbit.sync.last." + namespace }
+    private var deviceIdKey: String { "orbit.sync.device." + namespace }
 
     init(namespace: String = "main") {
         self.namespace = namespace
@@ -63,6 +78,7 @@ final class SyncEngine: ObservableObject {
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         baseURL = support.appendingPathComponent("orbit-sync-base-\(namespace).json")
+        stateURL = support.appendingPathComponent("orbit-sync-v2-\(namespace).json")
     }
 
     var isOn: Bool { folderURL != nil || demoOn }
@@ -94,6 +110,14 @@ final class SyncEngine: ObservableObject {
         }
     }
 
+    /// This install's id in the sync folder. Made once, kept across launches.
+    private var deviceId: String {
+        if let id = defaults.string(forKey: deviceIdKey) { return id }
+        let id = UUID().uuidString.lowercased()
+        defaults.set(id, forKey: deviceIdKey)
+        return id
+    }
+
     // MARK: Setup
 
     /// Hooks the engine to the store and, if a folder was chosen before, reopens it.
@@ -118,43 +142,31 @@ final class SyncEngine: ObservableObject {
         sync()
     }
 
-    /// Looks inside a folder the user just picked. Calls back on the main queue with its Orbit data, if any.
-    func inspect(_ folder: URL, completion: @escaping (Result<SyncEnvelope?, Error>) -> Void) {
+    /// Looks inside a folder the user just picked. Calls back on the main queue with what Orbit data it holds, if any.
+    func inspect(_ folder: URL, completion: @escaping (Result<FolderSnapshot?, Error>) -> Void) {
         let scoped = folder.startAccessingSecurityScopedResource()
+        let template = store?.data ?? AppData()
+        let me = deviceId
         queue.async {
-            let result = Result { try Self.readRemote(in: folder) }
+            let result = Result { () -> FolderSnapshot? in
+                let contents = try Self.readFolder(folder)
+                let files = contents.devices.filter { $0.device.id != me } + (contents.legacy.map { [SyncV2.legacyFile($0)] } ?? [])
+                guard let newest = files.max(by: { $0.savedAt < $1.savedAt }) else { return nil }
+                let merged = SyncV2.view(files, template: template)
+                return FolderSnapshot(deviceName: newest.device.name, updatedAt: newest.savedAt, data: merged.data)
+            }
             if scoped { folder.stopAccessingSecurityScopedResource() }
             DispatchQueue.main.async { completion(result) }
         }
     }
 
-    /// Starts syncing with a folder.
-    func connect(_ folder: URL, choice: StartChoice, remote: SyncEnvelope?, completion: (() -> Void)? = nil) {
-        guard let store = store else { return }
+    /// Starts syncing with a folder. `remote` is what `inspect` found; the folder is read again when syncing.
+    func connect(_ folder: URL, choice: StartChoice, remote: FolderSnapshot?, completion: (() -> Void)? = nil) {
         open(folder)
         if let bookmark = try? folder.bookmarkData() {
             defaults.set(bookmark, forKey: bookmarkKey)
         }
-        let baseURL = self.baseURL
-        switch choice {
-        case .useFolderCopy:
-            if let remote = remote {
-                var incoming = remote.data
-                incoming.settings = store.data.settings
-                incoming.dismissedTips = store.data.dismissedTips
-                incoming.onboarded = true
-                store.applySynced(incoming)
-                let base = SyncMerge.shared(incoming)
-                queue.async { Self.writeBase(base, to: baseURL) }
-            } else {
-                overwriteNext = true
-            }
-        case .mergeBoth:
-            queue.async { try? FileManager.default.removeItem(at: baseURL) }
-        case .keepThisDevice:
-            overwriteNext = true
-            queue.async { try? FileManager.default.removeItem(at: baseURL) }
-        }
+        nextChoice = choice
         remoteSignature = nil
         state = .idle
         startTimer()
@@ -170,12 +182,16 @@ final class SyncEngine: ObservableObject {
         defaults.removeObject(forKey: bookmarkKey)
         defaults.removeObject(forKey: lastSyncedKey)
         let baseURL = self.baseURL
-        queue.async { try? FileManager.default.removeItem(at: baseURL) }
+        let stateURL = self.stateURL
+        queue.async {
+            try? FileManager.default.removeItem(at: baseURL)
+            try? FileManager.default.removeItem(at: stateURL)
+        }
         closeFolder()
         demoOn = false
         lastSynced = nil
         remoteSignature = nil
-        overwriteNext = false
+        nextChoice = nil
         state = .off
     }
 
@@ -231,9 +247,8 @@ final class SyncEngine: ObservableObject {
     /// Cheap check for changes made on another device.
     func poll() {
         guard let folder = folderURL, !running else { return }
-        let fileURL = folder.appendingPathComponent(Self.fileName)
         queue.async {
-            let signature = Self.signature(of: fileURL)
+            let signature = Self.signature(of: folder)
             DispatchQueue.main.async {
                 if signature != self.remoteSignature { self.sync() }
             }
@@ -258,15 +273,15 @@ final class SyncEngine: ObservableObject {
         state = .syncing
         let local = store.data
         let changeCount = store.changeCount
-        let overwrite = overwriteNext
-        overwriteNext = false
-        let device = UIDevice.current.name
-        let baseURL = self.baseURL
+        let choice = nextChoice
+        nextChoice = nil
+        let device = SyncDeviceInfo(id: deviceId, name: UIDevice.current.name, app: "Orbit for iPhone")
+        let paths = Paths(base: baseURL, state: stateURL)
 
         beginBackgroundWork()
 
         queue.async {
-            let outcome = Result { try Self.cycle(folder: folder, local: local, overwrite: overwrite, device: device, baseURL: baseURL) }
+            let outcome = Result { try Self.cycle(folder: folder, local: local, choice: choice, device: device, paths: paths) }
             DispatchQueue.main.async {
                 self.running = false
                 switch outcome {
@@ -285,7 +300,7 @@ final class SyncEngine: ObservableObject {
                     self.defaults.set(now, forKey: self.lastSyncedKey)
                     self.state = self.folderURL == nil ? .off : .idle
                 case .failure(let error):
-                    if overwrite { self.overwriteNext = true }
+                    if let choice = choice { self.nextChoice = choice }
                     self.state = .failed(Self.describe(error))
                 }
                 if self.rerun && self.folderURL != nil {
@@ -320,53 +335,114 @@ final class SyncEngine: ObservableObject {
         list.forEach { $0() }
     }
 
+    private struct Paths {
+        let base: URL
+        let state: URL
+    }
+
     private struct CycleResult {
         let merged: AppData
         let signature: String?
     }
 
-    /// Read the folder's copy, merge it with ours, write the result back. Runs on the sync queue.
-    private static func cycle(folder: URL, local: AppData, overwrite: Bool, device: String, baseURL: URL) throws -> CycleResult {
-        let fileURL = folder.appendingPathComponent(fileName)
-        let remote = try readRemote(in: folder)
-        if let remote = remote, remote.format > SyncMerge.format { throw SyncError.newerFormat }
-        let base = overwrite ? nil : readBase(baseURL)
+    /// Read every device file, record this device's changes, merge, write this device's file. Runs on the sync queue.
+    private static func cycle(folder: URL, local: AppData, choice: StartChoice?, device: SyncDeviceInfo, paths: Paths) throws -> CycleResult {
+        let contents = try readFolder(folder)
+        let ownOnDisk = contents.devices.first { $0.device.id == device.id }
+        var others = contents.devices.filter { $0.device.id != device.id }
+        if let legacy = contents.legacy { others.append(SyncV2.legacyFile(legacy)) }
+        let now = Date()
 
-        var merged = local
-        var needsWrite = true
-        if let remote = remote, !overwrite {
-            merged = SyncMerge.merge(base: base, local: local, remote: remote.data)
-            needsWrite = SyncMerge.shared(merged) != SyncMerge.shared(remote.data)
+        var data = local
+        var state: SyncLocalState
+        if let choice = choice {
+            state = SyncLocalState(deviceId: device.id)
+            data = SyncV2.connect(choice.v2, local: local, state: &state, others: others, now: now)
+        } else if let saved = readState(paths.state), saved.deviceId == device.id {
+            state = saved
+        } else if let own = ownOnDisk {
+            // This device's notes are gone but its file is there: keep its records and take the folder's view.
+            state = SyncLocalState(deviceId: device.id)
+            state.own = own.records
+            data = SyncV2.connect(.useFolderCopy, local: local, state: &state, others: others, now: now)
+            state.own = own.records
+        } else if let legacy = contents.legacy {
+            // First sync since moving from Orbit 1: fold Orbit.json in the old way, once.
+            state = SyncLocalState(deviceId: device.id)
+            data = SyncV2.upgrade(local: local, base: readBase(paths.base), envelope: legacy, state: &state, now: now)
+        } else {
+            state = SyncLocalState(deviceId: device.id)
         }
 
-        // Two devices saved at the same moment: iCloud keeps both copies. Fold the extra ones in.
-        if let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL), !conflicts.isEmpty {
-            for version in conflicts {
-                if let raw = try? Data(contentsOf: version.url),
-                   let other = try? JSONDecoder().decode(SyncEnvelope.self, from: raw) {
-                    merged = SyncMerge.merge(base: base, local: merged, remote: other.data)
-                }
-                version.isResolved = true
-            }
-            try? NSFileVersion.removeOtherVersionsOfItem(at: fileURL)
-            needsWrite = true
-        }
+        let before = state.own
+        let merged = SyncV2.cycle(local: data, state: &state, others: others, now: now)
 
-        let shared = SyncMerge.shared(merged)
-        if needsWrite {
-            try writeRemote(SyncEnvelope(format: SyncMerge.format, updatedAt: Date(), deviceName: device, data: shared), to: fileURL)
+        if ownOnDisk == nil || ownOnDisk?.records != state.own || state.own != before {
+            let file = SyncV2.ownFile(state, deviceName: device.name, app: device.app, now: now)
+            try writeDeviceFile(file, to: folder.appendingPathComponent(devicePrefix + device.id + ".json"))
         }
-        writeBase(shared, to: baseURL)
-        return CycleResult(merged: merged, signature: signature(of: fileURL))
+        writeState(state, to: paths.state)
+        return CycleResult(merged: merged, signature: signature(of: folder))
     }
 
     // MARK: File access
 
-    /// Reads Orbit.json from a folder, waiting a little if iCloud hasn't downloaded it yet. Nil when there's none.
-    static func readRemote(in folder: URL) throws -> SyncEnvelope? {
+    private struct FolderContents {
+        var devices: [SyncDeviceFile] = []
+        var legacy: SyncEnvelope?
+    }
+
+    /// The names in the folder, as fresh as the system has them. iCloud placeholders count as their real names.
+    private static func listNames(_ folder: URL) -> [String] {
         let fm = FileManager.default
-        let fileURL = folder.appendingPathComponent(fileName)
-        let placeholder = folder.appendingPathComponent("." + fileName + ".icloud")
+        var found: [String] = []
+        var coordinationError: NSError?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: folder, options: [.immediatelyAvailableMetadataOnly], error: &coordinationError) { url in
+            found = (try? fm.contentsOfDirectory(atPath: url.path)) ?? []
+        }
+        if found.isEmpty { found = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] }
+        var names = Set<String>()
+        for raw in found {
+            if raw.hasPrefix(".") && raw.hasSuffix(".icloud") {
+                names.insert(String(raw.dropFirst().dropLast(".icloud".count)))
+            } else if !raw.hasPrefix(".") {
+                names.insert(raw)
+            }
+        }
+        return names.sorted()
+    }
+
+    private static func isDeviceFile(_ name: String) -> Bool {
+        name.hasPrefix(devicePrefix) && name.hasSuffix(".json") && name != proposalsName
+    }
+
+    private static func readFolder(_ folder: URL) throws -> FolderContents {
+        var contents = FolderContents()
+        let names = listNames(folder)
+        let decoder = SyncCoding.decoder()
+        for name in names where isDeviceFile(name) {
+            guard let raw = try readFile(folder.appendingPathComponent(name)) else { continue }
+            let probe = try? JSONDecoder().decode(FormatProbe.self, from: raw)
+            if let format = probe?.format, format > SyncV2.format { throw SyncError.newerFormat }
+            guard let file = try? decoder.decode(SyncDeviceFile.self, from: raw) else { throw SyncError.unreadable(name) }
+            contents.devices.append(file)
+        }
+        if names.contains(fileName), let raw = try readFile(folder.appendingPathComponent(fileName)) {
+            guard let envelope = try? JSONDecoder().decode(SyncEnvelope.self, from: raw) else { throw SyncError.unreadable(fileName) }
+            if envelope.format > SyncMerge.format { throw SyncError.newerFormat }
+            contents.legacy = envelope
+        }
+        return contents
+    }
+
+    private struct FormatProbe: Decodable {
+        let format: Int
+    }
+
+    /// Reads a file, waiting a little if iCloud hasn't downloaded it yet. Nil when there's none.
+    private static func readFile(_ fileURL: URL) throws -> Data? {
+        let fm = FileManager.default
+        let placeholder = fileURL.deletingLastPathComponent().appendingPathComponent("." + fileURL.lastPathComponent + ".icloud")
         if !fm.fileExists(atPath: fileURL.path) && fm.fileExists(atPath: placeholder.path) {
             try? fm.startDownloadingUbiquitousItem(at: fileURL)
             var waited = 0.0
@@ -378,15 +454,10 @@ final class SyncEngine: ObservableObject {
         }
 
         var coordinationError: NSError?
-        var outcome: Result<SyncEnvelope?, Error> = .success(nil)
+        var outcome: Result<Data?, Error> = .success(nil)
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: fileURL, options: [], error: &coordinationError) { url in
             guard fm.fileExists(atPath: url.path) else { return }
-            do {
-                let raw = try Data(contentsOf: url)
-                outcome = .success(try JSONDecoder().decode(SyncEnvelope.self, from: raw))
-            } catch {
-                outcome = .failure(error)
-            }
+            outcome = Result { try Data(contentsOf: url) }
         }
         if let error = coordinationError {
             if error.domain == NSCocoaErrorDomain && (error.code == NSFileReadNoSuchFileError || error.code == NSFileNoSuchFileError) {
@@ -397,10 +468,8 @@ final class SyncEngine: ObservableObject {
         return try outcome.get()
     }
 
-    private static func writeRemote(_ envelope: SyncEnvelope, to fileURL: URL) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let raw = try encoder.encode(envelope)
+    private static func writeDeviceFile(_ file: SyncDeviceFile, to fileURL: URL) throws {
+        let raw = try SyncCoding.encoder(pretty: true).encode(file)
         var coordinationError: NSError?
         var writeError: Error?
         NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: fileURL, options: .forReplacing, error: &coordinationError) { url in
@@ -419,20 +488,30 @@ final class SyncEngine: ObservableObject {
         return try? JSONDecoder().decode(AppData.self, from: raw)
     }
 
-    private static func writeBase(_ data: AppData, to url: URL) {
-        if let raw = try? JSONEncoder().encode(data) {
+    private static func readState(_ url: URL) -> SyncLocalState? {
+        guard let raw = try? Data(contentsOf: url) else { return nil }
+        return try? SyncCoding.decoder().decode(SyncLocalState.self, from: raw)
+    }
+
+    private static func writeState(_ state: SyncLocalState, to url: URL) {
+        if let raw = try? SyncCoding.encoder().encode(state) {
             try? raw.write(to: url, options: .atomic)
         }
     }
 
-    static func signature(of fileURL: URL) -> String? {
+    /// Names, sizes and dates of the sync files: changes when any device saves.
+    static func signature(of folder: URL) -> String? {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
-        if let values = try? fileURL.resourceValues(forKeys: keys) {
-            let stamp = values.contentModificationDate?.timeIntervalSince1970 ?? 0
-            return "\(stamp)-\(values.fileSize ?? 0)"
-        }
-        let placeholder = fileURL.deletingLastPathComponent().appendingPathComponent("." + fileURL.lastPathComponent + ".icloud")
-        return FileManager.default.fileExists(atPath: placeholder.path) ? "placeholder" : nil
+        let names = listNames(folder).filter { isDeviceFile($0) || $0 == fileName }
+        guard !names.isEmpty else { return nil }
+        return names.map { name -> String in
+            let url = folder.appendingPathComponent(name)
+            if let values = try? url.resourceValues(forKeys: keys) {
+                let stamp = values.contentModificationDate?.timeIntervalSince1970 ?? 0
+                return "\(name):\(stamp)-\(values.fileSize ?? 0)"
+            }
+            return "\(name):placeholder"
+        }.joined(separator: "|")
     }
 
     static func describe(_ error: Error) -> String {

@@ -188,6 +188,220 @@ do {
     check(decoded.data == data, "sync file encodes and decodes")
 }
 
+// MARK: Sync format 2 (docs/sync-v2.md)
+
+func second(_ n: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + n) }
+
+func roundTrip(_ file: SyncDeviceFile) -> SyncDeviceFile {
+    let raw = try! SyncCoding.encoder(pretty: true).encode(file)
+    return try! SyncCoding.decoder().decode(SyncDeviceFile.self, from: raw)
+}
+
+/// A device in these tests: its data, what it keeps for itself, and the file it would write.
+struct TestDevice {
+    var data: AppData
+    var state: SyncLocalState
+    let name: String
+
+    init(_ id: String, data: AppData = AppData()) {
+        self.data = data
+        state = SyncLocalState(deviceId: id)
+        name = id
+    }
+
+    var file: SyncDeviceFile { roundTrip(SyncV2.ownFile(state, deviceName: name, now: second(0))) }
+
+    mutating func sync(seeing others: [SyncDeviceFile], at time: Date) {
+        data = SyncV2.cycle(local: data, state: &state, others: others, now: time)
+        // Saved and read back, as the app does between launches.
+        let raw = try! SyncCoding.encoder().encode(state)
+        state = try! SyncCoding.decoder().decode(SyncLocalState.self, from: raw)
+    }
+
+    mutating func connect(_ choice: SyncConnectChoice, to others: [SyncDeviceFile], at time: Date) {
+        data = SyncV2.connect(choice, local: data, state: &state, others: others, now: time)
+        sync(seeing: others, at: time)
+    }
+}
+
+/// A has some data and syncs first; B joins with the folder's copy.
+func pair(_ start: AppData) -> (TestDevice, TestDevice) {
+    var onboarded = start
+    onboarded.onboarded = true
+    var a = TestDevice("aaaa", data: onboarded)
+    a.sync(seeing: [], at: second(0))
+    var b = TestDevice("bbbb")
+    b.connect(.useFolderCopy, to: [a.file], at: second(1))
+    return (a, b)
+}
+
+func has(_ data: AppData, _ id: UUID) -> Bool { data.tasks.first(where: { $0.id == id }) != nil }
+
+do {
+    // Version 1: a device that saves from an out-of-date copy deletes the other device's new task.
+    var start = AppData()
+    start.tasks = [task("Old")]
+    var aLocal = start
+    aLocal.tasks.append(task("Added on A"))
+    let folderAfterA = SyncMerge.merge(base: start, local: aLocal, remote: start)
+    var bLocal = start
+    bLocal.tasks.append(task("Added on B"))
+    let folderAfterB = SyncMerge.merge(base: start, local: bLocal, remote: start)
+    let aLater = SyncMerge.merge(base: SyncMerge.shared(folderAfterA), local: folderAfterA, remote: SyncMerge.shared(folderAfterB))
+    check(!titles(aLater).contains("Added on A"), "version 1 bug reproduced: a stale save deletes a task")
+}
+
+do {
+    // The same thing in version 2: nothing is lost.
+    var start = AppData()
+    start.tasks = [task("Old")]
+    var (a, b) = pair(start)
+    let aBefore = a.file
+    a.data.tasks.append(task("Added on A"))
+    a.sync(seeing: [b.file], at: second(2))
+    b.data.tasks.append(task("Added on B"))
+    b.sync(seeing: [aBefore], at: second(3))
+    a.sync(seeing: [b.file], at: second(4))
+    b.sync(seeing: [a.file], at: second(5))
+    check(titles(a.data) == ["Old", "Added on A", "Added on B"], "v2: A keeps every task after a stale save")
+    check(titles(b.data) == ["Old", "Added on A", "Added on B"], "v2: B keeps every task after a stale save")
+    check(SyncMerge.shared(a.data) == SyncMerge.shared(b.data), "v2: both devices end up identical")
+    let ownBefore = a.state.own
+    a.sync(seeing: [b.file], at: second(6))
+    check(a.state.own == ownBefore, "v2: a round with no changes adds nothing to the device file")
+}
+
+do {
+    let shared = task("Shared")
+    var start = AppData()
+    start.tasks = [shared]
+    var (a, b) = pair(start)
+    let aOld = a.file
+    let bOld = b.file
+    // B edits it; A, not having seen that edit, deletes it a moment later.
+    if let i = b.data.tasks.firstIndex(where: { $0.id == shared.id }) { b.data.tasks[i].minutes = 45 }
+    b.sync(seeing: [aOld], at: second(2))
+    a.data.tasks.removeAll { $0.id == shared.id }
+    a.sync(seeing: [bOld], at: second(3))
+    a.sync(seeing: [b.file], at: second(4))
+    b.sync(seeing: [a.file], at: second(5))
+    check(a.data.tasks.first(where: { $0.id == shared.id })?.minutes == 45, "v2: an edit beats a deletion that didn't see it (A)")
+    check(b.data.tasks.first(where: { $0.id == shared.id })?.minutes == 45, "v2: an edit beats a deletion that didn't see it (B)")
+    // Now A deletes it again, having seen the edit: the deletion wins.
+    a.data.tasks.removeAll { $0.id == shared.id }
+    a.sync(seeing: [b.file], at: second(6))
+    b.sync(seeing: [a.file], at: second(7))
+    check(!has(a.data, shared.id) && !has(b.data, shared.id), "v2: a deletion that saw the edit wins")
+}
+
+do {
+    let gym = task("Gym")
+    var start = AppData()
+    start.tasks = [gym]
+    var (a, b) = pair(start)
+    a.data.status[day, default: [:]][gym.id.uuidString] = .done
+    a.sync(seeing: [b.file], at: second(2))
+    b.sync(seeing: [a.file], at: second(3))
+    check(b.data.status[day]?[gym.id.uuidString] == .done, "v2: a tick reaches the other device")
+    b.data.status[day]?[gym.id.uuidString] = nil
+    b.sync(seeing: [a.file], at: second(4))
+    a.sync(seeing: [b.file], at: second(5))
+    check(a.data.status[day]?[gym.id.uuidString] == nil, "v2: an untick reaches the other device")
+}
+
+do {
+    var (a, b) = pair(AppData())
+    a.data.totalCompleted += 2
+    a.data.focusMinutes[day] = 20
+    a.sync(seeing: [b.file], at: second(2))
+    b.data.totalCompleted += 3
+    b.data.focusMinutes[day] = 15
+    b.sync(seeing: [a.file], at: second(3))
+    a.sync(seeing: [b.file], at: second(4))
+    check(a.data.totalCompleted == 5 && b.data.totalCompleted == 5, "v2: completed counts from both devices add up")
+    check(a.data.focusMinutes[day] == 35 && b.data.focusMinutes[day] == 35, "v2: focus minutes from both devices add up")
+    b.data.totalCompleted -= 1
+    b.sync(seeing: [a.file], at: second(5))
+    a.sync(seeing: [b.file], at: second(6))
+    check(a.data.totalCompleted == 4 && b.data.totalCompleted == 4, "v2: an untick on one device takes one off everywhere")
+}
+
+do {
+    // Two fresh installs each have their own To-do list.
+    var a = TestDevice("aaaa")
+    a.data.lists[0].items = [TodoItem(title: "Milk", emoji: "🥛")]
+    a.sync(seeing: [], at: second(0))
+    var b = TestDevice("bbbb")
+    b.data.lists[0].items = [TodoItem(title: "Eggs", emoji: "🥚")]
+    b.connect(.mergeBoth, to: [a.file], at: second(1))
+    a.sync(seeing: [b.file], at: second(2))
+    for (name, device) in [("A", a), ("B", b)] {
+        let lists = device.data.lists.filter { $0.isDefault }
+        check(lists.count == 1, "v2: \(name) has one To-do list")
+        check(Set(lists.first?.items.map { $0.title } ?? []) == ["Milk", "Eggs"], "v2: \(name) keeps both devices' To-do items")
+    }
+    if let i = b.data.lists.firstIndex(where: { $0.isDefault }) { b.data.lists[i].items.removeAll { $0.title == "Milk" } }
+    b.sync(seeing: [a.file], at: second(3))
+    a.sync(seeing: [b.file], at: second(4))
+    check(a.data.lists.first(where: { $0.isDefault })?.items.map { $0.title } == ["Eggs"], "v2: a deleted item is gone on the other device")
+}
+
+do {
+    // Two devices that both used Orbit 1 move over to version 2.
+    var shared = AppData()
+    shared.tasks = [task("From v1")]
+    shared.totalCompleted = 10
+    shared.focusMinutes = [day: 30]
+    let envelope = SyncEnvelope(format: 1, updatedAt: second(0), deviceName: "Old iPhone", data: shared)
+    let legacy = roundTrip(SyncV2.legacyFile(envelope))
+    var aLocal = shared
+    aLocal.totalCompleted = 11
+    var a = TestDevice("aaaa")
+    a.data = SyncV2.upgrade(local: aLocal, base: shared, envelope: envelope, state: &a.state, now: second(1))
+    a.sync(seeing: [legacy], at: second(1))
+    check(a.state.own.keys.allSatisfy { $0.hasPrefix("count/") }, "v2 upgrade: only real changes become this device's records")
+    var bLocal = shared
+    bLocal.totalCompleted = 12
+    var b = TestDevice("bbbb")
+    b.data = SyncV2.upgrade(local: bLocal, base: shared, envelope: envelope, state: &b.state, now: second(2))
+    b.sync(seeing: [legacy, a.file], at: second(2))
+    a.sync(seeing: [legacy, b.file], at: second(3))
+    check(a.data.totalCompleted == 13 && b.data.totalCompleted == 13, "v2 upgrade: completed counts aren't doubled")
+    check(a.data.focusMinutes[day] == 30 && b.data.focusMinutes[day] == 30, "v2 upgrade: focus minutes aren't doubled")
+    check(titles(a.data) == ["From v1"] && titles(b.data) == ["From v1"], "v2 upgrade: version 1 tasks carry over")
+}
+
+do {
+    var a = TestDevice("aaaa")
+    a.data.tasks = [task("Only on A")]
+    a.data.totalCompleted = 5
+    a.sync(seeing: [], at: second(0))
+    var b = TestDevice("bbbb")
+    b.data.tasks = [task("Only on B")]
+    b.data.totalCompleted = 2
+    b.connect(.keepThisDevice, to: [a.file], at: second(1))
+    a.sync(seeing: [b.file], at: second(2))
+    check(titles(a.data) == ["Only on B"] && titles(b.data) == ["Only on B"], "v2: keep only this device's data replaces the folder")
+    check(a.data.totalCompleted == 2 && b.data.totalCompleted == 2, "v2: keep only this device's data keeps its counts")
+}
+
+do {
+    var data = AppData()
+    let t = task("Round trip")
+    data.tasks = [t]
+    data.status = [day: [t.id.uuidString: .done]]
+    var device = TestDevice("aaaa", data: data)
+    device.sync(seeing: [], at: second(0))
+    let file = device.file
+    check(file.format == 2 && file.records["task/" + t.id.uuidString] != nil, "v2: tasks are saved by id")
+    check(file.records["status/\(day)|\(t.id.uuidString)"]?.value == .string("done"), "v2: ticks are saved per day")
+    let raw = String(data: try! SyncCoding.encoder().encode(file), encoding: .utf8) ?? ""
+    check(raw.contains("\"at\":\"2027-01-15T08:00:00.000Z\""), "v2: times are ISO 8601 with milliseconds")
+    let back = SyncV2.view([file], template: AppData()).data
+    check(back.tasks.map { $0.id } == [t.id] && back.tasks.first?.title == t.title && back.tasks.first?.minutes == t.minutes, "v2: a task reads back the same")
+    check(back.status == data.status, "v2: ticks read back the same")
+}
+
 // MARK: Brain dump parser
 
 do {

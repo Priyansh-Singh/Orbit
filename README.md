@@ -22,7 +22,9 @@ Everything stays on the phone. There are no accounts, no paywall and no network 
 1. On your main device, open Settings › Sync › **Choose a folder**, then pick or create a folder in iCloud Drive (for example iCloud Drive › Orbit).
 2. On another device, either pick the same folder in Settings, or on a fresh install tap **Already use Orbit? Restore from iCloud Drive** on the welcome screen.
 
-Orbit keeps one file in that folder (`Orbit.json`) and merges changes from every device. Edits made on different devices are all kept. If the same task was changed on two devices before they synced, the device you're using wins, and an edit always beats a delete. Settings such as haptics and reminders stay separate on each device.
+Each device writes only its own file in that folder (`Orbit-<device id>.json`) and reads the others', so one device can never save over another's changes. Every change carries the time it was made, and deletions are written down rather than guessed from what's missing. When two devices changed the same thing, the newest change wins, and an edit beats a deletion that hadn't seen it. Settings such as haptics and reminders stay separate on each device. The full rules are in [docs/sync-v2.md](docs/sync-v2.md).
+
+Orbit 1 kept a single shared `Orbit.json`. The first time a newer Orbit syncs with that folder it moves the data over and leaves `Orbit.json` as a backup, so update Orbit on every device.
 
 It syncs a couple of seconds after a change, when the app opens, and every 30 seconds while it's open. This needs no paid developer account and no iCloud setup in Apple's developer portal. It also works with any Files location that syncs, such as Google Drive or Dropbox.
 

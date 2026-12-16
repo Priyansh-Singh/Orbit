@@ -6,7 +6,15 @@ import UniformTypeIdentifiers
 struct PendingFolder: Identifiable {
     let id = UUID()
     let url: URL
-    let envelope: SyncEnvelope
+    let snapshot: FolderSnapshot
+}
+
+/// What happened after a folder was picked, shown inside the Sync section.
+/// (A dialog shown while the folder picker is still closing can be dropped by iOS.)
+enum FolderStep {
+    case checking(String)
+    case found(PendingFolder)
+    case failed(String)
 }
 
 struct SettingsView: View {
@@ -16,10 +24,9 @@ struct SettingsView: View {
 
     @State private var name = ""
     @State private var confirmReset = false
-    @State private var showFolderPicker = false
-    @State private var pendingFolder: PendingFolder?
+    @State private var folderStep: FolderStep?
+    @State private var checkToken = UUID()
     @State private var confirmStopSync = false
-    @State private var syncNotice: String?
 
     private let leadOptions = [0, 5, 10, 15, 30]
 
@@ -161,29 +168,10 @@ struct SettingsView: View {
         } message: {
             Text(cloud.isOn ? "This can't be undone. Sync turns off first, so the copy in your sync folder stays." : "This can't be undone.")
         }
-        .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [UTType.folder]) { result in
-            handlePickedFolder(result)
-        }
-        .confirmationDialog("This folder already has Orbit data",
-                            isPresented: Binding(get: { pendingFolder != nil }, set: { if !$0 { pendingFolder = nil } }),
-                            titleVisibility: .visible,
-                            presenting: pendingFolder) { folder in
-            Button("Use the folder's copy") { cloud.connect(folder.url, choice: .useFolderCopy, remote: folder.envelope) }
-            Button("Merge both") { cloud.connect(folder.url, choice: .mergeBoth, remote: folder.envelope) }
-            Button("Keep only this device's data", role: .destructive) { cloud.connect(folder.url, choice: .keepThisDevice, remote: folder.envelope) }
-            Button("Cancel", role: .cancel) {}
-        } message: { folder in
-            Text("Saved from \(folder.envelope.deviceName) \(relativeDate(folder.envelope.updatedAt)) with \(folder.envelope.data.tasks.count) tasks. New device? Use the folder's copy.")
-        }
         .confirmationDialog("Turn off sync?", isPresented: $confirmStopSync, titleVisibility: .visible) {
             Button("Turn off sync", role: .destructive) { cloud.disconnect() }
         } message: {
             Text("Your data stays on this device and in the folder.")
-        }
-        .alert("Sync", isPresented: Binding(get: { syncNotice != nil }, set: { if !$0 { syncNotice = nil } })) {
-            Button("OK", role: .cancel) { syncNotice = nil }
-        } message: {
-            Text(syncNotice ?? "")
         }
     }
 
@@ -214,6 +202,10 @@ struct SettingsView: View {
                     }
                     .padding(15)
                     divider
+                    if let step = folderStep {
+                        folderStepView(step)
+                        divider
+                    }
                     if cloud.isOn {
                         Button {
                             Haptics.light()
@@ -223,7 +215,7 @@ struct SettingsView: View {
                         }
                         divider
                         Button {
-                            showFolderPicker = true
+                            pickFolder()
                         } label: {
                             rowLabel("Use a different folder", icon: "folder", color: .white)
                         }
@@ -235,7 +227,7 @@ struct SettingsView: View {
                         }
                     } else {
                         Button {
-                            showFolderPicker = true
+                            pickFolder()
                         } label: {
                             rowLabel("Choose a folder", icon: "folder.badge.plus", color: Theme.hint)
                         }
@@ -265,23 +257,107 @@ struct SettingsView: View {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 
-    private func handlePickedFolder(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure(let error):
-            syncNotice = error.localizedDescription
-        case .success(let url):
-            cloud.inspect(url) { inspected in
-                switch inspected {
-                case .failure:
-                    syncNotice = "Orbit couldn't read that folder. Try another one."
-                case .success(.none):
-                    cloud.connect(url, choice: .keepThisDevice, remote: nil)
-                    Haptics.success()
-                case .success(.some(let envelope)):
-                    pendingFolder = PendingFolder(url: url, envelope: envelope)
-                }
+    private func pickFolder() {
+        Haptics.light()
+        FolderPicker.shared.present { url in
+            guard let url = url else { return }
+            handlePickedFolder(url)
+        }
+    }
+
+    private func handlePickedFolder(_ url: URL) {
+        let token = UUID()
+        checkToken = token
+        withAnimation(.easeInOut(duration: 0.2)) { folderStep = .checking(url.lastPathComponent) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) {
+            guard checkToken == token, case .checking? = folderStep else { return }
+            folderStep = .failed("iCloud Drive is still getting that folder ready. Open the Files app, check that the folder shows its files, then try again.")
+        }
+        cloud.inspect(url) { inspected in
+            guard checkToken == token else { return }
+            switch inspected {
+            case .failure(let error):
+                folderStep = .failed(SyncEngine.describe(error))
+            case .success(.none):
+                folderStep = nil
+                cloud.connect(url, choice: .keepThisDevice, remote: nil)
+                Haptics.success()
+            case .success(.some(let snapshot)):
+                withAnimation(.easeInOut(duration: 0.2)) { folderStep = .found(PendingFolder(url: url, snapshot: snapshot)) }
             }
         }
+    }
+
+    private func start(_ folder: PendingFolder, _ choice: SyncEngine.StartChoice) {
+        checkToken = UUID()
+        folderStep = nil
+        cloud.connect(folder.url, choice: choice, remote: folder.snapshot)
+        Haptics.success()
+    }
+
+    @ViewBuilder
+    private func folderStepView(_ step: FolderStep) -> some View {
+        switch step {
+        case .checking(let name):
+            HStack(spacing: 12) {
+                ProgressView().tint(.white)
+                Text("Checking \(name)…")
+                    .font(.system(size: 14.5))
+                    .foregroundColor(Theme.secondaryText)
+                Spacer(minLength: 0)
+            }
+            .padding(15)
+        case .found(let folder):
+            VStack(alignment: .leading, spacing: 10) {
+                Text("This folder already has Orbit data")
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundColor(.white)
+                Text("Saved from \(folder.snapshot.deviceName) \(relativeDate(folder.snapshot.updatedAt)) with \(folder.snapshot.data.tasks.count) tasks. New device? Use the folder's copy.")
+                    .font(.system(size: 13))
+                    .foregroundColor(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                choiceButton("Use the folder's copy", primary: true) { start(folder, .useFolderCopy) }
+                choiceButton("Merge both") { start(folder, .mergeBoth) }
+                choiceButton("Keep only this device's data", destructive: true) { start(folder, .keepThisDevice) }
+                Button {
+                    checkToken = UUID()
+                    folderStep = nil
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(Theme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(15)
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 10) {
+                Text(message)
+                    .font(.system(size: 13.5))
+                    .foregroundColor(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    choiceButton("Try another folder") { pickFolder() }
+                    choiceButton("OK") { folderStep = nil }
+                }
+            }
+            .padding(15)
+        }
+    }
+
+    private func choiceButton(_ title: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(destructive ? Theme.danger : .white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(primary ? Theme.button : Theme.elevated))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(primary ? Theme.buttonBorder : Theme.elevatedBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private var divider: some View {

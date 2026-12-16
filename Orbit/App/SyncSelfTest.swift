@@ -33,11 +33,13 @@ enum SyncSelfTest {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             a.connect(folder, choice: .keepThisDevice, remote: nil) { done.resume() }
         }
-        check(FileManager.default.fileExists(atPath: folder.appendingPathComponent(SyncEngine.fileName).path), "first device writes Orbit.json")
+        let written = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        check(written.contains { $0.hasPrefix(SyncEngine.devicePrefix) && $0.hasSuffix(".json") }, "first device writes its own sync file")
+        check(!written.contains(SyncEngine.fileName), "Orbit.json is no longer written")
         check(a.state == .idle, "first device reports synced")
 
         // B finds A's data and restores from it.
-        let found: SyncEnvelope? = await withCheckedContinuation { (done: CheckedContinuation<SyncEnvelope?, Never>) in
+        let found: FolderSnapshot? = await withCheckedContinuation { (done: CheckedContinuation<FolderSnapshot?, Never>) in
             b.inspect(folder) { result in done.resume(returning: (try? result.get()) ?? nil) }
         }
         check(found != nil, "second device finds the folder's data")

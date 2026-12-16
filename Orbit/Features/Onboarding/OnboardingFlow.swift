@@ -138,7 +138,6 @@ struct WelcomeStep: View {
 
     @FocusState private var focused: Bool
     @State private var appear = false
-    @State private var showRestorePicker = false
     @State private var restoring = false
     @State private var restoreMessage: String?
 
@@ -182,7 +181,9 @@ struct WelcomeStep: View {
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
                     Button {
                         focused = false
-                        showRestorePicker = true
+                        FolderPicker.shared.present { url in
+                            if let url = url { restore(url) }
+                        }
                     } label: {
                         HStack(spacing: 8) {
                             if restoring {
@@ -212,9 +213,6 @@ struct WelcomeStep: View {
         .onAppear {
             withAnimation(.spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { appear = true }
         }
-        .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [UTType.folder]) { result in
-            restore(result)
-        }
         .alert("Restore from iCloud Drive", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
             Button("OK", role: .cancel) { restoreMessage = nil }
         } message: {
@@ -222,8 +220,7 @@ struct WelcomeStep: View {
         }
     }
 
-    private func restore(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
+    private func restore(_ url: URL) {
         restoring = true
         cloud.inspect(url) { inspected in
             restoring = false
