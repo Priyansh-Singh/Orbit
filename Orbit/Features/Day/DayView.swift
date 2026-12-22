@@ -106,6 +106,14 @@ struct DayView: View {
                     Label(store.settings.showCompleted ? "Hide finished tasks" : "Show finished tasks",
                           systemImage: store.settings.showCompleted ? "eye.slash" : "eye")
                 }
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        store.updateSettings { $0.groupRoutines.toggle() }
+                    }
+                } label: {
+                    Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
+                          systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
+                }
                 if !Day.isToday(selectedDate) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
@@ -269,6 +277,9 @@ struct DayView: View {
         let visible = store.settings.showCompleted ? all : all.filter { store.status(of: $0, on: selectedDate) == nil }
         let isCollapsed = collapsed.contains(tod)
         let upNext = store.upNextTaskId(on: selectedDate)
+        let routine = store.settings.groupRoutines ? Routines.split(all).routine : []
+        let folded = Set(routine.map { $0.id })
+        let rest = visible.filter { !folded.contains($0.id) }
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 Haptics.selection()
@@ -280,7 +291,8 @@ struct DayView: View {
             }
             .buttonStyle(PressableStyle())
             if !isCollapsed {
-                ForEach(visible) { task in
+                routineGroup(tod, routine, visible: visible.filter { folded.contains($0.id) }, upNext: upNext)
+                ForEach(rest) { task in
                     row(task, upNext: upNext == task.id)
                         .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
                                                 removal: .opacity))
@@ -288,6 +300,34 @@ struct DayView: View {
                 DashedSlot(placeholder: tod.placeholder) {
                     editor = EditorContext(task: newTask(for: tod), isNew: true, date: selectedDate)
                 }
+            }
+        }
+    }
+
+    /// The repeating tasks of one part of the day, folded into a single card until you open it.
+    @ViewBuilder private func routineGroup(_ tod: TimeOfDay, _ tasks: [PlanTask], visible: [PlanTask], upNext: UUID?) -> some View {
+        if !visible.isEmpty {
+            let open = Routines.isOpen(store.settings.openRoutines, tod)
+            let progress = Routines.progress(tasks, upNext: upNext) { store.status(of: $0, on: selectedDate) }
+            RoutineCard(tod: tod,
+                        progress: progress,
+                        left: tasks.filter { store.status(of: $0, on: selectedDate) == nil },
+                        open: open,
+                        upNext: tasks.contains { $0.id == upNext }) {
+                Haptics.selection()
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { store.toggleRoutine(tod) }
+            }
+            if open {
+                VStack(spacing: 10) {
+                    ForEach(visible) { task in
+                        row(task, upNext: upNext == task.id)
+                    }
+                }
+                .padding(.leading, 16)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Color(hex: 0x2A2A2E)).frame(width: 2).padding(.leading, 4)
+                }
+                .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
     }
@@ -349,7 +389,7 @@ struct DayView: View {
         guard Demo.isActive else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             switch Demo.name {
-            case "day-scroll":
+            case "day-scroll", "day-routine", "day-flat":
                 proxy.scrollTo(TimeOfDay.morning, anchor: .top)
             case "detail":
                 if let t = store.data.tasks.first(where: { !$0.subtasks.isEmpty }) {

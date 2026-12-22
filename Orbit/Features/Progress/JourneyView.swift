@@ -5,6 +5,8 @@ struct JourneyView: View {
     @EnvironmentObject var cloud: SyncEngine
 
     @State private var selectedMilestone: Int?
+    /// Goes up with every tap, to play the unlock again.
+    @State private var plays = 0
     @State private var weekOffset = 0
     @State private var moodDate: Date?
     @State private var showSettings = false
@@ -13,7 +15,7 @@ struct JourneyView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            ScreenBackground(top: Theme.silverTop, reach: 0.4)
+            MilestoneBackground(tint: tint)
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -42,7 +44,7 @@ struct JourneyView: View {
                     }
                 }
             }
-            TopFade(color: Theme.silverTop, header: 44).zIndex(1)
+            TopFade(color: MilestoneBackground.top(tint), header: 44).zIndex(1)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -110,22 +112,26 @@ struct JourneyView: View {
 
     // MARK: Milestones
 
+    private var tint: Color {
+        Milestone.reached(store.data.unlockedMilestones).map { StreakArt.tint($0.palette) } ?? Theme.silverTop
+    }
+
     private var currentMilestoneDays: Int {
         if let s = selectedMilestone { return s }
-        let unlocked = Milestone.all.filter { store.isUnlocked($0) }
-        return unlocked.last?.days ?? Milestone.all[0].days
+        return (Milestone.reached(store.data.unlockedMilestones) ?? Milestone.all[0]).days
     }
 
     private var milestoneCarousel: some View {
         VStack(spacing: -1) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 0) {
                         ForEach(Milestone.all) { m in
                             Button {
                                 Haptics.selection()
                                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                                     selectedMilestone = m.days
+                                    plays += 1
                                     proxy.scrollTo(m.days, anchor: .center)
                                 }
                             } label: {
@@ -135,8 +141,8 @@ struct JourneyView: View {
                             .id(m.days)
                         }
                     }
-                    .padding(.horizontal, 165)
-                    .frame(height: 104)
+                    .padding(.horizontal, 143)
+                    .frame(height: 124)
                 }
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
@@ -147,16 +153,14 @@ struct JourneyView: View {
     }
 
     private func milestoneOrb(_ m: Milestone, selected: Bool) -> some View {
-        let size: CGFloat = selected ? 60 : 42
-        return Group {
-            if store.isUnlocked(m) {
-                OrbView(palette: OrbPalette.of(m.palette), size: size, seed: m.days, glow: selected, spinning: selected)
-            } else {
-                LockedOrb(size: size)
-                    .opacity(selected ? 1 : 0.8)
-            }
-        }
-        .frame(width: 60, height: 104)
+        // Only the ones that can be on screen move.
+        let here = Milestone.all.firstIndex { $0.days == currentMilestoneDays } ?? 0
+        let away = abs((Milestone.all.firstIndex(of: m) ?? 0) - here)
+        return StreakIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
+            .frame(width: selected ? 104 : 68, height: 124)
+            .contentShape(Rectangle())
+            .accessibilityElement()
+            .accessibilityLabel("\(m.name), \(store.isUnlocked(m) ? "unlocked" : "locked")")
     }
 
     private var milestoneCaption: some View {

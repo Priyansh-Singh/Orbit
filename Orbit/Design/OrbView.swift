@@ -36,7 +36,7 @@ struct OrbPalette {
     static func of(_ index: Int) -> OrbPalette { all[max(0, min(all.count - 1, index))] }
 }
 
-/// Marbled sphere used for milestones. When `spinning`, the marbling slowly turns and the orb floats.
+/// Marbled sphere, on the welcome screen and in the brain dump. When `spinning`, the marbling slowly turns and the orb floats.
 struct OrbView: View {
     var palette: OrbPalette
     var size: CGFloat
@@ -187,25 +187,6 @@ struct Sparkle4: Shape {
         p.addQuadCurve(to: CGPoint(x: c.x, y: c.y - r), control: CGPoint(x: c.x - k, y: c.y - k))
         p.closeSubpath()
         return p
-    }
-}
-
-struct LockedOrb: View {
-    var size: CGFloat
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x4A4A4E), Color(hex: 0x2A2A2D), Color(hex: 0x1A1A1C)]),
-                                     center: UnitPoint(x: 0.45, y: 0.38),
-                                     startRadius: 0,
-                                     endRadius: size * 0.62))
-            Sparkle4()
-                .fill(Color(hex: 0x76767B))
-                .frame(width: size * 0.42, height: size * 0.42)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: Color.black.opacity(0.6), radius: 6, x: 0, y: 3)
     }
 }
 

@@ -1,8 +1,8 @@
 # Orbit: a calm, visual planner for ADHD brains
 
-A native SwiftUI iPhone app (iOS 16.4+) with a dark, soft-serif look: routines split into Anytime / Morning / Afternoon / Evening, one-tap check-off with confetti, double-tap to skip, gentle streaks with collectible orbs, a visual focus timer, and a brain-dump planner that turns messy text or speech into a plan.
+A native SwiftUI iPhone app (iOS 16.4+) with a dark, soft-serif look: routines split into Anytime / Morning / Afternoon / Evening, one-tap check-off with confetti, double-tap to skip, gentle streaks with animated milestones, a visual focus timer, and a brain-dump planner that turns messy text or speech into a plan.
 
-On iOS 26 the floating buttons and the tab bar use Liquid Glass, and content scrolls softly under the pinned headers. The streak flame, the completed-tasks orb and the milestone orbs idle-animate. Turning on Reduce Motion in iPhone Settings stills them.
+On iOS 26 the floating buttons and the tab bar use Liquid Glass, and content scrolls softly under the pinned headers. The streak flame, the completed-tasks orb and the milestone icons idle-animate. Turning on Reduce Motion in iPhone Settings stills them.
 
 Everything stays on the phone. There are no accounts, no paywall and no network calls.
 
@@ -10,9 +10,10 @@ Everything stays on the phone. There are no accounts, no paywall and no network 
 
 - **Onboarding:** your name, then morning, afternoon and evening routine pickers with "Suggest for me". A falling-emoji celebration, a reminders prompt, a starter-lists picker, a practice round (tap once to complete, twice to skip) and "slide to start my streak".
 - **Day plan:** week strip (swipe for other weeks), collapsible time-of-day sections, an "up next" highlight and a progress bar. Each task has an emoji, colour, start time, duration, repeat days, notes and tiny steps (subtasks checked off per day). Long-press a task to skip it, focus on it, move it to tomorrow or delete it.
+- **Routines:** tasks that repeat on two or more days a week fold into one card each for the morning, afternoon and night, so the rest of the day is easy to find. Tap a card to open it. Turn this off under Settings › Feel › **Group routines**.
 - **To-do lists:** High / Medium / Low / To-do sections, fast inline entry (keep typing and pressing return), suggestions for each list, and "Add to today's plan".
 - **Focus:** a time-timer dial you drag to set (1–60 min). It keeps running across tabs, notifies you when time is up, and has optional generated brown, pink or white noise that keeps playing in the background.
-- **Progress:** gentle streaks (one missed day is forgiven), 8 milestone orbs (Spark → Full Orbit), completed count, a weekly bar chart, and a daily mood and reflection log.
+- **Progress:** gentle streaks (one missed day is forgiven), 8 animated milestones (Spark → Full Orbit) that tint the screen as you reach them, completed count, a weekly bar chart, and a daily mood and reflection log.
 - **Brain dump:** type or tap **Speak**. Plain-language times like "gym at 6pm", "tomorrow", "tonight", "asap", "for 30 min" and "no rush" are understood. Then add the result to your day or to your To-do list.
 - **Reminders:** local notifications before timed tasks (lead time is set in Settings).
 - **Sync:** keeps every device in step through a private GitHub repository or a folder in iCloud Drive (details below).
@@ -82,4 +83,4 @@ Home Screen widgets, calendar import.
 
 ## Credits
 
-The heading font is built from Fraunces (SIL Open Font License, see `Orbit/Resources/Fonts/OFL-Fraunces.txt`), renamed to "Orbit Serif" as the OFL allows. The app icon and milestone orbs are original drawings.
+The heading font is built from Fraunces (SIL Open Font License, see `Orbit/Resources/Fonts/OFL-Fraunces.txt`), renamed to "Orbit Serif" as the OFL allows. The app icon and milestone icons are original drawings.

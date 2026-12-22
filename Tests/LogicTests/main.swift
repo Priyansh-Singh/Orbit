@@ -520,5 +520,39 @@ do {
     check(parsed.count > 2 && parsed[2].priority == .high, "\"asap\" is high priority")
 }
 
+// MARK: Routines
+
+do {
+    func repeating(_ title: String, _ days: [Int], _ tod: TimeOfDay = .morning) -> PlanTask {
+        PlanTask(title: title, emoji: "✨", color: 0, minutes: 10, timeOfDay: tod, repeatDays: days, startDate: day)
+    }
+    let daily = [1, 2, 3, 4, 5, 6, 7]
+    let wake = repeating("Wake up", daily), gym = repeating("Gym", [2, 5]), meeting = repeating("Monday meeting", [2])
+    let dentist = task("Dentist", .morning)
+    let split = Routines.split([wake, meeting, gym, dentist])
+    check(split.routine == [wake, gym] && split.rest == [meeting, dentist], "repeating tasks fold, weekly and one-off ones don't")
+    check(Routines.split([wake, dentist]).routine.isEmpty && Routines.split([wake, dentist]).rest.count == 2, "one repeating task stays as itself")
+    check(!Routines.isRoutine(repeating("Odd", [2, 2])), "the same day twice is one day")
+
+    let three = [wake, repeating("Shower", daily), repeating("Breakfast", daily)]
+    func line(_ states: [TaskStatus?], upNext: UUID? = nil) -> String {
+        Routines.progress(three, upNext: upNext) { t in states[three.firstIndex(of: t)!] }.line
+    }
+    check(line([nil, nil, nil]) == "3 tasks · Next: Wake up", "a fresh routine says what's first")
+    check(line([nil, nil, nil], upNext: three[2].id) == "3 tasks · Next: Breakfast", "the task that is up next wins")
+    check(line([.done, nil, nil]) == "1 of 3 done · Next: Shower", "a started routine counts")
+    check(line([.skipped, nil, nil]) == "0 of 3 done · 1 skipped · Next: Shower", "skipped tasks are counted apart")
+    check(line([.done, .done, .done]) == "All 3 done", "a finished routine says so")
+    check(line([.done, .skipped, .done]) == "2 done · 1 skipped", "finished with a skip")
+
+    let both = Routines.toggled(Routines.toggled("", .morning), .evening)
+    check(Routines.isOpen(both, .morning) && Routines.isOpen(both, .evening) && !Routines.isOpen(both, .afternoon), "open routines are remembered")
+    check(Routines.toggled(both, .morning) == "evening", "a routine folds away again")
+
+    let old = try? JSONDecoder().decode(AppSettings.self, from: Data(#"{"showCompleted":false}"#.utf8))
+    check(old?.showCompleted == false && old?.groupRoutines == true && old?.openRoutines == "", "settings from an older Orbit still load")
+    check(Milestone.reached([]) == nil && Milestone.reached([1, 3, 7])?.name == "Moonrise", "the furthest milestone sets the colour")
+}
+
 print("\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -121,7 +121,6 @@ struct StreakStep: View {
     var onFinish: () -> Void
 
     @State private var unlocked = false
-    @State private var drift = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -172,15 +171,12 @@ struct StreakStep: View {
             .padding(.horizontal, 22)
             .padding(.bottom, 10)
         }
-        .onAppear { drift = true }
     }
 
     private var orb: some View {
-        OrbView(palette: OrbPalette.of(0), size: 212, seed: 1, glow: unlocked, spinning: unlocked)
+        StreakIcon(icon: 0, size: 310, moving: unlocked, play: unlocked ? 1 : 0)
             .blur(radius: unlocked ? 0 : 20)
             .scaleEffect(unlocked ? 1.0 : 0.86)
-            .rotationEffect(.degrees(drift ? 6 : -6))
-            .animation(.easeInOut(duration: 5).repeatForever(autoreverses: true), value: drift)
             .background(
                 Circle()
                     .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x6B55D6).opacity(0.5), Color.clear]),

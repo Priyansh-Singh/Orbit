@@ -464,6 +464,11 @@ final class AppStore: ObservableObject {
         rescheduleNotifications()
     }
 
+    /// Folds a routine away or opens it, and remembers it for next time.
+    func toggleRoutine(_ tod: TimeOfDay) {
+        mutate { $0.settings.openRoutines = Routines.toggled($0.settings.openRoutines, tod) }
+    }
+
     func setName(_ name: String) {
         mutate { $0.userName = name.trimmingCharacters(in: .whitespacesAndNewlines) }
     }

@@ -99,6 +99,31 @@ struct ScreenBackground: View {
     }
 }
 
+/// The Progress screen takes the colour of the furthest milestone reached, and fades to the next one when it unlocks.
+struct MilestoneBackground: View {
+    let tint: Color
+
+    /// The colour right at the top, behind the status bar.
+    static func top(_ tint: Color) -> Color { tint.mixed(with: Color(hex: 0x121116), amount: 0.34) }
+
+    var body: some View {
+        ZStack {
+            tint.mixed(with: Theme.background, amount: 0.91)
+            LinearGradient(stops: [
+                Gradient.Stop(color: MilestoneBackground.top(tint), location: 0),
+                Gradient.Stop(color: tint.mixed(with: Color(hex: 0x0B0A0D), amount: 0.68), location: 0.34),
+                Gradient.Stop(color: tint.mixed(with: Theme.background, amount: 0.91), location: 0.8),
+            ], startPoint: .top, endPoint: .bottom)
+            GeometryReader { geo in
+                RadialGradient(colors: [tint.opacity(0.34), tint.opacity(0)], center: UnitPoint(x: 0.5, y: 0.21),
+                               startRadius: 0, endRadius: max(1, geo.size.width * 0.62))
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 1.4), value: tint)
+    }
+}
+
 extension TimeOfDay {
     var pillColor: Color {
         switch self {

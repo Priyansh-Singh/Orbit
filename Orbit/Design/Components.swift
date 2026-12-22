@@ -334,6 +334,90 @@ struct TaskCard: View {
     }
 }
 
+// MARK: - Routine card
+
+/// Repeating tasks folded into one card: how far along they are, what's next, and the emoji still to do.
+struct RoutineCard: View {
+    let tod: TimeOfDay
+    let progress: Routines.Progress
+    let left: [PlanTask]
+    let open: Bool
+    var upNext: Bool = false
+    var onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 11) {
+                ring
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Routines.title(tod))
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundColor(progress.finished ? Theme.secondaryText : .white)
+                    Text(progress.line)
+                        .font(.system(size: 12.5))
+                        .foregroundColor(Theme.secondaryText)
+                        .lineLimit(1)
+                        .contentTransition(.numericText())
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 4)
+                if !open && !left.isEmpty { emojis }
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.secondaryText)
+                    .rotationEffect(.degrees(open ? 0 : -90))
+            }
+            .padding(.leading, 10)
+            .padding(.trailing, 15)
+            .frame(minHeight: 58)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(upNext && !progress.finished ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && !progress.finished ? 1.5 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("\(Routines.title(tod)), \(progress.line)")
+        .accessibilityHint(open ? "Folds the routine away" : "Shows its tasks")
+    }
+
+    private var ring: some View {
+        let fraction = Double(progress.done + progress.skipped) / Double(max(1, progress.total))
+        return ZStack {
+            Circle().fill(tod == .evening ? Color(hex: 0x37346A) : (tod == .morning ? Color(hex: 0x6D6747) : tod.pillColor)).frame(width: 29, height: 29)
+            Image(systemName: progress.finished ? "checkmark" : tod.icon)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(.white)
+            Circle().stroke(Color(hex: 0x2C2C30), lineWidth: 2.5).frame(width: 36, height: 36)
+            Circle()
+                .trim(from: 0, to: CGFloat(fraction))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .frame(width: 36, height: 36)
+                .animation(.spring(response: 0.5, dampingFraction: 0.85), value: fraction)
+        }
+        .frame(width: 38, height: 38)
+    }
+
+    private var emojis: some View {
+        HStack(spacing: -7) {
+            ForEach(left.prefix(3)) { task in
+                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 23, muted: false)
+                    .overlay(Circle().stroke(Theme.card, lineWidth: 2))
+            }
+            if left.count > 3 {
+                Text("+\(left.count - 3)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(Theme.secondaryText)
+                    .padding(.leading, 12)
+            }
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Header bits
 
 /// Streak flame and completed-task orb with their counts. Both idle-animate.
