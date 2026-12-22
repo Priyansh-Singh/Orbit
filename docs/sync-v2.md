@@ -70,7 +70,7 @@ Apps ignore any other file in the folder, and any file whose `format` is newer t
 
 ### Fields added later
 
-These were added without a new format version. An app leaves them out until they're used, and an app that doesn't know them ignores them. When such an older app edits that task, its copy is saved without them.
+These were added without a new format version. An app leaves them out until they're used, and an app that doesn't know them ignores them. When such an older app edits that task, its copy can be saved without them.
 
 | Where | Field | Meaning |
 | --- | --- | --- |
