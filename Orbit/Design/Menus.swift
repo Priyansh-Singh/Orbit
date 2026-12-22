@@ -12,8 +12,8 @@ struct SheetHeader: View {
     var body: some View {
         ZStack {
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.ui(17, .semibold))
+                .foregroundColor(Theme.text)
             HStack {
                 CircleIconButton(systemName: "xmark", size: 46, action: onClose)
                     .accessibilityLabel("Close")
@@ -21,7 +21,7 @@ struct SheetHeader: View {
                 Button(action: onSave) {
                     Image(systemName: "checkmark")
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(canSave ? .white : Theme.tertiaryText)
+                        .foregroundColor(canSave ? Theme.text : Theme.tertiaryText)
                         .frame(width: 46, height: 46)
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: canSave, tint: canSave ? Color(hex: 0x7C68E0) : nil)
@@ -53,7 +53,7 @@ struct MenuCard<Content: View>: View {
 
 struct MenuDivider: View {
     var body: some View {
-        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
+        Rectangle().fill(Theme.text.opacity(0.08)).frame(height: 1)
     }
 }
 
@@ -69,10 +69,10 @@ struct ValuePill: View {
                 Image(systemName: icon).font(.system(size: 14, weight: .medium))
             }
             Text(text)
-                .font(.system(size: 16, weight: .medium))
+                .font(.ui(16, .medium))
                 .lineLimit(1)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .padding(.horizontal, 13)
         .frame(height: 36)
         .background(Capsule().fill(active ? Theme.chipSelected : Theme.menuPill))
@@ -117,8 +117,8 @@ struct MenuRowLabel<Value: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.system(size: 16.5, weight: .medium))
-                .foregroundColor(.white)
+                .font(.ui(16.5, .medium))
+                .foregroundColor(Theme.text)
             Spacer(minLength: 12)
             value()
         }
@@ -138,11 +138,11 @@ struct ActionPill: View {
         HStack(spacing: 9) {
             Image(systemName: icon).font(.system(size: 17, weight: .regular))
             Text(title)
-                .font(.system(size: 16, weight: .medium))
+                .font(.ui(16, .medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .frame(height: 50)
@@ -173,13 +173,13 @@ struct LightCapsule: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 13, weight: .bold))
-            Text(title).font(.system(size: 15, weight: .bold)).lineLimit(1)
+            Text(title).font(.ui(15, .bold)).lineLimit(1)
         }
         .fixedSize()
-        .foregroundColor(.black)
+        .foregroundColor(Theme.onInverse)
         .padding(.horizontal, 15)
         .frame(height: 36)
-        .background(Capsule().fill(Color(hex: 0xF7F3EF)))
+        .background(Capsule().fill(Theme.inverse))
     }
 }
 
@@ -205,9 +205,9 @@ struct StepTimeMenu: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "clock").font(.system(size: 11.5, weight: .medium))
-                if let minutes = step.minutes { Text(Day.duration(minutes)).font(.system(size: 13, weight: .medium)) }
+                if let minutes = step.minutes { Text(Day.duration(minutes)).font(.ui(13, .medium)) }
             }
-            .foregroundColor(step.minutes == nil ? Theme.tertiaryText : .white)
+            .foregroundColor(step.minutes == nil ? Theme.tertiaryText : Theme.text)
             .padding(.horizontal, 10)
             .frame(height: 30)
             .background(Capsule().fill(step.minutes == nil ? Color.clear : Theme.menuPill))
@@ -233,8 +233,8 @@ struct StepsField: View {
                         .strokeBorder(Theme.secondaryText, lineWidth: 1.5)
                         .frame(width: 18, height: 18)
                     Text(step.title)
-                        .font(.system(size: 15.5))
-                        .foregroundColor(.white)
+                        .font(.ui(15.5))
+                        .foregroundColor(Theme.text)
                     Spacer()
                     StepTimeMenu(step: step) { minutes in
                         if let i = steps.firstIndex(where: { $0.id == step.id }) { steps[i].minutes = minutes }
@@ -259,8 +259,8 @@ struct StepsField: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(Theme.hint)
                 TextField("", text: $draft, prompt: Text("Add a tiny step").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 15.5))
-                    .foregroundColor(.white)
+                    .font(.ui(15.5))
+                    .foregroundColor(Theme.text)
                     .focused($focused)
                     .submitLabel(.next)
                     .onSubmit {

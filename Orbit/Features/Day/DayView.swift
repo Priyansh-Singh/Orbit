@@ -172,7 +172,7 @@ struct DayView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(weekdayTitle)
                 .font(AppFont.display(31))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .id(weekdayTitle)
@@ -183,12 +183,12 @@ struct DayView: View {
             } label: {
                 HStack(spacing: 7) {
                     Text(monthTitle)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.ui(13, .medium))
                         .tracking(0.8)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                 }
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
             }
         }
     }
@@ -213,7 +213,7 @@ struct DayView: View {
                     ProgressCapsule(fraction: Double(p.done + p.skipped) / Double(max(1, p.total)), height: 5)
                         .frame(maxWidth: 110)
                     Text(progressText(p.done, p.skipped, p.total))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.ui(12.5, .medium))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                         .contentTransition(.numericText())
@@ -226,8 +226,8 @@ struct DayView: View {
                         withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
                     } label: {
                         Text("Today")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
+                            .font(.ui(13, .semibold))
+                            .foregroundColor(Theme.text)
                             .padding(.horizontal, 13)
                             .frame(height: 28)
                             .liquidGlass(in: Capsule())
@@ -327,7 +327,7 @@ struct DayView: View {
             if let tag = tagFilter {
                 HStack(spacing: 10) {
                     Text("Only")
-                        .font(.system(size: 14))
+                        .font(.ui(14))
                         .foregroundColor(Theme.secondaryText)
                     TagChip(name: tag) { setFilter(nil) }
                 }
@@ -398,7 +398,7 @@ struct DayView: View {
                 }
                 .padding(.leading, 16)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(Color(hex: 0x2A2A2E)).frame(width: 2).padding(.leading, 4)
+                    Capsule().fill(Theme.menuPill).frame(width: 2).padding(.leading, 4)
                 }
                 .transition(.opacity.combined(with: .offset(y: -8)))
             }
@@ -454,7 +454,7 @@ struct DayView: View {
         TaskCard(emoji: task.emoji,
                  title: task.title,
                  meta: meta(for: task),
-                 color: Pastel.of(task.color).color,
+                 color: Color.task(task.color),
                  status: store.status(of: task, on: selectedDate),
                  upNext: upNext,
                  onTap: { detail = DetailContext(taskId: task.id, date: selectedDate) },
@@ -622,15 +622,15 @@ struct WeekStrip: View {
         } label: {
             VStack(spacing: 0) {
                 Text(Day.weekdayLetter(day))
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(isSelected ? .white : Theme.secondaryText)
+                    .font(.ui(9.5, .semibold))
+                    .foregroundColor(isSelected ? Theme.text : Theme.secondaryText)
                     .padding(.top, 9)
                 Text("\(Calendar.current.component(.day, from: day))")
                     .font(AppFont.display(20))
-                    .foregroundColor(isSelected ? .white : Color(hex: 0x8C8C91))
+                    .foregroundColor(isSelected ? Theme.text : Theme.secondaryText)
                     .padding(.top, 5)
                 Capsule()
-                    .fill(isToday ? (isSelected ? Color(hex: 0x6B6B70) : Theme.accent) : Color.clear)
+                    .fill(isToday ? (isSelected ? Theme.tertiaryText : Theme.accent) : Color.clear)
                     .frame(width: 28, height: 3)
                     .padding(.top, 7)
                 Spacer(minLength: 0)
@@ -640,7 +640,7 @@ struct WeekStrip: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(hex: 0x1A1A1C))
+                        .fill(Theme.soft)
                         .matchedGeometryEffect(id: "selected-day", in: selection)
                 }
             }
@@ -663,7 +663,7 @@ struct ProgressCapsule: View {
     let fraction: Double
     var color: Color = Theme.accent
     var height: CGFloat = 6
-    var track: Color = Color(hex: 0x252528)
+    var track: Color = Theme.track
 
     @State private var shown = false
 
@@ -697,11 +697,11 @@ struct TipCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: icon)
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundColor(.black)
+                        .foregroundColor(Theme.onInverse)
                         .padding(.top, 4)
                     Spacer(minLength: 8)
                     Text(title)
-                        .font(.system(size: 16))
+                        .font(.ui(16))
                         .foregroundColor(Color(hex: 0x111111))
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)

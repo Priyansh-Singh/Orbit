@@ -31,10 +31,6 @@
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
-	<key>UIStatusBarStyle</key>
-	<string>UIStatusBarStyleLightContent</string>
 	<key>UIRequiresFullScreen</key>
 	<true/>
 	<key>UISupportedInterfaceOrientations</key>
@@ -50,6 +46,10 @@
 		<string>OrbitSerifDisplay-Regular.ttf</string>
 		<string>OrbitSerifDisplay-Bold.ttf</string>
 		<string>OrbitSerifText-Regular.ttf</string>
+		<string>Lexend-Regular.ttf</string>
+		<string>Lexend-SemiBold.ttf</string>
+		<string>OpenDyslexic-Regular.otf</string>
+		<string>OpenDyslexic-Bold.otf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

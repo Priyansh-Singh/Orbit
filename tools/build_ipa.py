@@ -83,7 +83,7 @@ def main():
          obj, "-o", exe])
 
     # 3. Resources: fonts and loose icon PNGs (no asset catalog compiler on Linux).
-    for f in glob.glob(os.path.join(ROOT, "Orbit/Resources/Fonts/*.ttf")):
+    for f in glob.glob(os.path.join(ROOT, "Orbit/Resources/Fonts/*.[to]tf")):
         shutil.copy(f, app)
     for f in glob.glob(os.path.join(ROOT, "Orbit/Resources/Icons/*.png")):
         shutil.copy(f, app)

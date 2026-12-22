@@ -130,7 +130,7 @@ struct ListsView: View {
                         } label: {
                             Text(list.name)
                                 .font(AppFont.display(31))
-                                .foregroundColor(list.id == currentList?.id ? .white : Color(hex: 0x6E6E73))
+                                .foregroundColor(list.id == currentList?.id ? Theme.text : Theme.tertiaryText)
                                 .lineLimit(1)
                         }
                         .buttonStyle(.plain)
@@ -181,13 +181,13 @@ struct ListsView: View {
             EmojiBadge(emoji: item.emoji, color: color(for: item), size: 30, muted: item.done)
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.ui(15, .semibold))
                     .strikethrough(item.done, color: Theme.secondaryText)
-                    .foregroundColor(item.done ? Theme.secondaryText : .white)
+                    .foregroundColor(item.done ? Theme.secondaryText : Theme.text)
                     .lineLimit(2)
                 if !item.done && !extras(item).isEmpty {
                     Text(extras(item))
-                        .font(.system(size: 12))
+                        .font(.ui(12))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                 }
@@ -267,10 +267,10 @@ struct ListsView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Suggested tasks")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                        .font(.ui(18, .bold))
+                        .foregroundColor(Theme.text)
                     Text("Based on your list")
-                        .font(.system(size: 13.5))
+                        .font(.ui(13.5))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer()
@@ -280,7 +280,7 @@ struct ListsView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .rotationEffect(.degrees(Double(suggestionSeed) * 360))
                         .frame(width: 44, height: 44)
                 }
@@ -307,8 +307,8 @@ struct ListsView: View {
                             HStack(spacing: 7) {
                                 Text(suggestion.emoji).font(.system(size: 14))
                                 Text(suggestion.title)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.white)
+                                    .font(.ui(14, .medium))
+                                    .foregroundColor(Theme.text)
                                     .lineLimit(1)
                                 Image(systemName: "plus")
                                     .font(.system(size: 10, weight: .bold))
@@ -350,7 +350,7 @@ struct NewListSheet: View {
         VStack(alignment: .leading, spacing: 20) {
             Text("New list")
                 .font(AppFont.display(28))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .padding(.top, 28)
             HStack(spacing: 12) {
                 Text(emoji)
@@ -358,8 +358,8 @@ struct NewListSheet: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Theme.elevated))
                 TextField("", text: $name, prompt: Text("List name").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(.white)
+                    .font(.ui(19, .semibold))
+                    .foregroundColor(Theme.text)
                     .focused($focused)
                     .submitLabel(.done)
                     .onSubmit(create)
@@ -371,7 +371,7 @@ struct NewListSheet: View {
                         emoji = e
                     } label: {
                         Text(e)
-                            .font(.system(size: 21))
+                            .font(.ui(21))
                             .frame(width: 34, height: 34)
                             .background(Circle().fill(emoji == e ? Theme.chipSelected : Color.clear))
                     }

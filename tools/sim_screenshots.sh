@@ -41,10 +41,14 @@ echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
 mkdir -p "$OUT/logs"
-SCREENS="day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync"
+SCREENS="day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:lists light:focus light:focus-running light:progress light:settings light:planner-results lexend:day dyslexic:day dyslexic:detail"
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$s" > "$OUT/logs/$s.txt" 2>&1 &
+  # "light:day" is the day in light mode, "lexend:day" the day in that font.
+  look=${s%%:*}; screen=${s##*:}; extra=()
+  if [ "$look" = light ]; then extra=(-demoTheme light); elif [ "$look" != "$screen" ]; then extra=(-demoFont "$look"); fi
+  s=${s/:/-}
+  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" "${extra[@]}" > "$OUT/logs/$s.txt" 2>&1 &
   LP=$!
   sleep 5
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1

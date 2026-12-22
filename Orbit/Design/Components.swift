@@ -28,7 +28,7 @@ struct PrimaryButton: View {
                 if let leading = leading { Text(leading) }
                 Text(title)
             }
-            .font(.system(size: 16, weight: .semibold))
+            .font(.ui(16, .semibold))
             .foregroundColor(enabled ? .white : Theme.disabledText)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
@@ -52,7 +52,7 @@ struct GlassButton: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.ui(16, .semibold))
                 .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
@@ -73,7 +73,7 @@ struct CircleIconButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: size * 0.38, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
                 .liquidGlass(in: Circle())
@@ -93,8 +93,8 @@ struct ChoiceChip: View {
         HStack(spacing: 7) {
             Text(emoji).font(.system(size: 15))
             Text(title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(.white)
+                .font(.ui(15, .medium))
+                .foregroundColor(Theme.text)
                 .lineLimit(1)
         }
         .padding(.horizontal, 13)
@@ -127,7 +127,7 @@ struct Pill: View {
                     .font(.system(size: smallIcon ? 9 : (large ? 12.5 : 11), weight: .medium))
             }
             Text(label)
-                .font(.system(size: large ? 12.5 : 12, weight: .medium))
+                .font(.ui(large ? 12.5 : 12, .medium))
                 .tracking(large ? 2.2 : 2)
                 .lineLimit(1)
                 .contentTransition(.numericText())
@@ -171,15 +171,15 @@ struct DashedSlot: View {
         Button(action: action) {
             HStack {
                 Text(placeholder)
-                    .font(.system(size: 14.5))
-                    .foregroundColor(Color(hex: 0x86868B))
+                    .font(.ui(14.5))
+                    .foregroundColor(Theme.placeholder)
                     .lineLimit(1)
                 Spacer()
                 Image(systemName: "plus")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Color(hex: 0xC4C4C8))
+                    .foregroundColor(Theme.softText)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(Color(hex: 0x2A2A2D)))
+                    .background(Circle().fill(Theme.menuPill))
             }
             .padding(.leading, 14.5)
             .padding(.trailing, 14)
@@ -230,22 +230,22 @@ struct CheckCircle: View {
             switch status {
             case .some(.done):
                 ZStack {
-                    Circle().fill(Color.white)
+                    Circle().fill(Theme.inverse)
                     Image(systemName: "checkmark")
                         .font(.system(size: size * 0.5, weight: .heavy))
-                        .foregroundColor(.black)
+                        .foregroundColor(Theme.onInverse)
                 }
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
             case .some(.skipped):
                 ZStack {
-                    Circle().fill(Color(hex: 0x5C5C61))
+                    Circle().fill(Theme.skipped)
                     Image(systemName: "xmark")
                         .font(.system(size: size * 0.45, weight: .heavy))
                         .foregroundColor(.white)
                 }
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             case .none:
-                Circle().strokeBorder(Color.white, lineWidth: max(1.6, size * 0.09))
+                Circle().strokeBorder(Theme.text, lineWidth: max(1.6, size * 0.09))
             }
         }
         .frame(width: size, height: size)
@@ -284,13 +284,13 @@ struct TaskCard: View {
             EmojiBadge(emoji: emoji, color: color, size: 30, muted: status != nil)
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.ui(15, .semibold))
                     .strikethrough(status != nil, color: Theme.secondaryText)
-                    .foregroundColor(status != nil ? Theme.secondaryText : .white)
+                    .foregroundColor(status != nil ? Theme.secondaryText : Theme.text)
                     .lineLimit(2)
                 if status == nil && !meta.isEmpty {
                     Text(meta)
-                        .font(.system(size: 12))
+                        .font(.ui(12))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                 }
@@ -317,7 +317,7 @@ struct TaskCard: View {
         ZStack {
             if highlighted {
                 Circle()
-                    .fill(Color(hex: 0x2B2545))
+                    .fill(Theme.chipSelected)
                     .frame(width: 38, height: 38)
                     .scaleEffect(pulse ? 1.12 : 0.94)
                     .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
@@ -351,10 +351,10 @@ struct RoutineCard: View {
                 ring
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Routines.title(tod))
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundColor(progress.finished ? Theme.secondaryText : .white)
+                        .font(.ui(15.5, .semibold))
+                        .foregroundColor(progress.finished ? Theme.secondaryText : Theme.text)
                     Text(progress.line)
-                        .font(.system(size: 12.5))
+                        .font(.ui(12.5))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                         .contentTransition(.numericText())
@@ -385,11 +385,11 @@ struct RoutineCard: View {
     private var ring: some View {
         let fraction = Double(progress.done + progress.skipped) / Double(max(1, progress.total))
         return ZStack {
-            Circle().fill(tod == .evening ? Color(hex: 0x37346A) : (tod == .morning ? Color(hex: 0x6D6747) : tod.pillColor)).frame(width: 29, height: 29)
+            Circle().fill(tod == .evening ? Color(dark: 0x37346A, light: 0x575098) : (tod == .morning ? Color(dark: 0x6D6747, light: 0xA48F49) : tod.pillColor)).frame(width: 29, height: 29)
             Image(systemName: progress.finished ? "checkmark" : tod.icon)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(.white)
-            Circle().stroke(Color(hex: 0x2C2C30), lineWidth: 2.5).frame(width: 36, height: 36)
+            Circle().stroke(Theme.track, lineWidth: 2.5).frame(width: 36, height: 36)
             Circle()
                 .trim(from: 0, to: CGFloat(fraction))
                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
@@ -403,12 +403,12 @@ struct RoutineCard: View {
     private var emojis: some View {
         HStack(spacing: -7) {
             ForEach(left.prefix(3)) { task in
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 23, muted: false)
+                EmojiBadge(emoji: task.emoji, color: Color.task(task.color), size: 23, muted: false)
                     .overlay(Circle().stroke(Theme.card, lineWidth: 2))
             }
             if left.count > 3 {
                 Text("+\(left.count - 3)")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.ui(11.5, .semibold))
                     .foregroundColor(Theme.secondaryText)
                     .padding(.leading, 12)
             }
@@ -430,19 +430,19 @@ struct StreakBadges: View {
             HStack(spacing: 7) {
                 LivingFlame(height: 21, aspect: 0.72, style: .soft, embers: true)
                 Text("\(streak)")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.ui(14, .medium))
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
             HStack(spacing: 9) {
                 LivingOrb(size: 17, tone: .silver, twinkles: true)
                 Text("\(gems)")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.ui(14, .medium))
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: streak)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: gems)
         .accessibilityElement(children: .ignore)
@@ -477,7 +477,7 @@ struct MenuPlusCapsule<MenuContent: View>: View {
             }
             .accessibilityLabel("Add")
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .liquidGlass(in: Capsule())
     }
 }
@@ -496,7 +496,7 @@ struct GlassCircleButton: View {
             Image(systemName: systemName)
                 .font(.system(size: iconSize, weight: .medium))
                 .symbolRenderingMode(badge == nil ? SymbolRenderingMode.monochrome : SymbolRenderingMode.palette)
-                .foregroundStyle(Color.white, badge ?? Color.white)
+                .foregroundStyle(Theme.text, badge ?? Theme.text)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
         }
@@ -589,7 +589,7 @@ struct TopFade: View {
 struct SheetHandle: View {
     var body: some View {
         Capsule()
-            .fill(Color.white.opacity(0.25))
+            .fill(Theme.text.opacity(0.25))
             .frame(width: 36, height: 5)
             .padding(.top, 8)
     }
@@ -600,7 +600,7 @@ struct FieldLabel: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 12, weight: .semibold))
+            .font(.ui(12, .semibold))
             .tracking(1.5)
             .foregroundColor(Theme.secondaryText)
     }
@@ -613,8 +613,8 @@ struct SelectCapsule: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(.white)
+            .font(.ui(14, .semibold))
+            .foregroundColor(Theme.text)
             .padding(.horizontal, 13)
             .frame(height: 32)
             .background(Capsule().fill(selected ? color : Theme.chip))

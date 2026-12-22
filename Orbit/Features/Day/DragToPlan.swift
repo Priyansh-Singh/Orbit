@@ -100,8 +100,8 @@ struct GapLine: View {
             .overlay(alignment: .leading) {
                 if let time = time {
                     Text(time)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundColor(.white)
+                        .font(.ui(11.5, .semibold))
+                        .foregroundColor(Theme.text)
                         .padding(.horizontal, 9)
                         .frame(height: 22)
                         .background(Capsule().fill(Theme.chipSelected))

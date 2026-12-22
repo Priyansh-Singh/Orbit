@@ -105,6 +105,8 @@ enum Demo {
         let cleaning = TodoList(name: "Cleaning", emoji: "🧹", templateId: "cleaning")
         d.lists = [todo, groceries, cleaning]
         d.settings.notifications = false
+        d.settings.theme = UserDefaults.standard.string(forKey: "demoTheme") ?? "dark"
+        d.settings.font = UserDefaults.standard.string(forKey: "demoFont") ?? "orbit"
         if name == "day-routine" { d.settings.openRoutines = "morning" }
         if name == "day-flat" { d.settings.groupRoutines = false }
         return d

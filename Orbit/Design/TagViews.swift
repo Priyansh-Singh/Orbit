@@ -1,10 +1,19 @@
 import SwiftUI
+import UIKit
 
 extension Color {
     /// The way CSS writes a colour, so both apps can share the numbers.
     init(hue: Int, saturation s: Double, lightness l: Double) {
         let v = l + s * min(l, 1 - l)
         self.init(hue: Double(hue) / 360, saturation: v == 0 ? 0 : 2 * (1 - l / v), brightness: v)
+    }
+
+    /// A tag's colour, as (saturation, lightness) for dark mode and for light.
+    init(tagHue hue: Int, dark: (Double, Double), light: (Double, Double)) {
+        self.init(uiColor: UIColor { traits in
+            let look = traits.userInterfaceStyle == .light ? light : dark
+            return UIColor(Color(hue: hue, saturation: look.0, lightness: look.1))
+        })
     }
 }
 
@@ -17,7 +26,7 @@ struct TagChip: View {
         let hue = Tags.hue(name)
         HStack(spacing: 6) {
             Text("#\(name)")
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.ui(13.5, .medium))
                 .lineLimit(1)
             if let onRemove = onRemove {
                 Button {
@@ -33,11 +42,11 @@ struct TagChip: View {
                 .accessibilityLabel("Remove tag \(name)")
             }
         }
-        .foregroundColor(Color(hue: hue, saturation: 0.75, lightness: 0.86))
+        .foregroundColor(Color(tagHue: hue, dark: (0.75, 0.86), light: (0.6, 0.27)))
         .padding(.leading, 12)
         .padding(.trailing, onRemove == nil ? 12 : 6)
         .frame(height: 30)
-        .background(Capsule().fill(Color(hue: hue, saturation: 0.32, lightness: 0.24)))
+        .background(Capsule().fill(Color(tagHue: hue, dark: (0.32, 0.24), light: (0.6, 0.91))))
     }
 }
 
@@ -69,8 +78,8 @@ struct TagsField: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(Theme.hint)
                 TextField("", text: $draft, prompt: Text(tags.isEmpty ? "Add a tag, like work or home" : "Add another tag").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 15.5))
-                    .foregroundColor(.white)
+                    .font(.ui(15.5))
+                    .foregroundColor(Theme.text)
                     .focused($focused)
                     .textInputAutocapitalization(.never)
                     .submitLabel(.done)
@@ -88,11 +97,11 @@ struct TagsField: View {
                             add(idea)
                         } label: {
                             Text("+ \(idea)")
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundColor(Color(hue: Tags.hue(idea), saturation: 0.6, lightness: 0.8))
+                                .font(.ui(13.5, .medium))
+                                .foregroundColor(Color(tagHue: Tags.hue(idea), dark: (0.6, 0.8), light: (0.6, 0.3)))
                                 .padding(.horizontal, 12)
                                 .frame(height: 30)
-                                .overlay(Capsule().stroke(Color(hue: Tags.hue(idea), saturation: 0.3, lightness: 0.38), lineWidth: 1))
+                                .overlay(Capsule().stroke(Color(tagHue: Tags.hue(idea), dark: (0.3, 0.38), light: (0.4, 0.72)), lineWidth: 1))
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(PressableStyle())

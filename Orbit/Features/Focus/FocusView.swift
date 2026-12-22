@@ -26,7 +26,7 @@ struct FocusView: View {
                 } else {
                     FocusRing(fraction: focus.elapsedFraction,
                               emoji: focus.taskId == nil ? "🪐" : focus.emoji,
-                              color: focus.taskId == nil ? Pastel.lavender.color : Pastel.of(focus.color).color,
+                              color: focus.taskId == nil ? Pastel.lavender.color : Color.task(focus.color),
                               resting: focus.phase == .paused)
                         .frame(width: 242, height: 242)
                         .padding(.top, 38)
@@ -36,7 +36,7 @@ struct FocusView: View {
                     Text(clock)
                         .font(AppFont.display(44))
                         .monospacedDigit()
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: clock)
                         .padding(.top, 30)
@@ -46,7 +46,7 @@ struct FocusView: View {
                     .padding(.top, inSession ? 16 : 20)
                 if !inSession {
                     Text(todayLine)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.ui(13, .medium))
                         .foregroundColor(Theme.tertiaryText)
                         .padding(.top, 16)
                 }
@@ -142,22 +142,22 @@ struct FocusView: View {
             }
             Text(title)
                 .font(AppFont.display(focus.taskId == nil ? 36 : 29))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 30)
             if inSession, let step = focus.stepTitle {
-                (Text(step).fontWeight(.semibold).foregroundColor(.white)
-                    + Text(focus.steps.count > 1 ? " · \(focus.steps.count - 1) more after this" : " · last step").foregroundColor(.white.opacity(0.7)))
-                    .font(.system(size: 16))
+                (Text(step).fontWeight(.semibold).foregroundColor(Theme.text)
+                    + Text(focus.steps.count > 1 ? " · \(focus.steps.count - 1) more after this" : " · last step").foregroundColor(Theme.text.opacity(0.7)))
+                    .font(.ui(16))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
             }
             if inSession {
                 Text(span)
-                    .font(.system(size: 15.5, weight: .medium))
-                    .foregroundColor(.white.opacity(0.78))
+                    .font(.ui(15.5, .medium))
+                    .foregroundColor(Theme.text.opacity(0.78))
             }
         }
         .transition(.opacity)
@@ -226,9 +226,9 @@ struct FocusView: View {
                 } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill")
                         .font(.system(size: 21, weight: .bold))
-                        .foregroundColor(.black)
+                        .foregroundColor(Theme.onInverse)
                         .frame(width: 84, height: 50)
-                        .background(Capsule().fill(Color.white))
+                        .background(Capsule().fill(Theme.inverse))
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel(paused ? "Resume" : "Pause")
@@ -251,8 +251,8 @@ struct FocusView: View {
                     focus.reset()
                 } label: {
                     Text("Start another")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
+                        .font(.ui(15, .semibold))
+                        .foregroundColor(Theme.text.opacity(0.85))
                         .padding(10)
                 }
             }
@@ -263,8 +263,8 @@ struct FocusView: View {
     private func sideButton(_ title: String, alignment: Alignment, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.ui(16, .semibold))
+                .foregroundColor(Theme.text)
                 .frame(width: 100, height: 50, alignment: alignment)
                 .padding(alignment == .trailing ? .trailing : .leading, 18)
                 .contentShape(Rectangle())
@@ -313,7 +313,7 @@ struct FocusDial: View {
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minutes)
                     Text("MINS")
-                        .font(.system(size: size * 0.074, weight: .medium))
+                        .font(.ui(size * 0.074, .medium))
                         .tracking(0.6)
                         .foregroundColor(.white)
                 }
@@ -347,11 +347,11 @@ struct FocusDial: View {
             dialLabel("30").offset(y: r)
             dialLabel("45").offset(x: -r)
         }
-        .font(.system(size: size * 0.07, weight: .medium))
+        .font(.ui(size * 0.07, .medium))
     }
 
     private func dialLabel(_ text: String) -> some View {
-        Text(text).foregroundColor(Color(hex: 0x6B6B72))
+        Text(text).foregroundColor(Theme.tertiaryText)
     }
 
     private func update(at point: CGPoint, size: CGFloat) {
@@ -463,9 +463,9 @@ struct TopCapsule: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-            Text(title).font(.system(size: 17, weight: .medium)).lineLimit(1)
+            Text(title).font(.ui(17, .medium)).lineLimit(1)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .padding(.leading, 17)
         .padding(.trailing, 19)
         .frame(height: 44)
@@ -483,15 +483,15 @@ struct FocusButton: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Text(title)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.ui(17, .bold))
                     .lineLimit(1)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .bold))
             }
-            .foregroundColor(.white)
+            .foregroundColor(Theme.text)
             .padding(.horizontal, 30)
             .frame(height: 48)
-            .background(Capsule().fill(Color(hex: 0x2F2929)))
+            .background(Capsule().fill(Theme.inverse))
         }
         .buttonStyle(PressableStyle())
     }

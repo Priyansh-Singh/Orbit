@@ -171,6 +171,7 @@ final class AppStore: ObservableObject {
             d.status[key] = map.isEmpty ? nil : map
         }
         if becomesDone {
+            DoneSound.finished()
             registerActivity(on: date)
         }
         rescheduleNotifications()
@@ -398,7 +399,10 @@ final class AppStore: ObservableObject {
         mutate { d in
             d.totalCompleted = max(0, d.totalCompleted + (becameDone ? 1 : -1))
         }
-        if becameDone { registerActivity(on: Date()) }
+        if becameDone {
+            DoneSound.finished()
+            registerActivity(on: Date())
+        }
         return becameDone
     }
 

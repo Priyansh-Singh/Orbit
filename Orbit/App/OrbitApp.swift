@@ -7,11 +7,13 @@ struct OrbitApp: App {
     @StateObject private var focus = FocusTimer()
     @StateObject private var noise = NoisePlayer()
     @StateObject private var cloud = SyncEngine.live
+    @StateObject private var look = Look.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         NotificationManager.shared.configure()
         UITextView.appearance().backgroundColor = .clear
+        Look.shared.apply(AppStore.live.settings)
     }
 
     var body: some Scene {
@@ -21,8 +23,9 @@ struct OrbitApp: App {
                 .environmentObject(focus)
                 .environmentObject(noise)
                 .environmentObject(cloud)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(look.scheme)
                 .tint(Theme.hint)
+                .onChange(of: store.settings) { look.apply($0) }
                 .onAppear {
                     cloud.attach(store, restore: !Demo.isActive)
                     if Demo.name == "settings" || Demo.name == "day" { cloud.showDemoState() }
@@ -34,6 +37,7 @@ struct OrbitApp: App {
         .onChange(of: scenePhase) { phase in
             switch phase {
             case .active:
+                look.apply(store.settings)
                 store.refreshNotificationStatus()
                 store.rescheduleNotifications()
                 store.checkMilestones()
@@ -60,9 +64,12 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             if store.data.onboarded {
                 MainView()
+                    // Another font means drawing every word again.
+                    .id(store.settings.font)
                     .transition(.opacity)
             } else {
                 OnboardingFlow()
+                    .environment(\.colorScheme, .dark)
                     .transition(.opacity)
             }
         }
@@ -174,7 +181,9 @@ struct MainView: View {
         case .focus:
             FocusView()
         case .progress:
+            // The milestones are made for a night sky, in light mode too.
             JourneyView()
+                .environment(\.colorScheme, .dark)
         }
     }
 
@@ -182,6 +191,7 @@ struct MainView: View {
         let _ = Demo.isActive ? print("TOAST layer built, toast: \(toast?.name ?? "none")") : ()
         if let milestone = toast {
             TrophyToast(milestone: milestone, streak: store.currentStreak)
+                .environment(\.colorScheme, .dark)
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
                 .transition(.move(edge: .top).combined(with: .opacity))
@@ -271,7 +281,7 @@ struct BottomBar: View {
                 .background {
                     if tab == t {
                         Capsule()
-                            .fill(Color.black.opacity(0.55))
+                            .fill(Color(dark: 0x000000, light: 0xFFFFFF).opacity(0.55))
                             .matchedGeometryEffect(id: "selected-tab", in: pillSpace)
                     }
                 }
@@ -286,7 +296,7 @@ struct TodoGlyph: View {
     var body: some View {
         Image(systemName: selected ? "checkmark.square.fill" : "checkmark.square")
             .font(.system(size: 24, weight: .regular))
-            .foregroundColor(selected ? .white : Color(hex: 0x8E8E93))
+            .foregroundColor(selected ? Theme.text : Theme.secondaryText)
     }
 }
 
@@ -297,19 +307,19 @@ struct CalendarGlyph: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(selected ? Color.white : Color.clear)
+                .fill(selected ? Theme.inverse : Color.clear)
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(selected ? Color.white : Color(hex: 0x8E8E93), lineWidth: 2.2)
+                .stroke(selected ? Theme.inverse : Theme.secondaryText, lineWidth: 2.2)
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(selected ? Color.black.opacity(0.85) : Color(hex: 0x8E8E93))
+                    .fill(selected ? Theme.onInverse : Theme.secondaryText)
                     .frame(height: 2)
                     .padding(.top, 6.5)
                 Spacer()
             }
             Text("\(day)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(selected ? .black : Color(hex: 0x8E8E93))
+                .font(.ui(12, .bold))
+                .foregroundColor(selected ? Theme.onInverse : Theme.secondaryText)
                 .offset(y: 3)
         }
         .frame(width: 27, height: 27)
@@ -320,10 +330,10 @@ struct FocusGlyph: View {
     let selected: Bool
     var body: some View {
         ZStack {
-            Circle().stroke(Color(hex: 0x3A3A3C), lineWidth: 4)
+            Circle().stroke(Theme.track, lineWidth: 4)
             Circle()
                 .trim(from: 0, to: 0.62)
-                .stroke(selected ? Color.white : Color(hex: 0x8E8E93), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(selected ? Theme.inverse : Theme.secondaryText, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 25, height: 25)
@@ -335,7 +345,7 @@ struct StatsGlyph: View {
     var body: some View {
         Image(systemName: selected ? "chart.bar.fill" : "chart.bar")
             .font(.system(size: 23, weight: .regular))
-            .foregroundColor(selected ? .white : Color(hex: 0x8E8E93))
+            .foregroundColor(selected ? Theme.text : Theme.secondaryText)
     }
 }
 
@@ -351,7 +361,7 @@ struct TrophyToast: View {
                     .font(AppFont.display(24))
                     .foregroundColor(.white)
                 Text("Showing up \(streak) day\(streak == 1 ? "" : "s") in a row")
-                    .font(.system(size: 14.5))
+                    .font(.ui(14.5))
                     .foregroundColor(.white.opacity(0.9))
                 Capsule()
                     .fill(Color.white)
@@ -364,7 +374,7 @@ struct TrophyToast: View {
                 StreakIcon(icon: milestone.palette, size: 116, play: 1)
                     .frame(width: 88, height: 84)
                 Text(milestone.name.uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.ui(10.5, .semibold))
                     .tracking(1.4)
                     .foregroundColor(.white.opacity(0.85))
             }

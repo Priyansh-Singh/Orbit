@@ -34,7 +34,7 @@ private struct LiquidGlassEffect<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(shape.fill(Color.white.opacity(tint == nil ? 0.07 : 0)))
+            .background(shape.fill(Theme.text.opacity(tint == nil ? 0.07 : 0)))
             .glassEffect(style, in: shape)
     }
 
@@ -52,9 +52,9 @@ private struct FrostedGlassEffect<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(shape.fill(tint ?? Color.white.opacity(0.07)))
+            .background(shape.fill(tint ?? Theme.text.opacity(0.07)))
             .background(shape.fill(.ultraThinMaterial))
-            .overlay(shape.stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .overlay(shape.stroke(Theme.text.opacity(0.14), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4)
     }
 }

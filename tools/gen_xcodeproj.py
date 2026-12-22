@@ -31,7 +31,7 @@ def file_type(name):
         return "folder.assetcatalog"
     if name.endswith(".plist"):
         return "text.plist.xml"
-    if name.endswith(".ttf"):
+    if name.endswith((".ttf", ".otf")):
         return "file"
     if name.endswith(".txt"):
         return "text"
@@ -55,7 +55,7 @@ def walk(rel):
             fid = uid("file:" + child_rel)
             file_refs[child_rel] = (fid, file_type(name))
             children.append(fid)
-            if name.endswith(".swift") or name.endswith(".xcassets") or name.endswith(".ttf"):
+            if name.endswith(".swift") or name.endswith((".xcassets", ".ttf", ".otf")):
                 build_files[child_rel] = uid("build:" + child_rel)
     groups[rel] = (gid, children)
     return gid
@@ -175,7 +175,7 @@ def phase(pid, isa, label, kinds):
 
 
 w("/* Begin PBXResourcesBuildPhase section */")
-phase(RESOURCES, "PBXResourcesBuildPhase", "Resources", [".xcassets", ".ttf"])
+phase(RESOURCES, "PBXResourcesBuildPhase", "Resources", [".xcassets", ".ttf", ".otf"])
 w("/* End PBXResourcesBuildPhase section */")
 w("")
 w("/* Begin PBXSourcesBuildPhase section */")
@@ -215,6 +215,8 @@ proj_release = dict(common_proj, **{
 })
 target_common = {
     "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+    "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": q(" ".join(sorted(
+        d[:-len(".appiconset")] for d in os.listdir(os.path.join(SRC, "Resources/Assets.xcassets")) if d.startswith("AppIcon-")))),
     "CODE_SIGN_STYLE": "Automatic",
     "CURRENT_PROJECT_VERSION": "1",
     "DEVELOPMENT_TEAM": q(""),

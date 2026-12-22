@@ -106,6 +106,11 @@ enum Pastel: Int, CaseIterable, Identifiable {
     static func of(_ raw: Int) -> Pastel { Pastel(rawValue: raw) ?? .lavender }
 }
 
+/// A task's colour is one of the pastels (0 to 9), or any other colour as `custom` + its RGB value.
+enum TaskColor {
+    static let custom = 0x1000000
+}
+
 // MARK: - Plan tasks (the day plan)
 
 enum TaskStatus: String, Codable {
@@ -388,8 +393,14 @@ struct AppSettings: Codable, Hashable {
     var openRoutines: String = ""
     /// The day on which "Not now" was pressed on the leftovers card.
     var leftoversLater: String = ""
+    /// "dark", "light" or "auto", which follows the phone.
+    var theme: String = "dark"
+    /// FontChoice
+    var font: String = "orbit"
+    /// DoneSound, played when something is finished.
+    var doneSound: String = "chime"
 
-    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines, leftoversLater }
+    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines, leftoversLater, theme, font, doneSound }
 }
 
 extension AppSettings {
@@ -403,6 +414,9 @@ extension AppSettings {
         groupRoutines = try c.decodeIfPresent(Bool.self, forKey: .groupRoutines) ?? true
         openRoutines = try c.decodeIfPresent(String.self, forKey: .openRoutines) ?? ""
         leftoversLater = try c.decodeIfPresent(String.self, forKey: .leftoversLater) ?? ""
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "dark"
+        font = try c.decodeIfPresent(String.self, forKey: .font) ?? "orbit"
+        doneSound = try c.decodeIfPresent(String.self, forKey: .doneSound) ?? "chime"
     }
 }
 

@@ -42,11 +42,11 @@ struct PlannerView: View {
                 VStack {
                     Spacer()
                     Text(message)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.black)
+                        .font(.ui(15, .semibold))
+                        .foregroundColor(Theme.onInverse)
                         .padding(.horizontal, 20)
                         .frame(height: 42)
-                        .background(Capsule().fill(Color.white))
+                        .background(Capsule().fill(Theme.inverse))
                         .padding(.bottom, 120)
                 }
                 .transition(.opacity)
@@ -93,9 +93,9 @@ struct PlannerView: View {
             }
             Spacer()
             Text("BRAIN DUMP")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.ui(13, .semibold))
                 .tracking(1.6)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .padding(.horizontal, 18)
                 .frame(height: 38)
                 .liquidGlass(in: Capsule(), interactive: false)
@@ -114,13 +114,13 @@ struct PlannerView: View {
                         .padding(.top, 40)
                     Text(thinking != nil ? "Sorting it all out…" : "Tell me everything you need to do. I'll turn it into a plan.")
                         .font(AppFont.display(22))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 36)
                         .padding(.top, 36)
                     Text(thinking != nil ? "Gemini is reading what you wrote. This can take a few seconds." : "Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
-                        .font(.system(size: 13.5))
+                        .font(.ui(13.5))
                         .foregroundColor(Theme.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 36)
@@ -160,14 +160,14 @@ struct PlannerView: View {
             Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
             if gemini.isOn {
                 Text("Planned by Gemini. What you write here goes to Google.")
-                    .font(.system(size: 13))
+                    .font(.ui(13))
             } else {
                 Button {
                     Haptics.light()
                     showGemini = true
                 } label: {
                     Text("Get a smarter plan with Gemini, free")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.ui(14, .semibold))
                         .foregroundColor(Theme.hint)
                         .frame(minHeight: 40)
                         .contentShape(Rectangle())
@@ -190,7 +190,7 @@ struct PlannerView: View {
                 .offset(y: float ? -5 : 5)
             Image(systemName: speech.isRecording ? "waveform" : "sparkles")
                 .font(.system(size: 27, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .offset(y: float ? -5 : 5)
         }
         .frame(height: 160)
@@ -210,8 +210,8 @@ struct PlannerView: View {
                     HStack(spacing: 8) {
                         Text(m.emoji).font(.system(size: 15))
                         Text(m.title)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(mode == m ? .white : Color(hex: 0xBDBDC2))
+                            .font(.ui(15, .medium))
+                            .foregroundColor(mode == m ? Theme.text : Theme.softText)
                         if mode == m {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 11, weight: .bold))
@@ -221,8 +221,8 @@ struct PlannerView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(Capsule().fill(mode == m ? Theme.chipSelected : Color(hex: 0x1C1C1F)))
-                    .overlay(Capsule().stroke(mode == m ? Theme.hint.opacity(0.8) : Color(hex: 0x2C2C30), lineWidth: 1))
+                    .background(Capsule().fill(mode == m ? Theme.chipSelected : Theme.elevated))
+                    .overlay(Capsule().stroke(mode == m ? Theme.hint.opacity(0.8) : Theme.track, lineWidth: 1))
                 }
                 .buttonStyle(PressableStyle())
             }
@@ -233,8 +233,8 @@ struct PlannerView: View {
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("", text: $text, prompt: Text(mode.prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
-                .font(.system(size: 15.5))
-                .foregroundColor(.white)
+                .font(.ui(15.5))
+                .foregroundColor(Theme.text)
                 .lineLimit(1...6)
                 .focused($inputFocused)
                 .padding(.vertical, 16)
@@ -252,12 +252,12 @@ struct PlannerView: View {
                         Image(systemName: speech.isRecording ? "stop.fill" : "waveform")
                             .font(.system(size: 13, weight: .bold))
                         Text(speech.isRecording ? "Stop" : "Speak")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.ui(15, .bold))
                     }
-                    .foregroundColor(.black)
+                    .foregroundColor(Theme.onInverse)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
-                    .background(Capsule().fill(Color(hex: 0xF7F3EF)))
+                    .background(Capsule().fill(Theme.inverse))
                 }
                 .buttonStyle(PressableStyle())
                 .padding(9)
@@ -267,16 +267,16 @@ struct PlannerView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.black)
+                        .foregroundColor(Theme.onInverse)
                         .frame(width: 34, height: 34)
-                        .background(Circle().fill(Color(hex: 0xF7F3EF)))
+                        .background(Circle().fill(Theme.inverse))
                 }
                 .buttonStyle(PressableStyle())
                 .padding(9)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x1C1C1F)))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color(hex: 0x2C2C30), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.elevated))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Theme.track, lineWidth: 1))
     }
 
     private func makePlan() {
@@ -329,17 +329,17 @@ struct PlannerView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(resultsTitle)
                         .font(AppFont.display(28))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .padding(.top, 24)
                     Text("Tap to leave anything out. You can tweak tasks later.")
-                        .font(.system(size: 14.5))
+                        .font(.ui(14.5))
                         .foregroundColor(Theme.secondaryText)
                         .padding(.bottom, 10)
                     if let note = note {
                         HStack(alignment: .top, spacing: 9) {
                             Image(systemName: "info.circle").font(.system(size: 14, weight: .medium)).padding(.top, 1)
                             Text(note)
-                                .font(.system(size: 13.5))
+                                .font(.ui(13.5))
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
@@ -361,8 +361,8 @@ struct PlannerView: View {
                     addToTodo()
                 } label: {
                     Text("Save to my To-do list instead")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
+                        .font(.ui(15, .semibold))
+                        .foregroundColor(Theme.text.opacity(0.85))
                         .padding(8)
                 }
                 .disabled(includedCount == 0)
@@ -389,22 +389,22 @@ struct PlannerView: View {
             item.wrappedValue.include.toggle()
         } label: {
             HStack(spacing: 10) {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(abs(task.title.count * 7) % Pastel.allCases.count).color, size: 30, muted: !task.include)
+                EmojiBadge(emoji: task.emoji, color: Color.task(abs(task.title.count * 7) % Pastel.allCases.count), size: 30, muted: !task.include)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(task.include ? .white : Theme.tertiaryText)
+                        .font(.ui(15, .semibold))
+                        .foregroundColor(task.include ? Theme.text : Theme.tertiaryText)
                         .strikethrough(!task.include, color: Theme.tertiaryText)
                         .multilineTextAlignment(.leading)
                     Text(resultMeta(task))
-                        .font(.system(size: 12))
+                        .font(.ui(12))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer(minLength: 6)
                 if task.priority == .high || task.priority == .low {
                     Image(systemName: task.priority.symbol ?? "circle")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(task.priority.pillColor))
                 }

@@ -267,9 +267,14 @@ final class NoisePlayer: ObservableObject {
         generator.target = 1
         if engine == nil { setUp() }
         kind = engine == nil ? .off : newKind
+        NoisePlayer.isPlaying = kind != .off
     }
 
+    /// Whether focus noise has the phone's audio, so a short sound doesn't take it over.
+    private(set) static var isPlaying = false
+
     func stop() {
+        NoisePlayer.isPlaying = false
         guard let engine = engine else {
             kind = .off
             return

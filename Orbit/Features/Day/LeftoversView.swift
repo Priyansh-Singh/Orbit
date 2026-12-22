@@ -11,18 +11,18 @@ struct LeftoversCard: View {
             HStack(spacing: 12) {
                 HStack(spacing: -8) {
                     ForEach(items.prefix(3)) { item in
-                        EmojiBadge(emoji: item.task.emoji, color: Pastel.of(item.task.color).color, size: 32)
+                        EmojiBadge(emoji: item.task.emoji, color: Color.task(item.task.color), size: 32)
                             .overlay(Circle().stroke(Theme.leftover, lineWidth: 2))
                     }
                 }
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(LeftoversSheet.things(items.count)) left from earlier")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
+                        .font(.ui(16, .semibold))
+                        .foregroundColor(Theme.text)
                     Text("No rush. Pick what still matters.")
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(hex: 0xC9C9CF))
+                        .font(.ui(13))
+                        .foregroundColor(Theme.softText)
                 }
                 Spacer(minLength: 0)
             }
@@ -42,11 +42,11 @@ struct LeftoversCard: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 14.5, weight: .semibold))
-                .foregroundColor(filled ? .black : .white)
+                .font(.ui(14.5, .semibold))
+                .foregroundColor(filled ? Theme.onInverse : Theme.text)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
-                .background(Capsule().fill(filled ? Color(hex: 0xF7F3EF) : Theme.button))
+                .background(Capsule().fill(filled ? Theme.inverse : Theme.menuPill))
         }
         .buttonStyle(PressableStyle())
     }
@@ -67,15 +67,15 @@ struct LeftoversSheet: View {
             HStack {
                 Text(items.isEmpty ? "All sorted ✨" : "Left from earlier")
                     .font(AppFont.display(27))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.text)
                 Spacer()
                 Button {
                     Haptics.light()
                     dismiss()
                 } label: {
                     Text(items.isEmpty ? "Done" : "Later")
-                        .font(.system(size: 15.5, weight: .medium))
-                        .foregroundColor(.white)
+                        .font(.ui(15.5, .medium))
+                        .foregroundColor(Theme.text)
                         .padding(.horizontal, 17)
                         .frame(height: 40)
                         .contentShape(Capsule())
@@ -85,7 +85,7 @@ struct LeftoversSheet: View {
             }
             .padding(.top, 24)
             Text(items.isEmpty ? "Nothing is waiting from earlier days." : "Things move. Bring along what still matters, and let the rest go.")
-                .font(.system(size: 15))
+                .font(.ui(15))
                 .foregroundColor(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
@@ -129,14 +129,14 @@ struct LeftoversSheet: View {
     private func row(_ item: Leftovers.Item) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                EmojiBadge(emoji: item.task.emoji, color: Pastel.of(item.task.color).color, size: 38)
+                EmojiBadge(emoji: item.task.emoji, color: Color.task(item.task.color), size: 38)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.task.title)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
+                        .font(.ui(16, .semibold))
+                        .foregroundColor(Theme.text)
                         .lineLimit(2)
                     Text("\(Day.shortTitle(day(of: item))) · \(Day.duration(item.task.minutes))")
-                        .font(.system(size: 13))
+                        .font(.ui(13))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
@@ -161,8 +161,8 @@ struct LeftoversSheet: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.ui(14, .semibold))
+                .foregroundColor(filled ? .white : Theme.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
@@ -180,7 +180,7 @@ struct LeftoversSheet: View {
         } label: {
             Image(systemName: name)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .frame(width: 40, height: 40)
                 .background(Circle().fill(Theme.menuPill))
         }
@@ -194,11 +194,11 @@ struct LeftoversSheet: View {
             action()
         } label: {
             Text(title)
-                .font(.system(size: 15.5, weight: .semibold))
-                .foregroundColor(filled ? .black : .white)
+                .font(.ui(15.5, .semibold))
+                .foregroundColor(filled ? Theme.onInverse : Theme.text)
                 .frame(maxWidth: .infinity)
                 .frame(height: 48)
-                .background(Capsule().fill(filled ? Color.white : Theme.menuPill))
+                .background(Capsule().fill(filled ? Theme.inverse : Theme.menuPill))
         }
         .buttonStyle(PressableStyle())
     }
