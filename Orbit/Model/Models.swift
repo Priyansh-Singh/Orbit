@@ -229,9 +229,8 @@ enum Routines {
         /// "2 of 7 done · Next: Shower"
         var line: String {
             if finished { return skipped > 0 ? "\(done) done · \(skipped) skipped" : "All \(total) done" }
-            var count = "\(total) tasks"
-            if done + skipped > 0 { count = "\(done) of \(total) done" }
-            if skipped > 0 { count += " · \(skipped) skipped" }
+            // Short enough that a phone still shows what's next.
+            let count = done + skipped > 0 ? "\(done) of \(total) done" : "\(total) tasks"
             return "\(count) · Next: \(next?.title ?? "")"
         }
     }

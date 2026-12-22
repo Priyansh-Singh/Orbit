@@ -541,7 +541,7 @@ do {
     check(line([nil, nil, nil]) == "3 tasks · Next: Wake up", "a fresh routine says what's first")
     check(line([nil, nil, nil], upNext: three[2].id) == "3 tasks · Next: Breakfast", "the task that is up next wins")
     check(line([.done, nil, nil]) == "1 of 3 done · Next: Shower", "a started routine counts")
-    check(line([.skipped, nil, nil]) == "0 of 3 done · 1 skipped · Next: Shower", "skipped tasks are counted apart")
+    check(line([.skipped, nil, nil]) == "0 of 3 done · Next: Shower", "skipping moves on to the next task")
     check(line([.done, .done, .done]) == "All 3 done", "a finished routine says so")
     check(line([.done, .skipped, .done]) == "2 done · 1 skipped", "finished with a skip")
 
