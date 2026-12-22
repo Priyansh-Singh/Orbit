@@ -2,13 +2,6 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-struct EditorContext: Identifiable {
-    let id = UUID()
-    var task: PlanTask
-    var isNew: Bool
-    var date: Date
-}
-
 struct DetailContext: Identifiable {
     let id = UUID()
     let taskId: UUID
@@ -25,6 +18,7 @@ struct DayView: View {
 
     @State private var collapsed: Set<TimeOfDay> = []
     @State private var editor: EditorContext?
+    @State private var quickAdd: QuickAddContext?
     @State private var detail: DetailContext?
     @State private var showSettings = false
     @State private var showDatePicker = false
@@ -66,8 +60,15 @@ struct DayView: View {
                 .environmentObject(store)
         }
         .sheet(item: $editor) { ctx in
-            TaskEditor(task: ctx.task, isNew: ctx.isNew, date: ctx.date)
+            TaskEditor(context: ctx)
                 .environmentObject(store)
+        }
+        .sheet(item: $quickAdd) { ctx in
+            QuickAddBar(context: ctx) { draft in
+                quickAdd = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editor = EditorContext(draft: draft) }
+            }
+            .environmentObject(store)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -122,7 +123,7 @@ struct DayView: View {
                 Divider()
                 Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
             } onPlus: {
-                editor = EditorContext(task: newTask(for: .anytime), isNew: true, date: selectedDate)
+                quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate))
             }
         }
         .frame(height: 44)
@@ -298,7 +299,8 @@ struct DayView: View {
                                                 removal: .opacity))
                 }
                 DashedSlot(placeholder: tod.placeholder) {
-                    editor = EditorContext(task: newTask(for: tod), isNew: true, date: selectedDate)
+                    Haptics.light()
+                    quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: tod))
                 }
             }
         }
@@ -399,6 +401,14 @@ struct DayView: View {
                 if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) ?? store.data.tasks.first {
                     editor = EditorContext(task: t, isNew: false, date: selectedDate)
                 }
+            case "detail-routine", "reschedule":
+                if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) {
+                    detail = DetailContext(taskId: t.id, date: selectedDate)
+                }
+            case "editor-new":
+                editor = EditorContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
+            case "quick-add":
+                quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "mood":
                 showMood = true
             case "settings", "settings-off", "github-sync":
@@ -407,16 +417,6 @@ struct DayView: View {
                 break
             }
         }
-    }
-
-    private func newTask(for tod: TimeOfDay) -> PlanTask {
-        PlanTask(title: "",
-                 emoji: "✨",
-                 color: Pastel.allCases.randomElement()?.rawValue ?? 0,
-                 minutes: 15,
-                 timeOfDay: tod,
-                 date: Day.key(selectedDate),
-                 startDate: Day.key(selectedDate))
     }
 }
 

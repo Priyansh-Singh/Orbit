@@ -56,7 +56,7 @@ Apps ignore any other file in the folder, and any file whose `format` is newer t
 | `status/<day>\|<task id>` | `"done"` or `"skipped"` | unticking deletes the record |
 | `subtask/<day>\|<task id>\|<sub-step id>` | `true` | a sub-step ticked on that day. Unticking deletes it |
 | `list/<list id>` | `{ "id", "name", "emoji", "templateId", "isDefault", "order" }` | the list without its items. The built-in To-do list always uses the key `list/default`, whatever its id, so two fresh installs share one To-do list |
-| `item/<list key>/<item id>` | a to-do item, as in `TodoItem`, plus `"order"` | `<list key>` is the list id, or `default` |
+| `item/<list key>/<item id>` | a to-do item, as in `TodoItem`, plus `"order"` | `<list key>` is the list id, or `default`. `minutes`, `notes` and `subtasks` are optional: leave them out when they're empty |
 | `mood/<day>` | a mood entry, as in `MoodEntry` | |
 | `active/<day>` | `true` | a day on which the person did something (for streaks) |
 | `milestone/<days>` | `true` | an unlocked streak milestone |

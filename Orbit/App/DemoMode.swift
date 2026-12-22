@@ -15,8 +15,8 @@ enum Demo {
 
     static var mainTab: MainTab {
         switch name {
-        case "lists": return .lists
-        case "focus", "focus-running": return .focus
+        case "lists", "lists-add", "lists-item": return .lists
+        case "focus", "focus-running", "focus-paused", "focus-plain": return .focus
         default: return name.hasPrefix("progress") ? .progress : .day
         }
     }
@@ -73,7 +73,7 @@ enum Demo {
 
         var todo = TodoList(name: "To-do", emoji: "✅", isDefault: true)
         todo.items = [
-            TodoItem(title: "Book dentist", emoji: "🦷", priority: .high),
+            TodoItem(title: "Book dentist", emoji: "🦷", priority: .high, minutes: 15, notes: "Ask about the Tuesday slot", subtasks: [Subtask(title: "Find the number"), Subtask(title: "Check my calendar")]),
             TodoItem(title: "Finish slides", emoji: "📊", priority: .high),
             TodoItem(title: "Reply to Jess", emoji: "💬", priority: .medium),
             TodoItem(title: "Renew passport", emoji: "🛂", priority: .low),

@@ -237,13 +237,19 @@ final class AppStore: ObservableObject {
 
     /// Moves today's occurrence to tomorrow, without guilt.
     func moveToTomorrow(_ task: PlanTask, from date: Date) {
-        let tomorrow = Day.add(1, to: date)
+        move(task, from: date, to: Day.add(1, to: date))
+    }
+
+    /// Moves a task to another day. For a repeating task only this day's one moves; the routine stays.
+    func move(_ task: PlanTask, from date: Date, to day: Date) {
+        let target = Day.key(day)
+        guard target != Day.key(date) else { return }
         if task.isRepeating {
             var copy = task
             copy.id = UUID()
             copy.repeatDays = []
-            copy.date = Day.key(tomorrow)
-            copy.startDate = Day.key(tomorrow)
+            copy.date = target
+            copy.startDate = target
             copy.excludedDates = []
             copy.createdAt = Date()
             mutate { d in
@@ -255,11 +261,18 @@ final class AppStore: ObservableObject {
         } else {
             mutate { d in
                 if let i = d.tasks.firstIndex(where: { $0.id == task.id }) {
-                    d.tasks[i].date = Day.key(tomorrow)
+                    d.tasks[i].date = target
                 }
             }
         }
         rescheduleNotifications()
+    }
+
+    /// Takes a task off this day and puts it on a list. A routine only leaves this day.
+    func moveToList(_ task: PlanTask, from date: Date, list listId: UUID) {
+        guard data.lists.contains(where: { $0.id == listId }) else { return }
+        addItem(TodoItem(from: task), to: listId)
+        delete(task, onlyOn: task.isRepeating ? date : nil)
     }
 
     // MARK: Lists
@@ -298,6 +311,24 @@ final class AppStore: ObservableObject {
         }
     }
 
+    func addItem(_ item: TodoItem, to listId: UUID) {
+        mutate { d in
+            if let i = d.lists.firstIndex(where: { $0.id == listId }) { d.lists[i].items.append(item) }
+        }
+    }
+
+    /// Saves an edited item, on another list if that's where it goes now.
+    func updateItem(_ item: TodoItem, from listId: UUID, to target: UUID) {
+        if listId == target {
+            updateItem(item.id, in: listId) { $0 = item }
+        } else if data.lists.contains(where: { $0.id == target }) {
+            mutate { d in
+                if let i = d.lists.firstIndex(where: { $0.id == listId }) { d.lists[i].items.removeAll { $0.id == item.id } }
+                if let i = d.lists.firstIndex(where: { $0.id == target }) { d.lists[i].items.append(item) }
+            }
+        }
+    }
+
     private func updateItem(_ itemId: UUID, in listId: UUID, _ change: (inout TodoItem) -> Void) {
         mutate { d in
             guard let li = d.lists.firstIndex(where: { $0.id == listId }),
@@ -325,12 +356,6 @@ final class AppStore: ObservableObject {
         updateItem(itemId, in: listId) { $0.priority = priority }
     }
 
-    func renameItem(_ itemId: UUID, in listId: UUID, to title: String) {
-        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return }
-        updateItem(itemId, in: listId) { $0.title = clean }
-    }
-
     func deleteItem(_ itemId: UUID, in listId: UUID) {
         mutate { d in
             if let li = d.lists.firstIndex(where: { $0.id == listId }) {
@@ -349,14 +374,7 @@ final class AppStore: ObservableObject {
 
     /// Puts a to-do onto today's plan (Anytime).
     func scheduleToday(_ item: TodoItem) {
-        let task = PlanTask(title: item.title,
-                            emoji: item.emoji,
-                            color: Pastel.allCases.randomElement()?.rawValue ?? 0,
-                            minutes: EmojiGuesser.minutes(for: item.title),
-                            timeOfDay: .anytime,
-                            date: Day.key(Date()),
-                            startDate: Day.key(Date()))
-        add(task)
+        add(item.planned(on: Day.key(Date()), color: Pastel.allCases.randomElement()?.rawValue ?? 0))
     }
 
     // MARK: Mood

@@ -159,6 +159,17 @@ struct PlanTask: Identifiable, Codable, Hashable {
         return repeatDays.sorted().compactMap { $0 >= 1 && $0 <= 7 ? symbols[$0 - 1] : nil }.joined(separator: ", ")
     }
 
+    /// The same, as it reads on the task card.
+    var repeatSentence: String {
+        let days = Set(repeatDays)
+        if days.isEmpty { return "Just once" }
+        if days.count == 7 { return "Every day" }
+        if days == Set([2, 3, 4, 5, 6]) { return "Every weekday" }
+        if days == Set([1, 7]) { return "Every weekend" }
+        if days.count == 1, let day = days.first, day >= 1, day <= 7 { return "Every \(Calendar.current.weekdaySymbols[day - 1])" }
+        return repeatSummary
+    }
+
     static func ordering(_ a: PlanTask, _ b: PlanTask) -> Bool {
         switch (a.startMinute, b.startMinute) {
         case let (x?, y?):
@@ -265,8 +276,12 @@ struct TodoItem: Identifiable, Codable, Hashable {
     var done: Bool = false
     var doneAt: Date? = nil
     var createdAt: Date = Date()
+    /// Optional extras. They're only saved once they're used, so items from an older Orbit don't look changed.
+    var minutes: Int? = nil
+    var notes: String? = nil
+    var subtasks: [Subtask]? = nil
 
-    enum CodingKeys: String, CodingKey { case id, title, emoji, priority, done, doneAt, createdAt }
+    enum CodingKeys: String, CodingKey { case id, title, emoji, priority, done, doneAt, createdAt, minutes, notes, subtasks }
 }
 
 extension TodoItem {
@@ -279,6 +294,31 @@ extension TodoItem {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        minutes = try c.decodeIfPresent(Int.self, forKey: .minutes)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes)
+        subtasks = try c.decodeIfPresent([Subtask].self, forKey: .subtasks)
+    }
+
+    /// A planned task put onto a list. Its length, steps and notes come along.
+    init(from task: PlanTask) {
+        self.init(title: task.title,
+                  emoji: task.emoji,
+                  minutes: task.minutes,
+                  notes: task.notes.isEmpty ? nil : task.notes,
+                  subtasks: task.subtasks.isEmpty ? nil : task.subtasks)
+    }
+
+    /// This item as a task for one day.
+    func planned(on day: String, color: Int) -> PlanTask {
+        PlanTask(title: title,
+                 emoji: emoji,
+                 color: color,
+                 minutes: minutes ?? EmojiGuesser.minutes(for: title),
+                 timeOfDay: .anytime,
+                 date: day,
+                 startDate: day,
+                 notes: notes ?? "",
+                 subtasks: subtasks ?? [])
     }
 }
 
@@ -527,6 +567,40 @@ enum Day {
         if minutes % 60 == 0 { return "\(minutes / 60)h" }
         return "\(minutes / 60)h \(minutes % 60)m"
     }
+
+    /// "15 minutes", "1 hour 30 minutes"
+    static func longDuration(_ minutes: Int) -> String {
+        let h = minutes / 60, m = minutes % 60
+        var parts: [String] = []
+        if h > 0 { parts.append(h == 1 ? "1 hour" : "\(h) hours") }
+        if m > 0 || h == 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+        return parts.joined(separator: " ")
+    }
+
+    /// "Today", "Tomorrow", "Yesterday" or nothing.
+    static func nearby(_ date: Date) -> String? {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today" }
+        if cal.isDateInTomorrow(date) { return "Tomorrow" }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        return nil
+    }
+
+    private static func format(_ template: String, _ date: Date) -> String {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate(template)
+        return f.string(from: date)
+    }
+
+    /// "Today · Thursday 17 December", in the order the phone's region uses.
+    static func fullTitle(_ date: Date) -> String {
+        [nearby(date), format("EEEEdMMMM", date)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Today" or "Thu 17 Dec"
+    static func shortTitle(_ date: Date) -> String { nearby(date) ?? format("EEEdMMM", date) }
+
+    static func weekdayName(_ date: Date) -> String { format("EEEE", date) }
 
     static func weekdayLetter(_ date: Date) -> String {
         let symbols = Calendar.current.veryShortWeekdaySymbols

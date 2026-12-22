@@ -40,6 +40,8 @@ enum Theme {
     static let elevated = Color(hex: 0x1C1C1E)
     static let elevatedBorder = Color(hex: 0x2C2C2E)
     static let sheet = Color(hex: 0x0F0F11)
+    static let menuCard = Color(hex: 0x1B1B1E)
+    static let menuPill = Color(hex: 0x2A2A2E)
     static let secondaryText = Color(hex: 0x9A9AA0)
     static let tertiaryText = Color(hex: 0x6C6C72)
     static let hint = Color(hex: 0x9D8CF5)

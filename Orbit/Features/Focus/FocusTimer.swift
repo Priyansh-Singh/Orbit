@@ -7,6 +7,7 @@ final class FocusTimer: ObservableObject {
 
     @Published var phase: Phase = .idle
     @Published var minutes: Int = 15
+    @Published private(set) var startDate: Date?
     @Published private(set) var endDate: Date?
     @Published private(set) var pausedRemaining: TimeInterval = 0
     @Published private(set) var sessionTotal: TimeInterval = 15 * 60
@@ -15,6 +16,14 @@ final class FocusTimer: ObservableObject {
     @Published var taskId: UUID?
     @Published var label = ""
     @Published var emoji = ""
+    @Published var color = 0
+    /// Whether the phone plays a sound when the time is up. Remembered.
+    @Published var alarm: Bool = (UserDefaults.standard.object(forKey: "focusAlarm") as? Bool) ?? true {
+        didSet {
+            UserDefaults.standard.set(alarm, forKey: "focusAlarm")
+            scheduleEnd()
+        }
+    }
 
     private var timer: Timer?
 
@@ -38,13 +47,22 @@ final class FocusTimer: ObservableObject {
         }
     }
 
+    /// How much of the session is over, 0 to 1.
+    var elapsedFraction: Double {
+        switch phase {
+        case .idle: return 0
+        case .finished: return 1
+        default: return sessionTotal > 0 ? min(1, max(0, 1 - remaining() / sessionTotal)) : 0
+        }
+    }
+
     func start() {
         sessionTotal = TimeInterval(minutes * 60)
-        let end = Date().addingTimeInterval(sessionTotal)
-        endDate = end
         now = Date()
+        startDate = now
+        endDate = now.addingTimeInterval(sessionTotal)
         phase = .running
-        NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+        scheduleEnd()
         startTicking()
     }
 
@@ -58,29 +76,35 @@ final class FocusTimer: ObservableObject {
 
     func resume() {
         guard phase == .paused else { return }
-        let end = Date().addingTimeInterval(pausedRemaining)
-        endDate = end
         now = Date()
+        endDate = now.addingTimeInterval(pausedRemaining)
         phase = .running
-        NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+        scheduleEnd()
         startTicking()
     }
 
-    func addFiveMinutes() {
+    /// Gives the running or paused session a little longer.
+    func addMinute() {
         switch phase {
         case .running:
-            if let end = endDate {
-                let newEnd = end.addingTimeInterval(300)
-                endDate = newEnd
-                sessionTotal += 300
-                NotificationManager.shared.scheduleFocusEnd(at: newEnd, title: label)
-            }
+            guard let end = endDate else { return }
+            endDate = end.addingTimeInterval(60)
+            sessionTotal += 60
+            scheduleEnd()
         case .paused:
-            pausedRemaining += 300
-            sessionTotal += 300
+            pausedRemaining += 60
+            sessionTotal += 60
         case .idle, .finished:
-            minutes = min(60, minutes + 5)
-            phase = .idle
+            break
+        }
+    }
+
+    private func scheduleEnd() {
+        guard phase == .running, let end = endDate else { return }
+        if alarm {
+            NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+        } else {
+            NotificationManager.shared.cancelFocusEnd()
         }
     }
 
@@ -96,6 +120,7 @@ final class FocusTimer: ObservableObject {
         stopTicking()
         NotificationManager.shared.cancelFocusEnd()
         phase = .idle
+        startDate = nil
         endDate = nil
         pausedRemaining = 0
     }
@@ -105,6 +130,7 @@ final class FocusTimer: ObservableObject {
         taskId = task.id
         label = task.title
         emoji = task.emoji
+        color = task.color
         minutes = min(60, max(1, task.minutes))
         phase = .idle
     }
