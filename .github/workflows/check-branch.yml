@@ -54,6 +54,14 @@ jobs:
       - name: Simulator screenshots
         run: bash tools/sim_screenshots.sh shots
 
+      - name: TEMP print shots
+        if: always()
+        run: |
+          for n in day day-routine day-flat day-toast progress progress-0 progress-1 progress-3 progress-5 progress-7 progress-8 onb-streak; do
+            sips -Z 860 -s format jpeg -s formatOptions 72 "shots/$n.png" --out "/tmp/$n.jpg" >/dev/null
+            base64 -i "/tmp/$n.jpg" | tr -d '\n' | fold -w 4000 | while read -r l || [ -n "$l" ]; do echo "SHOT $n $l"; done
+          done
+
       - name: Sync self-test (two simulated devices)
         run: bash tools/sim_synctest.sh shots
 
