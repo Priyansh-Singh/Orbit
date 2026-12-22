@@ -4,7 +4,7 @@ A native SwiftUI iPhone app (iOS 16.4+) with a dark, soft-serif look: routines s
 
 On iOS 26 the floating buttons and the tab bar use Liquid Glass, and content scrolls softly under the pinned headers. The streak flame, the completed-tasks orb and the milestone icons idle-animate. Turning on Reduce Motion in iPhone Settings stills them.
 
-Everything stays on the phone. There are no accounts, no paywall and no network calls.
+Everything stays on the phone unless you turn on sync or Gemini. There are no accounts and no paywall.
 
 ## What's inside
 
@@ -15,8 +15,19 @@ Everything stays on the phone. There are no accounts, no paywall and no network 
 - **Focus:** a time-timer dial you drag to set (1–60 min). While it runs, the ring fills up around the task's emoji, and you can add a minute, pause, or turn the end alert off. It keeps running across tabs, notifies you when time is up, and has optional generated brown, pink or white noise that keeps playing in the background.
 - **Progress:** gentle streaks (one missed day is forgiven), 8 animated milestones (Spark → Full Orbit) that tint the screen as you reach them, completed count, a weekly bar chart, and a daily mood and reflection log.
 - **Brain dump:** type or tap **Speak**. Plain-language times like "gym at 6pm", "tomorrow", "tonight", "asap", "for 30 min" and "no rush" are understood. Then add the result to your day or to your To-do list.
+- **Gemini (optional):** with your own free Google key, Google's Gemini plans the brain dump instead, with times, lengths and steps, and **Break it down for me** on a task suggests tiny steps (details below).
 - **Reminders:** local notifications before timed tasks (lead time is set in Settings).
 - **Sync:** keeps every device in step through a private GitHub repository or a folder in iCloud Drive (details below).
+
+## Gemini
+
+Set it up in Settings › Planning help, or from the brain dump page: make a key at [Google AI Studio](https://aistudio.google.com/apikey) (free, no card) and paste it in Orbit. The key is kept in the iPhone's Keychain and isn't synced, so paste it on each device.
+
+- Orbit sends only the brain dump you ask it to plan, or the name, length and steps of a task you break down. It never sends the rest of your planner.
+- On Google's free tier, what you send can be used to improve its products, and people there may read it. Leave out anything private.
+- Orbit asks `gemini-3.8-flash` first, then `gemini-3.6-flash` and `gemini-3.5-flash-lite` if that one is busy or its free requests are used up. If none can answer, or you're offline, the built-in rules make the plan and Orbit says so.
+
+The instructions and limits are in `Orbit/Model/Gemini.swift`, and in `src/model/gemini.ts` in the Windows app. Keep the two in step.
 
 ## Sync
 
@@ -69,6 +80,8 @@ If your provisioning profile is for one specific App ID, change the bundle ID to
 **With a Mac:** open `Orbit.xcodeproj` in Xcode 26 or later (the iOS 26 SDK is needed for Liquid Glass). Under Signing & Capabilities pick your Team, plug in your iPhone and press Run.
 
 **Without a Mac (GitHub Actions):** push this folder to a GitHub repo. Then go to the Actions tab, choose **Build unsigned IPA** and click Run workflow. The IPA shows up as a downloadable artifact on the finished run (it uses a free macOS runner).
+
+**Without a Mac (Codemagic):** `codemagic.yaml` does the same on [Codemagic](https://codemagic.io), which has its own free Mac minutes. Add this repository there, press **Start new build**, then pick the branch and **Orbit quick build**. `Orbit-unsigned.ipa` is listed on the finished build. **Orbit full test** also takes the simulator screenshots and runs the sync self-test. Neither starts by itself.
 
 **On Linux:** `tools/build_ipa.py` cross-compiles with a Swift 6 Linux toolchain, an iPhoneOS SDK folder and `ld64.lld`:
 ```

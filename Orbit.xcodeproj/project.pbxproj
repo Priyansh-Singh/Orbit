@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB1F5242A4EF1B730385937 /* DemoMode.swift */; };
+		C61564E8CFA22074B75F9739 /* FakeGemini.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD459D74EB029BFB550B36B3 /* FakeGemini.swift */; };
 		A03DED0F137A0F528444ADF3 /* FakeGitHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67ACCD38E4E66CFA4590106C /* FakeGitHub.swift */; };
 		23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */; };
 		DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67A4E828DE2B1BB066678DC /* OrbitApp.swift */; };
@@ -27,12 +28,14 @@
 		CF5A066A911D996CA465B069 /* ListsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A6CF9788E10A2F4194E537 /* ListsView.swift */; };
 		8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */; };
 		523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */; };
+		A1E3439EF245C47E8980E5A4 /* GeminiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153DE7F13A56C695E4FED97C /* GeminiView.swift */; };
 		CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */; };
 		407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */; };
 		AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F21783F1C0BA321945C63BE /* JourneyView.swift */; };
 		7EC874B992FE9138DCD78ACA /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118BE98EE24B4E85CBD78127 /* SettingsView.swift */; };
 		4906A8C0DAE5050D2E3E14D9 /* BrainDumpParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B299CEBC77B0AA6C57F75617 /* BrainDumpParser.swift */; };
 		FE5CD354F8D5C0B2B99D9C76 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62A503A1B976F4FE0FA5EF03 /* Catalog.swift */; };
+		77C365C23485FB772C614230 /* Gemini.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DE8BF666C0E31ED5CCFD5A7 /* Gemini.swift */; };
 		8E4107B34F848C27E774E468 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D7B1F7B6C99BFF2BC296756 /* Models.swift */; };
 		B13929E505C48E1FF3F291EC /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEC9F2471A0480D503BE9B4 /* Notifications.swift */; };
 		ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D05D058D848240783CA4AE6 /* Store.swift */; };
@@ -49,6 +52,7 @@
 /* Begin PBXFileReference section */
 		9B7FEA2BB3F061CC4A4D673A /* Orbit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1BB1F5242A4EF1B730385937 /* DemoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DemoMode.swift"; sourceTree = "<group>"; };
+		AD459D74EB029BFB550B36B3 /* FakeGemini.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FakeGemini.swift"; sourceTree = "<group>"; };
 		67ACCD38E4E66CFA4590106C /* FakeGitHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FakeGitHub.swift"; sourceTree = "<group>"; };
 		B059320E2EE4D6E2C50F94D6 /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FolderPicker.swift"; sourceTree = "<group>"; };
 		E67A4E828DE2B1BB066678DC /* OrbitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbitApp.swift"; sourceTree = "<group>"; };
@@ -68,6 +72,7 @@
 		19A6CF9788E10A2F4194E537 /* ListsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ListsView.swift"; sourceTree = "<group>"; };
 		DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OnboardingFlow.swift"; sourceTree = "<group>"; };
 		856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TutorialAndStreak.swift"; sourceTree = "<group>"; };
+		153DE7F13A56C695E4FED97C /* GeminiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GeminiView.swift"; sourceTree = "<group>"; };
 		6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlannerView.swift"; sourceTree = "<group>"; };
 		9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubSyncView.swift"; sourceTree = "<group>"; };
 		8F21783F1C0BA321945C63BE /* JourneyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JourneyView.swift"; sourceTree = "<group>"; };
@@ -75,6 +80,7 @@
 		B15A13ACECE86FF5B996CE6C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		B299CEBC77B0AA6C57F75617 /* BrainDumpParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BrainDumpParser.swift"; sourceTree = "<group>"; };
 		62A503A1B976F4FE0FA5EF03 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Catalog.swift"; sourceTree = "<group>"; };
+		9DE8BF666C0E31ED5CCFD5A7 /* Gemini.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Gemini.swift"; sourceTree = "<group>"; };
 		9D7B1F7B6C99BFF2BC296756 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Models.swift"; sourceTree = "<group>"; };
 		4CEC9F2471A0480D503BE9B4 /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications.swift"; sourceTree = "<group>"; };
 		5D05D058D848240783CA4AE6 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Store.swift"; sourceTree = "<group>"; };
@@ -133,6 +139,7 @@
 			isa = PBXGroup;
 			children = (
 				1BB1F5242A4EF1B730385937,
+				AD459D74EB029BFB550B36B3,
 				67ACCD38E4E66CFA4590106C,
 				B059320E2EE4D6E2C50F94D6,
 				E67A4E828DE2B1BB066678DC,
@@ -207,6 +214,7 @@
 		B43EA192AFC31E0EF2514013 /* Planner */ = {
 			isa = PBXGroup;
 			children = (
+				153DE7F13A56C695E4FED97C,
 				6F3513AFDC4F8866549EF6D6,
 			);
 			path = "Planner";
@@ -227,6 +235,7 @@
 			children = (
 				B299CEBC77B0AA6C57F75617,
 				62A503A1B976F4FE0FA5EF03,
+				9DE8BF666C0E31ED5CCFD5A7,
 				9D7B1F7B6C99BFF2BC296756,
 				4CEC9F2471A0480D503BE9B4,
 				5D05D058D848240783CA4AE6,
@@ -331,6 +340,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				64DF1AC600B52E8A5E15B6ED /* DemoMode.swift in Sources */,
+				C61564E8CFA22074B75F9739 /* FakeGemini.swift in Sources */,
 				A03DED0F137A0F528444ADF3 /* FakeGitHub.swift in Sources */,
 				23C117B73F3E30D13E65EF2D /* FolderPicker.swift in Sources */,
 				DE0212BDF980975BD1F49366 /* OrbitApp.swift in Sources */,
@@ -350,12 +360,14 @@
 				CF5A066A911D996CA465B069 /* ListsView.swift in Sources */,
 				8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */,
 				523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */,
+				A1E3439EF245C47E8980E5A4 /* GeminiView.swift in Sources */,
 				CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */,
 				407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */,
 				AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */,
 				7EC874B992FE9138DCD78ACA /* SettingsView.swift in Sources */,
 				4906A8C0DAE5050D2E3E14D9 /* BrainDumpParser.swift in Sources */,
 				FE5CD354F8D5C0B2B99D9C76 /* Catalog.swift in Sources */,
+				77C365C23485FB772C614230 /* Gemini.swift in Sources */,
 				8E4107B34F848C27E774E468 /* Models.swift in Sources */,
 				B13929E505C48E1FF3F291EC /* Notifications.swift in Sources */,
 				ACAA61D3DF4B48C9C25399FC /* Store.swift in Sources */,

@@ -65,15 +65,15 @@ struct GitHubSyncView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    stepRow(1, "Make a private repository",
-                            "Name it something like orbit-data, set it to Private and tick Add a README. Use the same one on every device.",
-                            link: ("Open GitHub", Self.newRepoURL))
-                    divider
-                    stepRow(2, "Make a token for it",
-                            "Under Repository access choose Only select repositories and pick that repository. Under Permissions, add Contents and set it to Read and write.",
-                            link: ("Open token page", Self.newTokenURL))
-                    divider
-                    stepRow(3, "Paste both here", "The token stays on this iPhone. Orbit only uses it for that repository.", link: nil)
+                    SetupStepRow(number: 1, title: "Make a private repository",
+                                 detail: "Name it something like orbit-data, set it to Private and tick Add a README. Use the same one on every device.",
+                                 link: ("Open GitHub", Self.newRepoURL))
+                    SetupStepDivider()
+                    SetupStepRow(number: 2, title: "Make a token for it",
+                                 detail: "Under Repository access choose Only select repositories and pick that repository. Under Permissions, add Contents and set it to Read and write.",
+                                 link: ("Open token page", Self.newTokenURL))
+                    SetupStepDivider()
+                    SetupStepRow(number: 3, title: "Paste both here", detail: "The token stays on this iPhone. Orbit only uses it for that repository.", link: nil)
                 }
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
@@ -237,7 +237,48 @@ struct GitHubSyncView: View {
         .buttonStyle(.plain)
     }
 
-    private func stepRow(_ number: Int, _ title: String, _ detail: String, link: (String, URL)?) -> some View {
+    private func choiceButton(_ title: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(destructive ? Theme.danger : .white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(primary ? Theme.button : Theme.elevated))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(primary ? Theme.buttonBorder : Theme.elevatedBorder, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func relativeDate(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+struct FieldStyle: ViewModifier {
+    let focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 16, weight: .medium))
+            .foregroundColor(.white)
+            .padding(.horizontal, 15)
+            .frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
+    }
+}
+
+/// One numbered step of a setup page, with a link to where it's done.
+struct SetupStepRow: View {
+    let number: Int
+    let title: String
+    let detail: String
+    let link: (String, URL)?
+
+    var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
                 .font(.system(size: 13, weight: .bold))
@@ -269,44 +310,13 @@ struct GitHubSyncView: View {
         }
         .padding(15)
     }
+}
 
-    private var divider: some View {
+struct SetupStepDivider: View {
+    var body: some View {
         Rectangle()
             .fill(Color(hex: 0x262628))
             .frame(height: 1)
             .padding(.leading, 51)
-    }
-
-    private func choiceButton(_ title: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(destructive ? Theme.danger : .white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(primary ? Theme.button : Theme.elevated))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(primary ? Theme.buttonBorder : Theme.elevatedBorder, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func relativeDate(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-}
-
-private struct FieldStyle: ViewModifier {
-    let focused: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .font(.system(size: 16, weight: .medium))
-            .foregroundColor(.white)
-            .padding(.horizontal, 15)
-            .frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(focused ? Theme.hint : Theme.chipBorder, lineWidth: 1))
     }
 }

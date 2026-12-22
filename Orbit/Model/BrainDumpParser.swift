@@ -10,6 +10,8 @@ struct ParsedTask: Identifiable, Hashable {
     var priority: Priority
     var dayOffset: Int
     var include: Bool = true
+    /// Tiny steps, when Gemini suggested some.
+    var steps: [String] = []
 }
 
 enum PlannerMode: String, CaseIterable, Identifiable {
