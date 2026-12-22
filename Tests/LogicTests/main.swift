@@ -1,7 +1,7 @@
 import Foundation
 
 // Plain logic tests, compiled on the Mac CI runner together with the Model files:
-// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge,SyncV2,SyncStorage}.swift Orbit/App/FakeGitHub.swift Tests/LogicTests/main.swift
+// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
 
 var passes = 0
 var failures = 0
@@ -585,6 +585,93 @@ do {
     check(task.repeatSentence == "Every weekday", "a weekday routine says so")
     task.repeatDays = [2]
     check(task.repeatSentence == "Every \(Calendar.current.weekdaySymbols[1])", "a weekly task names its day")
+}
+
+// MARK: Gemini
+
+final class Box<T> { var value: Result<T, Error>? }
+
+/// Waits for asynchronous work, so the tests can stay a plain list.
+func settle<T>(_ work: @escaping () async throws -> T) -> Result<T, Error> {
+    let box = Box<T>()
+    let done = DispatchSemaphore(value: 0)
+    Task.detached {
+        do { box.value = .success(try await work()) } catch { box.value = .failure(error) }
+        done.signal()
+    }
+    done.wait()
+    return box.value!
+}
+
+func trouble<T>(_ result: Result<T, Error>) -> GeminiError? {
+    if case .failure(let error) = result { return error as? GeminiError }
+    return nil
+}
+
+do {
+    let gemini = GeminiClient(key: FakeGemini.key, session: FakeGemini.session())
+    let cal = Calendar(identifier: .gregorian)
+    let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 14, minute: 7))!
+    let models = GeminiClient.models
+
+    check(trouble(settle { try await gemini.check() }) == nil, "Gemini: a good key passes")
+    check(trouble(settle { try await GeminiClient(key: "wrong", session: FakeGemini.session()).check() }) == .badKey, "Gemini: a wrong key doesn't")
+
+    FakeGemini.says = """
+    {"tasks":[
+    {"title":" Finish   the report ","emoji":"📄","date":"2026-12-22","time":null,"part":"anytime","minutes":60,"priority":"high","steps":["Open the file","open the file","Write one line",""]},
+    {"title":"Gym","emoji":"not an emoji","date":"2026-12-22","time":"18:00","part":"morning","minutes":45,"priority":"none","steps":[]},
+    {"title":"Do laundry","emoji":"🧺","date":"2026-12-22","time":null,"part":"evening","minutes":9000,"priority":"odd","steps":[]},
+    {"title":"Pay rent","emoji":"💳","date":"2027-01-02","time":"25:99","part":"anytime","minutes":5,"priority":"medium","steps":[]},
+    {"title":"Old thing","emoji":"🕰️","date":"2020-01-01","time":null,"part":"anytime","minutes":5,"priority":"low","steps":[]},
+    {"title":"","emoji":"🌀","date":"2026-12-22","time":null,"part":"anytime","minutes":5,"priority":"low","steps":[]}
+    ]}
+    """
+    let organized = (try? settle { try await gemini.plan("a mess", mode: .organize, now: now, calendar: cal) }.get()) ?? []
+    check(organized.map { $0.title } == ["Finish the report", "Gym", "Do laundry", "Pay rent", "Old thing"], "Gemini: titles are tidied and empty ones dropped")
+    check(organized.first?.steps == ["Open the file", "Write one line"] && organized.first?.priority == .high, "Gemini: steps without doubles")
+    check(organized.dropFirst().first.map { $0.startMinute == 1080 && $0.timeOfDay == .evening && $0.emoji == EmojiGuesser.emoji(for: "Gym") } ?? false, "Gemini: a time decides the part of the day, and a bad emoji is replaced")
+    check(organized.map { $0.dayOffset } == [0, 0, 0, 11, 0], "Gemini: dates become days from today, never in the past")
+    check(organized[2].minutes == 600 && organized[2].priority == Priority.none && organized[3].startMinute == nil, "Gemini: odd values are kept within reason")
+
+    let planned = (try? settle { try await gemini.plan("a mess", mode: .planDay, now: now, calendar: cal) }.get()) ?? []
+    check(planned.map { $0.title } == ["Finish the report", "Old thing", "Gym", "Do laundry", "Pay rent"], "Gemini: a day plan is in order")
+    check(planned.first?.startMinute == 14 * 60 + 15 && planned[3].startMinute == nil, "Gemini: free tasks get a slot from now on, evening ones stay in the evening")
+
+    FakeGemini.reset()
+    let instructions = GeminiClient.planInstructions(mode: .planDay, now: now, calendar: cal)
+    check(instructions.contains("14:07 on Tuesday 2026-12-22") && instructions.contains("Wednesday 2026-12-23"), "Gemini: it's told what day it is")
+    _ = settle { try await gemini.plan("call mom", mode: .organize, now: now, calendar: cal) }
+    let sent = FakeGemini.asked.last?.body
+    let config = sent?["generationConfig"] as? [String: Any]
+    check(FakeGemini.asked.map { $0.model } == [models[0]] && config?["responseMimeType"] as? String == "application/json" && config?["responseJsonSchema"] != nil, "Gemini: asks the first model for structured JSON")
+    check(((sent?["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]])?.first?["text"] as? String == "call mom", "Gemini: only what was written is sent")
+
+    FakeGemini.reset()
+    FakeGemini.script = [429, 503]
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == nil && FakeGemini.asked.map { $0.model } == models, "Gemini: a used-up or busy model is followed by the next")
+    FakeGemini.reset()
+    FakeGemini.script = [503, 429, 503]
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == .limit, "Gemini: says when the free requests are used up")
+    FakeGemini.reset()
+    FakeGemini.script = [412]
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == .notAllowed && FakeGemini.asked.count == 1, "Gemini: a key without free use stops there")
+    FakeGemini.reset()
+    FakeGemini.script = [400]
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == nil && FakeGemini.asked.map { $0.model } == [models[0], models[0]], "Gemini: a setting it doesn't take is left out the second time")
+    check((FakeGemini.asked.last?.body["generationConfig"] as? [String: Any])?.keys.sorted() == ["responseMimeType"], "Gemini: the second request is the plain one")
+    FakeGemini.reset()
+    FakeGemini.retired = Set(models)
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == nil && FakeGemini.asked.last?.model == "gemini-9.1-flash", "Gemini: finds a newer model when these are retired")
+    FakeGemini.reset()
+    FakeGemini.says = "Sorry, I can't help with that."
+    check(trouble(settle { try await gemini.plan("call mom", mode: .organize) }) == .badReply, "Gemini: an answer that isn't a plan is refused")
+    FakeGemini.says = #"{"tasks":[]}"#
+    check(trouble(settle { try await gemini.plan("hello", mode: .organize) }) == .badReply, "Gemini: so is an empty one")
+
+    FakeGemini.reset()
+    let steps = (try? settle { try await gemini.steps(for: "Call the dentist", minutes: 10, existing: ["open your notes app"]) }.get()) ?? []
+    check(steps == ["Write down three questions", "Find the clinic's number", "Press call"], "Gemini: suggests steps, without ones the task has")
 }
 
 print("\(passes) passed, \(failures) failed")

@@ -28,6 +28,8 @@ struct SettingsView: View {
     @State private var checkToken = UUID()
     @State private var confirmStopSync = false
     @State private var showGitHub = false
+    @State private var showGemini = false
+    @ObservedObject private var gemini = Gemini.shared
 
     private let leadOptions = [0, 5, 10, 15, 30]
 
@@ -54,6 +56,8 @@ struct SettingsView: View {
                 }
 
                 syncGroup
+
+                geminiGroup
 
                 group(title: "Reminders") {
                     VStack(spacing: 0) {
@@ -150,7 +154,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("Orbit 1.0 · Everything stays on this iPhone.")
+                Text(cloud.isOn || gemini.isOn ? "Orbit 1.0" : "Orbit 1.0 · Everything stays on this iPhone.")
                     .font(.system(size: 12))
                     .foregroundColor(Theme.tertiaryText)
                     .frame(maxWidth: .infinity)
@@ -170,6 +174,9 @@ struct SettingsView: View {
             if Demo.name == "github-sync" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showGitHub = true }
             }
+            if Demo.name == "settings-gemini-setup" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showGemini = true }
+            }
         }
         .onDisappear {
             if name != store.userName { store.setName(name) }
@@ -177,6 +184,7 @@ struct SettingsView: View {
         .confirmationDialog("Reset everything?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Erase all tasks, lists and streaks", role: .destructive) {
                 cloud.disconnect()
+                gemini.turnOff()
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetEverything() }
             }
@@ -191,6 +199,49 @@ struct SettingsView: View {
         .sheet(isPresented: $showGitHub) {
             GitHubSyncView(purpose: .setUp, initialRepo: cloud.kind == .gitHub ? (cloud.folderName ?? "") : "")
                 .environmentObject(cloud)
+        }
+        .sheet(isPresented: $showGemini) { GeminiView() }
+    }
+
+    // MARK: Gemini
+
+    private var geminiGroup: some View {
+        group(title: "Planning help") {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(Theme.hint)
+                        .frame(width: 26)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(gemini.isOn ? "Gemini is on" : "Plan with Gemini")
+                            .font(.system(size: 15.5, weight: .medium))
+                            .foregroundColor(.white)
+                        Text(gemini.isOn ? "It plans your brain dumps and breaks tasks down. Only those are sent to Google." : "Google's AI plans your brain dumps and breaks tasks into tiny steps, with your own free key.")
+                            .font(.system(size: 13))
+                            .foregroundColor(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(15)
+                divider
+                Button {
+                    Haptics.light()
+                    showGemini = true
+                } label: {
+                    rowLabel(gemini.isOn ? "Change the key" : "Set up Gemini", icon: "key", color: gemini.isOn ? .white : Theme.hint)
+                }
+                if gemini.isOn {
+                    divider
+                    Button {
+                        Haptics.light()
+                        withAnimation(.easeInOut(duration: 0.2)) { gemini.turnOff() }
+                    } label: {
+                        rowLabel("Turn off and forget the key", icon: "xmark.circle", color: Theme.danger)
+                    }
+                }
+            }
         }
     }
 

@@ -11,6 +11,7 @@ struct TaskDetailSheet: View {
     var onCelebrate: () -> Void
     var onStart: (PlanTask) -> Void
 
+    @ObservedObject private var gemini = Gemini.shared
     /// The task as last seen, so the card doesn't go blank while it slides away after a move or delete.
     @State private var last: PlanTask?
     @State private var editing: EditorContext?
@@ -55,7 +56,7 @@ struct TaskDetailSheet: View {
     /// Tall enough for the buttons, plus the steps if there are any.
     private func height(for task: PlanTask) -> CGFloat {
         let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
-        return min(740, 604 + steps)
+        return min(740, 604 + steps + (gemini.isOn ? 44 : 0))
     }
 
     private func content(_ task: PlanTask) -> some View {
@@ -76,10 +77,15 @@ struct TaskDetailSheet: View {
                     .padding(.top, 22)
                 actions(task, status: status)
                     .padding(.top, 12)
-                if !task.subtasks.isEmpty {
+                if task.subtasks.isEmpty {
+                    stepField(task)
+                        .padding(.top, 14)
+                } else {
                     stepsCard(task)
                         .padding(.top, 12)
                 }
+                breakItDown(task)
+                    .padding(.top, 4)
                 if !task.notes.isEmpty {
                     MenuCard(padding: 18) {
                         Text(task.notes)
@@ -88,10 +94,6 @@ struct TaskDetailSheet: View {
                             .textSelection(.enabled)
                     }
                     .padding(.top, 12)
-                }
-                if task.subtasks.isEmpty {
-                    stepField(task)
-                        .padding(.top, 14)
                 }
                 Color.clear.frame(height: 30)
             }
@@ -271,6 +273,19 @@ struct TaskDetailSheet: View {
             stepField(task)
                 .padding(.top, 6)
         }
+    }
+
+    private func breakItDown(_ task: PlanTask) -> some View {
+        BreakItDownButton(title: task.title, minutes: task.minutes, steps: task.subtasks,
+                          onAdd: { steps in change { $0.subtasks += steps } },
+                          onUndo: { ids in change { $0.subtasks.removeAll { ids.contains($0.id) } } })
+    }
+
+    /// Changes the task as it is now: it may have changed since the button was pressed.
+    private func change(_ edit: (inout PlanTask) -> Void) {
+        guard var task = store.task(withId: taskId) else { return }
+        edit(&task)
+        store.update(task)
     }
 
     private func stepField(_ task: PlanTask) -> some View {
@@ -950,6 +965,10 @@ struct TaskEditor: View {
                 .padding(.leading, 2)
                 .padding(.bottom, 12)
             StepsField(steps: $draft.steps, draft: $newStep)
+            BreakItDownButton(title: draft.title, minutes: draft.minutes, steps: draft.steps,
+                              onAdd: { draft.steps += $0 },
+                              onUndo: { ids in draft.steps.removeAll { ids.contains($0.id) } })
+                .padding(.top, 6)
         }
     }
 

@@ -406,13 +406,21 @@ struct DayView: View {
                 if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)
                 }
+            case "detail-gemini":
+                if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) {
+                    detail = DetailContext(taskId: t.id, date: selectedDate)
+                }
+            case "editor-gemini":
+                var draft = EntryDraft(day: selectedDate)
+                draft.title = "Call the dentist"
+                editor = EditorContext(draft: draft)
             case "editor-new":
                 editor = EditorContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "quick-add":
                 quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "mood":
                 showMood = true
-            case "settings", "settings-off", "github-sync":
+            case "settings", "settings-off", "settings-gemini", "settings-gemini-setup", "github-sync":
                 showSettings = true
             default:
                 break

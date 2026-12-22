@@ -15,6 +15,13 @@ struct PlannerView: View {
     @State private var showResults = false
     @State private var float = false
     @State private var addedMessage: String?
+    @ObservedObject private var gemini = Gemini.shared
+    /// Gemini at work on what was written.
+    @State private var thinking: Task<Void, Never>?
+    /// Why the plan isn't Gemini's, when it should have been.
+    @State private var note: String?
+    @State private var fromGemini = false
+    @State private var showGemini = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -54,9 +61,15 @@ struct PlannerView: View {
         } message: {
             Text(speech.errorMessage ?? "")
         }
-        .onDisappear { speech.stop() }
+        .onDisappear {
+            speech.stop()
+            thinking?.cancel()
+        }
+        .sheet(isPresented: $showGemini) { GeminiView() }
         .onAppear {
-            if Demo.name == "planner-results" {
+            if Demo.name == "planner-gemini-thinking" { FakeGemini.delay = 60 }
+            if Demo.name == "planner-gemini-busy" { FakeGemini.script = [429, 429, 429] }
+            if Demo.name == "planner-results" || Demo.name.hasPrefix("planner-gemini-") {
                 text = Demo.brainDump
                 mode = .planDay
                 makePlan()
@@ -68,8 +81,10 @@ struct PlannerView: View {
 
     private var topBar: some View {
         HStack {
-            CircleIconButton(systemName: showResults ? "chevron.left" : "xmark", size: 44) {
-                if showResults {
+            CircleIconButton(systemName: showResults || thinking != nil ? "chevron.left" : "xmark", size: 44) {
+                if thinking != nil {
+                    stopThinking()
+                } else if showResults {
                     withAnimation(.easeInOut(duration: 0.3)) { showResults = false }
                 } else {
                     speech.stop()
@@ -97,29 +112,71 @@ struct PlannerView: View {
                 VStack(spacing: 0) {
                     orb
                         .padding(.top, 40)
-                    Text("Tell me everything you need to do. I'll turn it into a plan.")
+                    Text(thinking != nil ? "Sorting it all out…" : "Tell me everything you need to do. I'll turn it into a plan.")
                         .font(AppFont.display(22))
                         .foregroundColor(.white)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 36)
                         .padding(.top, 36)
-                    Text("Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
+                    Text(thinking != nil ? "Gemini is reading what you wrote. This can take a few seconds." : "Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
                         .font(.system(size: 13.5))
                         .foregroundColor(Theme.secondaryText)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 36)
                         .padding(.top, 12)
-                    modeChips
-                        .padding(.top, 36)
-                        .padding(.horizontal, 20)
+                    if thinking == nil {
+                        modeChips
+                            .padding(.top, 36)
+                            .padding(.horizontal, 20)
+                        geminiLine
+                            .padding(.top, 14)
+                            .padding(.horizontal, 20)
+                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            inputBar
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
+            if thinking != nil {
+                Button {
+                    Haptics.light()
+                    stopThinking()
+                    show(BrainDumpParser.parse(text, mode: mode))
+                } label: {
+                    LightCapsule(title: "Plan it without Gemini", icon: "forward.fill")
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.bottom, 24)
+            } else {
+                inputBar
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
         }
+    }
+
+    /// Says that Gemini does the planning, or offers to set it up.
+    private var geminiLine: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
+            if gemini.isOn {
+                Text("Planned by Gemini. What you write here goes to Google.")
+                    .font(.system(size: 13))
+            } else {
+                Button {
+                    Haptics.light()
+                    showGemini = true
+                } label: {
+                    Text("Get a smarter plan with Gemini, free")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.hint)
+                        .frame(minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(gemini.isOn ? Theme.secondaryText : Theme.hint)
     }
 
     private var orb: some View {
@@ -128,7 +185,7 @@ struct PlannerView: View {
                 .fill(RadialGradient(gradient: Gradient(colors: [Color(hex: 0x8F74F5).opacity(0.5), Color.clear]),
                                      center: .center, startRadius: 10, endRadius: 120))
                 .frame(width: 190, height: 190)
-                .scaleEffect(speech.isRecording ? 1.15 : 1)
+                .scaleEffect(speech.isRecording || thinking != nil ? 1.15 : 1)
             OrbView(palette: OrbPalette.of(7), size: 88, seed: 5, spinning: true)
                 .offset(y: float ? -5 : 5)
             Image(systemName: speech.isRecording ? "waveform" : "sparkles")
@@ -225,13 +282,42 @@ struct PlannerView: View {
     private func makePlan() {
         speech.stop()
         inputFocused = false
-        let parsed = BrainDumpParser.parse(text, mode: mode)
-        guard !parsed.isEmpty else {
+        guard let client = gemini.client else {
+            show(BrainDumpParser.parse(text, mode: mode))
+            return
+        }
+        Haptics.light()
+        let (text, mode) = (text, mode)
+        let work = Task {
+            do {
+                let plan = try await client.plan(text, mode: mode)
+                guard !Task.isCancelled else { return }
+                show(plan, fromGemini: true)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                show(BrainDumpParser.parse(text, mode: mode), note: error.localizedDescription + " Orbit made this plan by itself.")
+            }
+        }
+        withAnimation(.easeInOut(duration: 0.3)) { thinking = work }
+    }
+
+    private func stopThinking() {
+        thinking?.cancel()
+        withAnimation(.easeInOut(duration: 0.3)) { thinking = nil }
+    }
+
+    private func show(_ plan: [ParsedTask], fromGemini: Bool = false, note: String? = nil) {
+        withAnimation(.easeInOut(duration: 0.3)) { thinking = nil }
+        guard !plan.isEmpty else {
             Haptics.warning()
             return
         }
         Haptics.success()
-        results = parsed
+        results = plan
+        self.fromGemini = fromGemini
+        self.note = note
         withAnimation(.easeInOut(duration: 0.3)) { showResults = true }
     }
 
@@ -249,6 +335,19 @@ struct PlannerView: View {
                         .font(.system(size: 14.5))
                         .foregroundColor(Theme.secondaryText)
                         .padding(.bottom, 10)
+                    if let note = note {
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: "info.circle").font(.system(size: 14, weight: .medium)).padding(.top, 1)
+                            Text(note)
+                                .font(.system(size: 13.5))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundColor(Theme.hint)
+                        .padding(13)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chipSelected.opacity(0.5)))
+                        .padding(.bottom, 6)
+                    }
                     ForEach($results) { $item in
                         resultRow($item)
                     }
@@ -325,10 +424,8 @@ struct PlannerView: View {
         switch task.dayOffset {
         case 0: parts.append("Today")
         case 1: parts.append("Tomorrow")
-        default:
-            let f = DateFormatter()
-            f.dateFormat = "EEEE"
-            parts.append(f.string(from: Day.add(task.dayOffset, to: Date())))
+        case 2...6: parts.append(Day.weekdayName(Day.add(task.dayOffset, to: Date())))
+        default: parts.append(Day.shortTitle(Day.add(task.dayOffset, to: Date())))
         }
         if let start = task.startMinute {
             parts.append(Day.timeString(start))
@@ -336,6 +433,7 @@ struct PlannerView: View {
             parts.append(task.timeOfDay.label)
         }
         parts.append(Day.duration(task.minutes))
+        if !task.steps.isEmpty { parts.append(task.steps.count == 1 ? "1 step" : "\(task.steps.count) steps") }
         return parts.joined(separator: " · ")
     }
 
@@ -350,7 +448,8 @@ struct PlannerView: View {
                                 timeOfDay: p.timeOfDay,
                                 startMinute: p.startMinute,
                                 date: Day.key(day),
-                                startDate: Day.key(day))
+                                startDate: Day.key(day),
+                                subtasks: p.steps.map { Subtask(title: $0) })
             store.add(task)
         }
         finish(message: "Added \(chosen.count) to your plan ✨")
@@ -360,7 +459,11 @@ struct PlannerView: View {
         let chosen = results.filter { $0.include }
         guard let list = store.lists.first(where: { $0.isDefault }) ?? store.lists.first else { return }
         for p in chosen {
-            store.addItem(p.title, emoji: p.emoji, priority: p.priority, to: list.id)
+            var item = TodoItem(title: p.title, emoji: p.emoji, priority: p.priority)
+            // The built-in rules only guess a length, so that isn't kept on a list.
+            if fromGemini { item.minutes = p.minutes }
+            if !p.steps.isEmpty { item.subtasks = p.steps.map { Subtask(title: $0) } }
+            store.addItem(item, to: list.id)
         }
         finish(message: "Saved \(chosen.count) to To-do ✨")
     }
