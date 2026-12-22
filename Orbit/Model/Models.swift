@@ -194,6 +194,67 @@ extension PlanTask {
     }
 }
 
+// MARK: - Routines
+
+/// The tasks that repeat, folded into one card for each part of the day, so the things that are
+/// different about a day are easy to find. The Windows app does the same (routines.ts).
+enum Routines {
+    static func title(_ tod: TimeOfDay) -> String {
+        switch tod {
+        case .anytime: return "Anytime routine"
+        case .morning: return "Morning routine"
+        case .afternoon: return "Afternoon routine"
+        case .evening: return "Night routine"
+        }
+    }
+
+    /// Repeats on two or more days a week. Something weekly, like a Monday meeting, stays out in the open.
+    static func isRoutine(_ task: PlanTask) -> Bool { Set(task.repeatDays).count >= 2 }
+
+    /// Splits one part of a day into its routine and everything else. A single repeating task isn't worth folding away.
+    static func split(_ tasks: [PlanTask]) -> (routine: [PlanTask], rest: [PlanTask]) {
+        let routine = tasks.filter(isRoutine)
+        if routine.count < 2 { return ([], tasks) }
+        return (routine, tasks.filter { !isRoutine($0) })
+    }
+
+    struct Progress: Equatable {
+        var total: Int
+        var done: Int
+        var skipped: Int
+        /// What to do next: the task that is up next, or else the first one left.
+        var next: PlanTask?
+        var finished: Bool { done + skipped == total }
+
+        /// "2 of 7 done · Next: Shower"
+        var line: String {
+            if finished { return skipped > 0 ? "\(done) done · \(skipped) skipped" : "All \(total) done" }
+            // Short enough that a phone still shows what's next.
+            let count = done + skipped > 0 ? "\(done) of \(total) done" : "\(total) tasks"
+            return "\(count) · Next: \(next?.title ?? "")"
+        }
+    }
+
+    static func progress(_ tasks: [PlanTask], upNext: UUID? = nil, status: (PlanTask) -> TaskStatus?) -> Progress {
+        let states = tasks.map(status)
+        let left = zip(tasks, states).filter { $0.1 == nil }.map { $0.0 }
+        return Progress(total: tasks.count,
+                        done: states.filter { $0 == .done }.count,
+                        skipped: states.filter { $0 == .skipped }.count,
+                        next: left.first { $0.id == upNext } ?? left.first)
+    }
+
+    static func isOpen(_ list: String, _ tod: TimeOfDay) -> Bool {
+        list.split(separator: ",").contains { $0 == tod.rawValue }
+    }
+
+    static func toggled(_ list: String, _ tod: TimeOfDay) -> String {
+        var open = list.split(separator: ",").map(String.init)
+        if let i = open.firstIndex(of: tod.rawValue) { open.remove(at: i) } else { open.append(tod.rawValue) }
+        return open.joined(separator: ",")
+    }
+}
+
 // MARK: - To-do lists
 
 struct TodoItem: Identifiable, Codable, Hashable {
@@ -274,8 +335,12 @@ struct AppSettings: Codable, Hashable {
     var gentleStreaks: Bool = true
     var haptics: Bool = true
     var showCompleted: Bool = true
+    /// Fold repeating tasks into morning, afternoon and night routines.
+    var groupRoutines: Bool = true
+    /// The routines left open, like "morning,evening".
+    var openRoutines: String = ""
 
-    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted }
+    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines }
 }
 
 extension AppSettings {
@@ -286,6 +351,8 @@ extension AppSettings {
         gentleStreaks = try c.decodeIfPresent(Bool.self, forKey: .gentleStreaks) ?? true
         haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
         showCompleted = try c.decodeIfPresent(Bool.self, forKey: .showCompleted) ?? true
+        groupRoutines = try c.decodeIfPresent(Bool.self, forKey: .groupRoutines) ?? true
+        openRoutines = try c.decodeIfPresent(String.self, forKey: .openRoutines) ?? ""
     }
 }
 
@@ -351,6 +418,11 @@ struct Milestone: Identifiable, Hashable {
         Milestone(days: 100, name: "Supernova", palette: 6),
         Milestone(days: 365, name: "Full Orbit", palette: 7),
     ]
+
+    /// The furthest milestone reached so far. It stays when a streak ends, as the unlocked icons do.
+    static func reached(_ unlocked: [Int]) -> Milestone? {
+        all.last { unlocked.contains($0.days) }
+    }
 
     static func next(after streak: Int) -> Milestone? {
         all.first { $0.days > streak }

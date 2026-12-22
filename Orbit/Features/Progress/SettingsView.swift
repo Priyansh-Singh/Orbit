@@ -119,6 +119,17 @@ struct SettingsView: View {
                             get: { store.settings.showCompleted },
                             set: { on in store.updateSettings { $0.showCompleted = on } }
                         ))
+                        divider
+                        toggleRow("Group routines", isOn: Binding(
+                            get: { store.settings.groupRoutines },
+                            set: { on in store.updateSettings { $0.groupRoutines = on } }
+                        ))
+                        Text("Folds repeating tasks into morning, afternoon and night routines.")
+                            .font(.system(size: 13))
+                            .foregroundColor(Theme.tertiaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
                     }
                 }
 

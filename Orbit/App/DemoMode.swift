@@ -17,8 +17,7 @@ enum Demo {
         switch name {
         case "lists": return .lists
         case "focus", "focus-running": return .focus
-        case "progress", "progress-scroll": return .progress
-        default: return .day
+        default: return name.hasPrefix("progress") ? .progress : .day
         }
     }
 
@@ -62,6 +61,8 @@ enum Demo {
 
         d.activeDays = (0...3).map { Day.key(Day.add(-$0, to: now)) }
         d.unlockedMilestones = [1, 3]
+        // "progress-5": the first five milestones reached.
+        if name.hasPrefix("progress-"), let n = Int(name.dropFirst(9)) { d.unlockedMilestones = Milestone.all.prefix(n).map { $0.days } }
         d.bestStreak = 4
         d.totalCompleted = 23
         d.focusMinutes = [todayKey: 45, Day.key(Day.add(-1, to: now)): 30, Day.key(Day.add(-2, to: now)): 25]
@@ -88,6 +89,8 @@ enum Demo {
         let cleaning = TodoList(name: "Cleaning", emoji: "🧹", templateId: "cleaning")
         d.lists = [todo, groceries, cleaning]
         d.settings.notifications = false
+        if name == "day-routine" { d.settings.openRoutines = "morning" }
+        if name == "day-flat" { d.settings.groupRoutines = false }
         return d
     }
 }

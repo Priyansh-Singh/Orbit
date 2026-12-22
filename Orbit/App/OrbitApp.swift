@@ -310,8 +310,9 @@ struct TrophyToast: View {
                     .padding(.trailing, 24)
             }
             Spacer(minLength: 0)
-            VStack(spacing: 8) {
-                OrbView(palette: OrbPalette.of(milestone.palette), size: 68, seed: milestone.days, glow: false, spinning: true)
+            VStack(spacing: 2) {
+                StreakIcon(icon: milestone.palette, size: 116, play: 1)
+                    .frame(width: 88, height: 84)
                 Text(milestone.name.uppercased())
                     .font(.system(size: 10.5, weight: .semibold))
                     .tracking(1.4)
