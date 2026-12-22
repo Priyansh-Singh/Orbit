@@ -19,6 +19,8 @@ struct DayView: View {
     var onRunSteps: (PlanTask, [Subtask]) -> Void
     var onGoToTab: (MainTab) -> Void
 
+    @State private var mode: PlanMode = Demo.planMode
+    @ObservedObject private var phone = PhoneCalendars.shared
     @State private var collapsed: Set<TimeOfDay> = []
     @State private var editor: EditorContext?
     @State private var quickAdd: QuickAddContext?
@@ -47,16 +49,26 @@ struct DayView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         titleRow.padding(.top, 14)
-                        WeekStrip(selected: $selectedDate, drag: drag) { task, day in
-                            Haptics.success()
-                            withAnimation(.easeInOut(duration: 0.25)) { store.move(task, from: selectedDate, to: day) }
+                        switch mode {
+                        case .day:
+                            WeekStrip(selected: $selectedDate, drag: drag, onDrop: move)
+                                .padding(.top, 13)
+                                .padding(.horizontal, -8)
+                            progressRow.padding(.top, 10)
+                            leftovers
+                            tips.padding(.top, 12)
+                            sections.padding(.top, 28)
+                        case .week:
+                            tagLine.padding(.top, 14)
+                            WeekView(date: selectedDate, tag: tagFilter, drag: drag, actions: actions)
+                                .padding(.top, 14)
+                                .modifier(SideSwipe(onSwipe: step))
+                        case .month:
+                            tagLine.padding(.top, 14)
+                            MonthView(selected: $selectedDate, tag: tagFilter, drag: drag, actions: actions)
+                                .padding(.top, 14)
+                                .modifier(SideSwipe(onSwipe: step))
                         }
-                            .padding(.top, 13)
-                            .padding(.horizontal, -8)
-                        progressRow.padding(.top, 10)
-                        leftovers
-                        tips.padding(.top, 12)
-                        sections.padding(.top, 28)
                         Color.clear.frame(height: 120)
                     }
                     .padding(.horizontal, 20)
@@ -65,6 +77,13 @@ struct DayView: View {
                     header.padding(.horizontal, 20)
                 }
                 .onAppear { runDemoHook(proxy) }
+                .onChange(of: mode) { mode in
+                    // A week starts at today when that's further down.
+                    guard mode == .week, Day.weekday(Day.startOfWeek(Date())) != Day.weekday(Date()) else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Day.key(Date()), anchor: UnitPoint(x: 0.5, y: 0.16)) }
+                    }
+                }
             }
             TopFade(header: 44)
             ConfettiView(trigger: confetti)
@@ -169,27 +188,93 @@ struct DayView: View {
     }
 
     private var titleRow: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(weekdayTitle)
-                .font(AppFont.display(31))
-                .foregroundColor(Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .id(weekdayTitle)
-                .transition(.opacity.combined(with: .offset(y: 6)))
-            Spacer()
-            Button {
-                showDatePicker = true
-            } label: {
-                HStack(spacing: 7) {
-                    Text(monthTitle)
-                        .font(.ui(13, .medium))
-                        .tracking(0.8)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(AppFont.display(31))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .id(title)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+                HStack(spacing: 14) {
+                    Button {
+                        showDatePicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(monthTitle)
+                                .font(.ui(12.5, .medium))
+                                .tracking(0.8)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundColor(Theme.secondaryText)
+                        .frame(height: 26)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Picks a day")
+                    if mode != .day {
+                        arrow("chevron.left", -1, "Previous \(mode.rawValue)")
+                        arrow("chevron.right", 1, "Next \(mode.rawValue)")
+                    }
                 }
-                .foregroundColor(Theme.text)
             }
+            Spacer(minLength: 0)
+            PlanModeSwitch(mode: $mode)
+        }
+    }
+
+    private func arrow(_ symbol: String, _ by: Int, _ label: String) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.25)) { step(by) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.softText)
+                .frame(width: 30, height: 26)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func step(_ by: Int) { selectedDate = mode.step(by, from: selectedDate) }
+
+    private var actions: PlanActions {
+        PlanActions(openDay: { day in
+                        Haptics.light()
+                        selectedDate = day
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { mode = .day }
+                    },
+                    openTask: { detail = DetailContext(taskId: $0.id, date: $1) },
+                    check: { check($0, on: $1) },
+                    move: move,
+                    add: addFromCalendar)
+    }
+
+    /// Drops a task on another day. From the week or the month, it comes from the day it was picked up on.
+    private func move(_ task: PlanTask, to day: Date) {
+        Haptics.success()
+        withAnimation(.easeInOut(duration: 0.25)) { store.move(task, from: drag.day ?? selectedDate, to: day) }
+        drag.day = nil
+    }
+
+    private func addFromCalendar(_ task: PlanTask) {
+        withAnimation(.easeInOut(duration: 0.25)) { store.add(task) }
+    }
+
+    private var title: String {
+        switch mode {
+        case .day: return weekdayTitle
+        case .week:
+            let start = Day.startOfWeek(selectedDate)
+            let f = DateIntervalFormatter()
+            f.dateTemplate = "dMMM"
+            return f.string(from: start, to: Day.add(6, to: start))
+        case .month:
+            let f = DateFormatter()
+            f.dateFormat = "LLLL"
+            return f.string(from: selectedDate)
         }
     }
 
@@ -322,16 +407,20 @@ struct DayView: View {
 
     // MARK: Sections
 
+    @ViewBuilder private var tagLine: some View {
+        if let tag = tagFilter {
+            HStack(spacing: 10) {
+                Text("Only")
+                    .font(.ui(14))
+                    .foregroundColor(Theme.secondaryText)
+                TagChip(name: tag) { setFilter(nil) }
+            }
+        }
+    }
+
     private var sections: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let tag = tagFilter {
-                HStack(spacing: 10) {
-                    Text("Only")
-                        .font(.ui(14))
-                        .foregroundColor(Theme.secondaryText)
-                    TagChip(name: tag) { setFilter(nil) }
-                }
-            }
+            tagLine
             ForEach(TimeOfDay.allCases) { tod in
                 section(tod).id(tod)
             }
@@ -347,7 +436,8 @@ struct DayView: View {
         let upNext = store.upNextTaskId(on: selectedDate)
         let routine = store.settings.groupRoutines && tagFilter == nil ? Routines.split(all).routine : []
         let folded = Set(routine.map { $0.id })
-        let rest = visible.filter { !folded.contains($0.id) }
+        let events = tagFilter == nil ? phone.events(on: selectedDate).filter { $0.timeOfDay == tod } : []
+        let rest = PlanEntry.mix(visible.filter { !folded.contains($0.id) }, events)
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 Haptics.selection()
@@ -362,10 +452,15 @@ struct DayView: View {
             .onDrop(of: [.text], delegate: gapDrop("top-\(tod.rawValue)", tod, height: 0) { _ in ([], all) })
             if !isCollapsed {
                 routineGroup(tod, routine, visible: visible.filter { folded.contains($0.id) }, upNext: upNext)
-                ForEach(rest) { task in
-                    row(task, upNext: upNext == task.id, in: all)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
-                                                removal: .opacity))
+                ForEach(rest) { entry in
+                    Group {
+                        switch entry {
+                        case .task(let task): row(task, upNext: upNext == task.id, in: all)
+                        case .event(let event): EventCard(event: event, day: selectedDate, onTask: addFromCalendar)
+                        }
+                    }
+                    .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
+                                            removal: .opacity))
                 }
                 DashedSlot(placeholder: tod.placeholder) {
                     Haptics.light()
@@ -482,8 +577,8 @@ struct DayView: View {
         }
     }
 
-    private func check(_ task: PlanTask) {
-        if store.toggleDone(task, on: selectedDate) {
+    private func check(_ task: PlanTask, on date: Date? = nil) {
+        if store.toggleDone(task, on: date ?? selectedDate) {
             Haptics.success()
             confetti += 1
         } else {
@@ -543,7 +638,7 @@ struct DayView: View {
                 quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "mood":
                 showMood = true
-            case "settings", "settings-off", "settings-gemini", "settings-gemini-setup", "github-sync":
+            case "settings", "settings-off", "cal-settings", "cal-reminders", "settings-gemini", "settings-gemini-setup", "github-sync":
                 showSettings = true
             default:
                 break
@@ -571,6 +666,7 @@ struct PlanRow<Card: View>: View {
             .gapLine(drag.gap, anchor: task.id.uuidString)
             .onDrag {
                 drag.task = task
+                drag.day = nil
                 return NSItemProvider(object: task.title as NSString)
             }
             .onDrop(of: [.text], delegate: PlanGapDrop(drag: drag, anchor: task.id.uuidString, section: task.timeOfDay, gap: { lower in

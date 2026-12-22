@@ -691,6 +691,58 @@ do {
 check(BrainDumpParser.tidy(photoLines: ["- Buy milk", "□ Call the bank", "O Water plants", "[ ] Post letter", "☑ Old thing", "[x] Done", "✓ Also done", "2. Pay rent", "On time", "-", "  "])
     == ["Buy milk", "Call the bank", "Water plants", "Post letter", "2. Pay rent", "On time"], "photo: bullets and ticked lines go")
 
+// MARK: Calendars and reminders (the first half as in tests/calendar.test.ts in the Windows app)
+
+do {
+    let cal = Calendar.current
+    func at(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0, year: Int = 2026) -> Date {
+        cal.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+    func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false) -> CalendarEvent {
+        CalendarEvent(id: title, title: title, allDay: allDay, start: start, end: end)
+    }
+    let night = event("Party", at(12, 31, 22), at(1, 1, 2, year: 2027))
+    let eve = DayEvent.on(at(12, 31), from: [night]), newYear = DayEvent.on(at(1, 1, year: 2027), from: [night])
+    check(eve.first?.startMinute == 1320 && eve.first?.minutes == 120 && eve.first?.timeOfDay == .evening, "calendar: an event past midnight stops at the end of its first day")
+    check(newYear.first?.startMinute == 0 && newYear.first?.minutes == 120 && newYear.first?.timeOfDay == .morning, "calendar: and goes on the next morning")
+    check(DayEvent.on(at(1, 2, year: 2027), from: [night]).isEmpty, "calendar: and no further")
+    check(DayEvent.on(at(1, 1, year: 2027), from: [event("a", at(12, 31, 22), at(1, 1, year: 2027))]).isEmpty, "calendar: ending at midnight leaves the next day alone")
+    check(DayEvent.on(at(12, 31), from: [event("a", at(12, 31), at(12, 31))]).count == 1, "calendar: an event without a length still shows")
+    // Apple ends an all-day event a second before midnight, others at midnight.
+    let trip = event("Trip", at(12, 24), at(12, 26, 23, 59), allDay: true)
+    check((23...27).map { DayEvent.on(at(12, $0), from: [trip]).count } == [0, 1, 1, 1, 0], "calendar: all-day events cover their own days")
+
+    var nine = PlanTask(title: "Nine", emoji: "a", color: 0, minutes: 10, timeOfDay: .morning, startMinute: 540, startDate: "2026-12-22")
+    nine.date = "2026-12-22"
+    var free = PlanTask(title: "Free", emoji: "a", color: 0, minutes: 10, timeOfDay: .morning, startDate: "2026-12-22")
+    free.date = "2026-12-22"
+    let events = DayEvent.on(at(12, 22), from: [event("Eight", at(12, 22, 8), at(12, 22, 9)), event("Ten", at(12, 22, 10), at(12, 22, 11))])
+    let mixed = PlanEntry.mix([nine, free], events).map { entry -> String in
+        switch entry {
+        case .task(let t): return t.title
+        case .event(let e): return e.event.title
+        }
+    }
+    check(mixed == ["Eight", "Nine", "Ten", "Free"], "calendar: events sit among the tasks by time")
+    var lecture = event("Physics", at(12, 22, 9, 30), at(12, 22, 10, 45))
+    lecture.place = "Hall B"
+    lecture.color = 0x3366FF
+    let task = DayEvent.on(at(12, 22), from: [lecture]).first?.task(on: at(12, 22))
+    check(task?.startMinute == 570 && task?.minutes == 75 && task?.notes == "Hall B" && task?.color == TaskColor.custom + 0x3366FF && task?.date == "2026-12-22", "calendar: an event becomes a task")
+
+    let today = at(12, 22, 15)
+    let rent = PhoneReminder(id: "1", title: "Pay rent", notes: "IBAN in mail", list: "Home", due: DateComponents(year: 2026, month: 12, day: 24, hour: 18, minute: 30), priority: 1)
+    let planned = rent.task(today: today)
+    check(rent.isPlanned && planned?.date == "2026-12-24" && planned?.startMinute == 1110 && planned?.timeOfDay == .evening && planned?.notes == "IBAN in mail", "reminders: one with a day goes into the plan")
+    var late = rent
+    late.due = DateComponents(year: 2026, month: 12, day: 1)
+    check(late.task(today: today)?.date == "2026-12-22" && late.task(today: today)?.startMinute == nil, "reminders: an overdue one lands on today")
+    late.repeatDays = [2, 4]
+    check(late.task(today: today)?.repeatDays == [2, 4] && late.task(today: today)?.date == nil && late.task(today: today)?.startDate == "2026-12-22", "reminders: a repeating one becomes a routine")
+    late.due = nil
+    check(!late.isPlanned && late.task(today: today) == nil && late.item.priority == .high && late.item.notes == "IBAN in mail", "reminders: one without a day goes onto a list")
+}
+
 // MARK: Dragging, leftovers and tags (the same cases as tests/arrange.test.ts in the Windows app)
 
 do {

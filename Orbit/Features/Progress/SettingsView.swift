@@ -34,136 +34,144 @@ struct SettingsView: View {
     private let leadOptions = [0, 5, 10, 15, 30]
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack {
-                    Text("Settings")
-                        .font(AppFont.display(28))
-                        .foregroundColor(Theme.text)
-                    Spacer()
-                    CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
-                }
-                .padding(.top, 24)
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    HStack {
+                        Text("Settings")
+                            .font(AppFont.display(28))
+                            .foregroundColor(Theme.text)
+                        Spacer()
+                        CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
+                    }
+                    .padding(.top, 24)
 
-                group(title: "You") {
-                    TextField("", text: $name, prompt: Text("Your name").foregroundColor(Theme.tertiaryText))
-                        .font(.ui(16, .medium))
-                        .foregroundColor(Theme.text)
-                        .submitLabel(.done)
-                        .onSubmit { store.setName(name) }
-                        .padding(.horizontal, 15)
-                        .frame(height: 46)
-                }
+                    group(title: "You") {
+                        TextField("", text: $name, prompt: Text("Your name").foregroundColor(Theme.tertiaryText))
+                            .font(.ui(16, .medium))
+                            .foregroundColor(Theme.text)
+                            .submitLabel(.done)
+                            .onSubmit { store.setName(name) }
+                            .padding(.horizontal, 15)
+                            .frame(height: 46)
+                    }
 
-                group(title: "Look and sound") { LookSettings() }
+                    group(title: "Look and sound") { LookSettings() }
 
-                syncGroup
+                    syncGroup
 
-                geminiGroup
+                    group(title: "Calendars and reminders") { CalendarSettings() }.id("calendars")
 
-                group(title: "Reminders") {
-                    VStack(spacing: 0) {
-                        toggleRow("Task reminders", isOn: Binding(
-                            get: { store.settings.notifications },
-                            set: { on in setNotifications(on) }
-                        ))
-                        divider
-                        HStack {
-                            Text("Remind me")
-                                .font(.ui(15.5))
-                                .foregroundColor(Theme.text)
-                            Spacer()
-                            Menu {
-                                ForEach(leadOptions, id: \.self) { m in
-                                    Button(leadText(m)) { store.updateSettings { $0.leadMinutes = m } }
+                    geminiGroup
+
+                    group(title: "Reminders") {
+                        VStack(spacing: 0) {
+                            toggleRow("Task reminders", isOn: Binding(
+                                get: { store.settings.notifications },
+                                set: { on in setNotifications(on) }
+                            ))
+                            divider
+                            HStack {
+                                Text("Remind me")
+                                    .font(.ui(15.5))
+                                    .foregroundColor(Theme.text)
+                                Spacer()
+                                Menu {
+                                    ForEach(leadOptions, id: \.self) { m in
+                                        Button(leadText(m)) { store.updateSettings { $0.leadMinutes = m } }
+                                    }
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(leadText(store.settings.leadMinutes))
+                                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+                                    }
+                                    .font(.ui(15, .medium))
+                                    .foregroundColor(Theme.hint)
                                 }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text(leadText(store.settings.leadMinutes))
-                                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold))
+                            }
+                            .padding(.horizontal, 15)
+                            .frame(height: 46)
+                            if store.notificationStatus == .denied {
+                                divider
+                                Button {
+                                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                                } label: {
+                                    Text("Notifications are off for Orbit. Open iPhone Settings")
+                                        .font(.ui(14, .medium))
+                                        .foregroundColor(Theme.hint)
+                                        .multilineTextAlignment(.leading)
+                                        .padding(16)
                                 }
-                                .font(.ui(15, .medium))
-                                .foregroundColor(Theme.hint)
                             }
                         }
-                        .padding(.horizontal, 15)
-                        .frame(height: 46)
-                        if store.notificationStatus == .denied {
+                    }
+
+                    group(title: "Feel") {
+                        VStack(spacing: 0) {
+                            toggleRow("Gentle streaks", isOn: Binding(
+                                get: { store.settings.gentleStreaks },
+                                set: { on in store.updateSettings { $0.gentleStreaks = on } }
+                            ))
+                            Text("One missed day won't break your streak. Life happens.")
+                                .font(.ui(13))
+                                .foregroundColor(Theme.tertiaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 12)
+                            divider
+                            toggleRow("Haptics", isOn: Binding(
+                                get: { store.settings.haptics },
+                                set: { on in store.updateSettings { $0.haptics = on } }
+                            ))
+                            divider
+                            toggleRow("Show finished tasks", isOn: Binding(
+                                get: { store.settings.showCompleted },
+                                set: { on in store.updateSettings { $0.showCompleted = on } }
+                            ))
+                            divider
+                            toggleRow("Group routines", isOn: Binding(
+                                get: { store.settings.groupRoutines },
+                                set: { on in store.updateSettings { $0.groupRoutines = on } }
+                            ))
+                            Text("Folds repeating tasks into morning, afternoon and night routines.")
+                                .font(.ui(13))
+                                .foregroundColor(Theme.tertiaryText)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 12)
+                        }
+                    }
+
+                    group(title: "Start over") {
+                        VStack(spacing: 0) {
+                            Button {
+                                dismiss()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.replayOnboarding() }
+                            } label: {
+                                rowLabel("Replay the intro", icon: "sparkles", color: Theme.text)
+                            }
                             divider
                             Button {
-                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                                confirmReset = true
                             } label: {
-                                Text("Notifications are off for Orbit. Open iPhone Settings")
-                                    .font(.ui(14, .medium))
-                                    .foregroundColor(Theme.hint)
-                                    .multilineTextAlignment(.leading)
-                                    .padding(16)
+                                rowLabel("Reset everything", icon: "trash", color: Theme.danger)
                             }
                         }
                     }
-                }
 
-                group(title: "Feel") {
-                    VStack(spacing: 0) {
-                        toggleRow("Gentle streaks", isOn: Binding(
-                            get: { store.settings.gentleStreaks },
-                            set: { on in store.updateSettings { $0.gentleStreaks = on } }
-                        ))
-                        Text("One missed day won't break your streak. Life happens.")
-                            .font(.ui(13))
-                            .foregroundColor(Theme.tertiaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                        divider
-                        toggleRow("Haptics", isOn: Binding(
-                            get: { store.settings.haptics },
-                            set: { on in store.updateSettings { $0.haptics = on } }
-                        ))
-                        divider
-                        toggleRow("Show finished tasks", isOn: Binding(
-                            get: { store.settings.showCompleted },
-                            set: { on in store.updateSettings { $0.showCompleted = on } }
-                        ))
-                        divider
-                        toggleRow("Group routines", isOn: Binding(
-                            get: { store.settings.groupRoutines },
-                            set: { on in store.updateSettings { $0.groupRoutines = on } }
-                        ))
-                        Text("Folds repeating tasks into morning, afternoon and night routines.")
-                            .font(.ui(13))
-                            .foregroundColor(Theme.tertiaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                    }
+                    Text(cloud.isOn || gemini.isOn ? "Orbit 1.0" : "Orbit 1.0 · Everything stays on this iPhone.")
+                        .font(.ui(12))
+                        .foregroundColor(Theme.tertiaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                        .padding(.bottom, 30)
                 }
-
-                group(title: "Start over") {
-                    VStack(spacing: 0) {
-                        Button {
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.replayOnboarding() }
-                        } label: {
-                            rowLabel("Replay the intro", icon: "sparkles", color: Theme.text)
-                        }
-                        divider
-                        Button {
-                            confirmReset = true
-                        } label: {
-                            rowLabel("Reset everything", icon: "trash", color: Theme.danger)
-                        }
-                    }
-                }
-
-                Text(cloud.isOn || gemini.isOn ? "Orbit 1.0" : "Orbit 1.0 · Everything stays on this iPhone.")
-                    .font(.ui(12))
-                    .foregroundColor(Theme.tertiaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
-                    .padding(.bottom, 30)
+                .padding(.horizontal, 22)
             }
-            .padding(.horizontal, 22)
+            .onAppear {
+                guard Demo.name.hasPrefix("cal-") else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo("calendars", anchor: .top) }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.sheet.ignoresSafeArea())
@@ -187,6 +195,7 @@ struct SettingsView: View {
             Button("Erase all tasks, lists and streaks", role: .destructive) {
                 cloud.disconnect()
                 gemini.turnOff()
+                PhoneCalendars.shared.forgetEverything()
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetEverything() }
             }

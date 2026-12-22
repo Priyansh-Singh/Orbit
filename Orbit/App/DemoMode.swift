@@ -36,6 +36,36 @@ enum Demo {
         }
     }
 
+    /// "week" and "cal-week" open the week, "month" and "cal-month" the month.
+    static var planMode: PlanMode { name.hasSuffix("week") ? .week : name.hasSuffix("month") ? .month : .day }
+
+    static let calendars = [PhoneCalendars.Calendar(id: "1", title: "Family", account: "iCloud", color: 0x34C759),
+                            PhoneCalendars.Calendar(id: "2", title: "University", account: "Google", color: 0x3F8CFF),
+                            PhoneCalendars.Calendar(id: "3", title: "Work", account: "Outlook", color: 0xFF9F0A)]
+
+    static func events() -> [CalendarEvent] {
+        let today = Day.start(Date())
+        func event(_ id: String, _ title: String, day: Int, _ from: Int, _ to: Int, _ color: Int, _ calendar: String, place: String? = nil, allDay: Bool = false) -> CalendarEvent {
+            let date = Day.add(day, to: today)
+            return CalendarEvent(id: id, title: title, place: place, allDay: allDay, start: Day.date(date, minute: from), end: Day.date(date, minute: to), color: color, calendar: calendar)
+        }
+        return [event("1", "Grandma's birthday", day: 0, 0, 1439, 0x34C759, "Family", allDay: true),
+                event("2", "Physics lecture", day: 0, 570, 645, 0x3F8CFF, "University", place: "Hall B"),
+                event("3", "Team call", day: 0, 900, 930, 0xFF9F0A, "Work"),
+                event("4", "Physics lecture", day: 2, 570, 645, 0x3F8CFF, "University", place: "Hall B"),
+                event("5", "Dinner with Jess", day: 1, 1140, 1260, 0x34C759, "Family", place: "Luigi's"),
+                event("6", "Dentist", day: -1, 660, 690, 0x34C759, "Family"),
+                event("7", "Deadline", day: 6, 0, 1439, 0xFF9F0A, "Work", allDay: true)]
+    }
+
+    static var reminders: [PhoneReminder] {
+        let soon = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Day.date(Day.add(1, to: Date()), minute: 1080))
+        return [PhoneReminder(id: "1", title: "Renew library books", list: "Reminders", due: soon, priority: 5),
+                PhoneReminder(id: "2", title: "Take vitamins", list: "Reminders", due: soon, repeatDays: Array(1...7)),
+                PhoneReminder(id: "3", title: "Oat milk", list: "Groceries"),
+                PhoneReminder(id: "4", title: "Rice", notes: "The big bag", list: "Groceries")]
+    }
+
     static func sampleData() -> AppData {
         var d = AppData()
         d.userName = "Sam"

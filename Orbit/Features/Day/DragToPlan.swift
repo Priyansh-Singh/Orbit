@@ -14,6 +14,8 @@ final class PlanDrag: ObservableObject {
     }
 
     var task: PlanTask?
+    /// The day it was picked up on, when that isn't the one on screen.
+    var day: Date?
     @Published var gap: Gap?
     @Published var overDay: String?
 }

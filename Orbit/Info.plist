@@ -60,6 +60,14 @@
 	<array>
 		<string>app.orbit.sync.refresh</string>
 	</array>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Orbit shows your calendar events in your plan. It never changes them.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Orbit shows your calendar events in your plan. It never changes them.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Orbit can copy your reminders into your plan and lists. It never changes them.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Orbit can copy your reminders into your plan and lists. It never changes them.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Orbit uses the camera so you can turn a photo of a list into tasks.</string>
 	<key>NSMicrophoneUsageDescription</key>
