@@ -554,5 +554,38 @@ do {
     check(Milestone.reached([]) == nil && Milestone.reached([1, 3, 7])?.name == "Moonrise", "the furthest milestone sets the colour")
 }
 
+// MARK: List items with a length, steps and notes
+
+do {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    func fields(_ item: TodoItem) -> Set<String> {
+        let object = (try? JSONSerialization.jsonObject(with: encoder.encode(item))) as? [String: Any]
+        return Set((object ?? [:]).keys)
+    }
+    let plain = TodoItem(title: "Milk", emoji: "🥛")
+    check(fields(plain) == ["id", "title", "emoji", "priority", "done", "createdAt"], "a plain item is saved exactly as before, so nothing looks changed after an update")
+
+    var task = PlanTask(title: "Tax return", emoji: "🧾", color: 3, minutes: 45, timeOfDay: .morning, startMinute: 540, date: day, startDate: day, notes: "Password is in the safe")
+    task.subtasks = [Subtask(title: "Find the forms"), Subtask(title: "Fill them in")]
+    let item = TodoItem(from: task)
+    check(item.minutes == 45 && item.notes == task.notes && item.subtasks == task.subtasks && item.id != task.id, "moving a task to a list keeps its length, notes and steps")
+    let back = item.planned(on: "2026-12-24", color: 2)
+    check(back.minutes == 45 && back.notes == task.notes && back.subtasks == task.subtasks && back.date == "2026-12-24" && !back.isRepeating, "and they come back with it")
+    check((try? JSONDecoder().decode(TodoItem.self, from: encoder.encode(item))) == item, "the extras survive saving")
+    check(plain.planned(on: day, color: 0).minutes == EmojiGuesser.minutes(for: "Milk"), "an item without a length gets a guess")
+
+    var listed = AppData()
+    listed.lists = [TodoList(name: "To-do", emoji: "✅", isDefault: true, items: [plain, item])]
+    let rebuilt = SyncV2.materialize(values: SyncV2.flatten(listed), counters: SyncCounters(), template: AppData()).lists.first?.items ?? []
+    check(rebuilt.map { $0.minutes } == [nil, 45] && rebuilt.last?.notes == item.notes && rebuilt.last?.subtasks == item.subtasks, "the extras sync")
+
+    check(Day.longDuration(1) == "1 minute" && Day.longDuration(15) == "15 minutes" && Day.longDuration(60) == "1 hour" && Day.longDuration(150) == "2 hours 30 minutes", "lengths read as words")
+    task.repeatDays = [2, 3, 4, 5, 6]
+    check(task.repeatSentence == "Every weekday", "a weekday routine says so")
+    task.repeatDays = [2]
+    check(task.repeatSentence == "Every \(Calendar.current.weekdaySymbols[1])", "a weekly task names its day")
+}
+
 print("\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -5,17 +5,14 @@ struct ListsView: View {
     var onPlanner: () -> Void
 
     @State private var selectedId: UUID?
-    @State private var adding: Priority?
-    @State private var draft = ""
+    @State private var editor: EditorContext?
+    @State private var quickAdd: QuickAddContext?
     @State private var collapsed: Set<Priority> = []
     @State private var suggestionSeed = 0
     @State private var showNewList = false
-    @State private var renamingItem: TodoItem?
-    @State private var renameText = ""
     @State private var renamingList = false
     @State private var listNameText = ""
     @State private var confirmDeleteList = false
-    @FocusState private var draftFocused: Bool
 
     private var currentList: TodoList? {
         if let id = selectedId, let list = store.list(withId: id) { return list }
@@ -51,15 +48,23 @@ struct ListsView: View {
             NewListSheet { id in selectedId = id }
                 .environmentObject(store)
         }
-        .alert("Rename", isPresented: Binding(get: { renamingItem != nil }, set: { if !$0 { renamingItem = nil } })) {
-            TextField("Title", text: $renameText)
-            Button("Save") {
-                if let item = renamingItem, let list = currentList {
-                    store.renameItem(item.id, in: list.id, to: renameText)
-                }
-                renamingItem = nil
+        .sheet(item: $editor) { ctx in
+            TaskEditor(context: ctx)
+                .environmentObject(store)
+        }
+        .sheet(item: $quickAdd) { ctx in
+            QuickAddBar(context: ctx) { draft in
+                quickAdd = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editor = EditorContext(draft: draft) }
             }
-            Button("Cancel", role: .cancel) { renamingItem = nil }
+            .environmentObject(store)
+        }
+        .onAppear {
+            guard Demo.isActive, let list = currentList else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                if Demo.name == "lists-add" { startAdding(.none) }
+                if Demo.name == "lists-item", let item = list.items.first { editor = EditorContext(draft: EntryDraft(item: item, in: list.id)) }
+            }
         }
         .alert("Rename list", isPresented: $renamingList) {
             TextField("Name", text: $listNameText)
@@ -121,7 +126,6 @@ struct ListsView: View {
                             Haptics.selection()
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                                 selectedId = list.id
-                                adding = nil
                             }
                         } label: {
                             Text(list.name)
@@ -167,11 +171,7 @@ struct ListsView: View {
                         .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
                                                 removal: .opacity))
                 }
-                if adding == priority {
-                    inlineField(priority: priority, list: list)
-                } else {
-                    DashedSlot(placeholder: priority.placeholder) { startAdding(priority) }
-                }
+                DashedSlot(placeholder: priority.placeholder) { startAdding(priority) }
             }
         }
     }
@@ -179,12 +179,20 @@ struct ListsView: View {
     private func itemRow(_ item: TodoItem, list: TodoList) -> some View {
         HStack(spacing: 10) {
             EmojiBadge(emoji: item.emoji, color: color(for: item), size: 30, muted: item.done)
-            Text(item.title)
-                .font(.system(size: 15, weight: .semibold))
-                .strikethrough(item.done, color: Theme.secondaryText)
-                .foregroundColor(item.done ? Theme.secondaryText : .white)
-                .lineLimit(2)
-                .padding(.vertical, 6)
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(item.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .strikethrough(item.done, color: Theme.secondaryText)
+                    .foregroundColor(item.done ? Theme.secondaryText : .white)
+                    .lineLimit(2)
+                if !item.done && !extras(item).isEmpty {
+                    Text(extras(item))
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.secondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.vertical, 6)
             Spacer(minLength: 6)
             Button {
                 if store.toggleItem(item.id, in: list.id) { Haptics.success() } else { Haptics.light() }
@@ -201,6 +209,8 @@ struct ListsView: View {
         .frame(minHeight: 47)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onTapGesture { edit(item, in: list) }
         .contextMenu {
             Button {
                 store.scheduleToday(item)
@@ -211,10 +221,7 @@ struct ListsView: View {
                     Button(p.title.capitalized) { store.setPriority(p, item: item.id, in: list.id) }
                 }
             } label: { Label("Move to…", systemImage: "arrow.up.arrow.down") }
-            Button {
-                renameText = item.title
-                renamingItem = item
-            } label: { Label("Rename", systemImage: "pencil") }
+            Button { edit(item, in: list) } label: { Label("Edit", systemImage: "pencil") }
             Button(role: .destructive) {
                 withAnimation { store.deleteItem(item.id, in: list.id) }
             } label: { Label("Delete", systemImage: "trash") }
@@ -227,61 +234,24 @@ struct ListsView: View {
         return palette[sum % palette.count].color
     }
 
-    private func inlineField(priority: Priority, list: TodoList) -> some View {
-        HStack(spacing: 10) {
-            Text(draft.isEmpty ? "✨" : EmojiGuesser.emoji(for: draft, fallback: "📝"))
-                .font(.system(size: 15))
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(Theme.elevated))
-            TextField("", text: $draft, prompt: Text("Type and press return").foregroundColor(Theme.tertiaryText))
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(.white)
-                .focused($draftFocused)
-                .submitLabel(.next)
-                .onSubmit { commitDraft(priority: priority, list: list) }
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    adding = nil
-                    draft = ""
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(Theme.secondaryText)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color(hex: 0x2A2A2D)))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.leading, 9)
-        .padding(.trailing, 12)
-        .frame(height: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hint.opacity(0.6), lineWidth: 1))
+    private func edit(_ item: TodoItem, in list: TodoList) {
+        Haptics.light()
+        editor = EditorContext(draft: EntryDraft(item: item, in: list.id))
+    }
+
+    /// "30m · 3 steps", or nothing.
+    private func extras(_ item: TodoItem) -> String {
+        var parts: [String] = []
+        if let minutes = item.minutes { parts.append(Day.duration(minutes)) }
+        if let steps = item.subtasks, !steps.isEmpty { parts.append(steps.count == 1 ? "1 step" : "\(steps.count) steps") }
+        return parts.joined(separator: " · ")
     }
 
     private func startAdding(_ priority: Priority) {
+        guard let list = currentList else { return }
         Haptics.light()
-        if collapsed.contains(priority) { collapsed.remove(priority) }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            adding = priority
-            draft = ""
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { draftFocused = true }
-    }
-
-    private func commitDraft(priority: Priority, list: TodoList) {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
-            withAnimation { adding = nil }
-            return
-        }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            store.addItem(text, priority: priority, to: list.id)
-        }
-        Haptics.soft()
-        draft = ""
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { draftFocused = true }
+        collapsed.remove(priority)
+        quickAdd = QuickAddContext(draft: EntryDraft(list: list.id, priority: priority))
     }
 
     // MARK: Suggestions

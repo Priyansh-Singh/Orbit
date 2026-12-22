@@ -7,6 +7,9 @@ struct FocusView: View {
 
     @State private var confetti = 0
 
+    /// Counting down (or paused), as opposed to choosing a time.
+    private var inSession: Bool { focus.phase == .running || focus.phase == .paused }
+
     var body: some View {
         ZStack(alignment: .top) {
             ScreenBackground(top: Theme.purpleTop, reach: 0.5)
@@ -14,34 +17,57 @@ struct FocusView: View {
                 topButtons
                     .padding(.horizontal, 16)
                 titleBlock
-                    .padding(.top, 49)
-                FocusDial(fraction: focus.dialFraction,
-                          centerValue: centerValue,
-                          centerLabel: centerLabel,
-                          interactive: focus.phase == .idle,
-                          running: focus.phase == .running,
-                          minutes: $focus.minutes)
-                    .frame(width: 242, height: 242)
-                    .padding(.top, 45)
+                    .padding(.top, 44)
+                if focus.phase == .idle {
+                    FocusDial(fraction: focus.dialFraction, minutes: $focus.minutes)
+                        .frame(width: 242, height: 242)
+                        .padding(.top, 45)
+                        .transition(.opacity)
+                } else {
+                    FocusRing(fraction: focus.elapsedFraction,
+                              emoji: focus.taskId == nil ? "🪐" : focus.emoji,
+                              color: focus.taskId == nil ? Pastel.lavender.color : Pastel.of(focus.color).color,
+                              resting: focus.phase == .paused)
+                        .frame(width: 242, height: 242)
+                        .padding(.top, 38)
+                        .transition(.opacity)
+                }
+                if inSession {
+                    Text(clock)
+                        .font(AppFont.display(44))
+                        .monospacedDigit()
+                        .foregroundColor(.white)
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.spring(response: 0.35, dampingFraction: 0.9), value: clock)
+                        .padding(.top, 30)
+                        .accessibilityLabel("\(clock) left")
+                }
                 controls
-                    .padding(.top, 20)
-                Text(todayLine)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Theme.tertiaryText)
-                    .padding(.top, 16)
+                    .padding(.top, inSession ? 16 : 20)
+                if !inSession {
+                    Text(todayLine)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(Theme.tertiaryText)
+                        .padding(.top, 16)
+                }
                 Spacer(minLength: 100)
             }
+            .animation(.easeInOut(duration: 0.3), value: focus.phase)
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
         .onChange(of: focus.finishCount) { _ in confetti += 1 }
         .onAppear {
-            if Demo.name == "focus-running" && focus.phase == .idle,
+            guard ["focus-running", "focus-paused", "focus-plain"].contains(Demo.name), focus.phase == .idle else { return }
+            if Demo.name != "focus-plain",
                let task = store.tasks(on: Date()).first(where: { store.status(of: $0, on: Date()) == nil && $0.minutes >= 20 }) {
                 focus.attach(task)
-                focus.minutes = 25
-                focus.start()
+            }
+            focus.minutes = Demo.name == "focus-running" ? 25 : 1
+            focus.start()
+            if Demo.name == "focus-paused" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { focus.pause() }
             }
         }
     }
@@ -67,71 +93,91 @@ struct FocusView: View {
                 TopCapsule(icon: "music.note", title: noise.kind == .off ? "Tune in" : noise.kind.title, active: noise.kind != .off)
             }
             Spacer()
-            Menu {
-                let tasks = store.tasks(on: Date()).filter { store.status(of: $0, on: Date()) == nil }.sorted(by: PlanTask.ordering)
-                if tasks.isEmpty {
-                    Text("No open tasks today")
+            if inSession {
+                Button {
+                    Haptics.selection()
+                    focus.alarm.toggle()
+                } label: {
+                    TopCapsule(icon: focus.alarm ? "alarm.fill" : "alarm", title: focus.alarm ? "On" : "Off", active: false)
                 }
-                ForEach(tasks) { task in
-                    Button("\(task.emoji) \(task.title)") {
-                        Haptics.selection()
-                        focus.attach(task)
-                    }
-                }
-                if focus.taskId != nil {
-                    Divider()
-                    Button("Just focus, no task") { focus.detach() }
-                }
-            } label: {
-                TopCapsule(icon: "timer", title: focus.taskId == nil ? "Pick a task" : "Change task", active: focus.taskId != nil)
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Sound when time is up")
+                .accessibilityValue(focus.alarm ? "On" : "Off")
+            } else {
+                taskMenu
             }
-            .disabled(focus.phase == .running || focus.phase == .paused)
+        }
+    }
+
+    private var taskMenu: some View {
+        Menu {
+            let tasks = store.tasks(on: Date()).filter { store.status(of: $0, on: Date()) == nil }.sorted(by: PlanTask.ordering)
+            if tasks.isEmpty {
+                Text("No open tasks today")
+            }
+            ForEach(tasks) { task in
+                Button("\(task.emoji) \(task.title)") {
+                    Haptics.selection()
+                    focus.attach(task)
+                }
+            }
+            if focus.taskId != nil {
+                Divider()
+                Button("Just focus, no task") { focus.detach() }
+            }
+        } label: {
+            TopCapsule(icon: "timer", title: focus.taskId == nil ? "Pick a task" : "Change task", active: focus.taskId != nil)
         }
     }
 
     private var titleBlock: some View {
-        VStack(spacing: 6) {
-            if focus.taskId != nil {
+        VStack(spacing: 8) {
+            if focus.phase == .idle && focus.taskId != nil {
                 Text(focus.emoji)
                     .font(.system(size: 24))
-                Text(focus.label)
-                    .font(AppFont.display(28))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .padding(.horizontal, 30)
-            } else {
-                Text(focus.phase == .finished ? "Nice focus ✨" : "Focus")
-                    .font(AppFont.display(36))
-                    .foregroundColor(.white)
+            }
+            Text(title)
+                .font(AppFont.display(focus.taskId == nil ? 36 : 29))
+                .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 30)
+            if inSession {
+                Text(span)
+                    .font(.system(size: 15.5, weight: .medium))
+                    .foregroundColor(.white.opacity(0.78))
             }
         }
         .transition(.opacity)
         .animation(.easeInOut(duration: 0.3), value: focus.taskId)
     }
 
-    // MARK: Dial text
-
-    private var centerValue: String {
-        switch focus.phase {
-        case .idle:
-            return "\(focus.minutes)"
-        case .finished:
-            return "0"
-        case .running, .paused:
-            let left = Int(focus.remaining().rounded(.up))
-            if left >= 60 { return "\(Int((Double(left) / 60).rounded(.up)))" }
-            return "\(left)"
-        }
+    private var title: String {
+        if focus.taskId != nil { return focus.label }
+        return focus.phase == .finished ? "Nice focus ✨" : "Focus"
     }
 
-    private var centerLabel: String {
-        switch focus.phase {
-        case .idle: return "MINS"
-        case .finished: return "DONE"
-        case .paused: return "PAUSED"
-        case .running: return focus.remaining() >= 60 ? "MINS LEFT" : "SECONDS"
-        }
+    /// "2:04 PM → 2:29 PM"
+    private var span: String {
+        guard let start = focus.startDate else { return "" }
+        if focus.phase == .paused { return "Started \(FocusView.time.string(from: start)) · paused" }
+        guard let end = focus.endDate else { return "" }
+        return "\(FocusView.time.string(from: start)) → \(FocusView.time.string(from: end))"
+    }
+
+    private static let time: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .none
+        f.timeStyle = .short
+        return f
+    }()
+
+    /// What's left, as "24:07" or "1:02:30".
+    private var clock: String {
+        let left = Int(focus.remaining().rounded(.up))
+        let h = left / 3600, m = (left / 60) % 60, s = left % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
     private var todayLine: String {
@@ -149,29 +195,26 @@ struct FocusView: View {
                 Haptics.medium()
                 focus.start()
             }
-        case .running:
-            HStack(spacing: 12) {
-                SmallRoundButton(icon: "stop.fill") { stopEarly() }
-                FocusButton(title: "Pause", icon: "pause.fill") {
+        case .running, .paused:
+            let paused = focus.phase == .paused
+            HStack(spacing: 0) {
+                sideButton("+ 1 min", alignment: .trailing) {
                     Haptics.light()
-                    focus.pause()
+                    focus.addMinute()
                 }
-                SmallRoundButton(icon: "goforward.plus") {
-                    Haptics.light()
-                    focus.addFiveMinutes()
+                Button {
+                    Haptics.medium()
+                    if paused { focus.resume() } else { focus.pause() }
+                } label: {
+                    Image(systemName: paused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(width: 84, height: 50)
+                        .background(Capsule().fill(Color.white))
                 }
-            }
-        case .paused:
-            HStack(spacing: 12) {
-                SmallRoundButton(icon: "stop.fill") { stopEarly() }
-                FocusButton(title: "Resume", icon: "play.fill") {
-                    Haptics.light()
-                    focus.resume()
-                }
-                SmallRoundButton(icon: "goforward.plus") {
-                    Haptics.light()
-                    focus.addFiveMinutes()
-                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(paused ? "Resume" : "Pause")
+                sideButton("End", alignment: .leading) { stopEarly() }
             }
         case .finished:
             VStack(spacing: 12) {
@@ -199,6 +242,18 @@ struct FocusView: View {
         }
     }
 
+    private func sideButton(_ title: String, alignment: Alignment, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 100, height: 50, alignment: alignment)
+                .padding(alignment == .trailing ? .trailing : .leading, 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+    }
+
     private func stopEarly() {
         Haptics.medium()
         let minutes = focus.stop()
@@ -208,16 +263,10 @@ struct FocusView: View {
 
 // MARK: - Dial
 
+/// Drag round the ring to choose how long.
 struct FocusDial: View {
     let fraction: Double
-    let centerValue: String
-    let centerLabel: String
-    let interactive: Bool
-    var running: Bool = false
     @Binding var minutes: Int
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var breathe = false
 
     var body: some View {
         GeometryReader { geo in
@@ -239,39 +288,23 @@ struct FocusDial: View {
                 handle(size: size, ring: ring)
                 labels(size: size, ring: ring)
                 VStack(spacing: 0) {
-                    Text(centerValue)
+                    Text("\(minutes)")
                         .font(AppFont.display(size * 0.215))
                         .foregroundColor(.white)
                         .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: running))
-                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: centerValue)
-                    Text(centerLabel)
+                        .contentTransition(.numericText())
+                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minutes)
+                    Text("MINS")
                         .font(.system(size: size * 0.074, weight: .medium))
                         .tracking(0.6)
                         .foregroundColor(.white)
                 }
             }
             .frame(width: size, height: size)
-            .background(
-                Circle()
-                    .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
-                                         center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
-                    .frame(width: size * 1.3, height: size * 1.3)
-                    .scaleEffect(breathe ? 1.04 : 0.96)
-                    .opacity(running ? (breathe ? 1 : 0.55) : 0)
-                    .animation(running && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
-                    .animation(.easeInOut(duration: 0.5), value: running)
-                    .allowsHitTesting(false)
-            )
             .contentShape(Circle())
-            .onAppear { breathe = running }
-            .onChange(of: running) { on in breathe = on }
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard interactive else { return }
-                        update(at: value.location, size: size)
-                    }
+                    .onChanged { value in update(at: value.location, size: size) }
             )
             .animation(.easeOut(duration: 0.15), value: fraction)
         }
@@ -285,7 +318,7 @@ struct FocusDial: View {
             .foregroundColor(Color(hex: 0x5A47B8))
             .rotationEffect(.radians(Double(angle) - .pi / 2))
             .offset(x: sin(angle) * radius, y: -cos(angle) * radius)
-            .opacity(interactive && fraction > 0.04 ? 1 : 0)
+            .opacity(fraction > 0.04 ? 1 : 0)
     }
 
     private func labels(size: CGFloat, ring: CGFloat) -> some View {
@@ -317,6 +350,66 @@ struct FocusDial: View {
             minutes = value
             Haptics.selection()
         }
+    }
+}
+
+/// A running session: the ring fills as time passes, round what you're focusing on.
+struct FocusRing: View {
+    let fraction: Double
+    let emoji: String
+    let color: Color
+    /// Paused: the colours fade and the glow stops.
+    let resting: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breathe = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let ring = size * 0.149
+            let done = min(1, max(0, fraction))
+            ZStack {
+                Circle()
+                    .strokeBorder(Color(hex: 0x33294F), lineWidth: ring)
+                Circle()
+                    .fill(color)
+                    .padding(ring)
+                Text(emoji)
+                    .font(.system(size: size * 0.27))
+                    .opacity(resting ? 0.75 : 1)
+                Circle()
+                    .trim(from: 0, to: CGFloat(max(0.001, done)))
+                    .stroke(Theme.arc, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(ring / 2)
+                // The tip of the ring points the way it's going.
+                Image(systemName: "arrow.right")
+                    .font(.system(size: ring * 0.36, weight: .semibold))
+                    .foregroundColor(Color(hex: 0x4B38A6))
+                    .offset(y: -(size - ring) / 2)
+                    .rotationEffect(.degrees(done * 360))
+            }
+            .frame(width: size, height: size)
+            .saturation(resting ? 0.55 : 1)
+            .background(
+                Circle()
+                    .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
+                                         center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
+                    .frame(width: size * 1.3, height: size * 1.3)
+                    .scaleEffect(breathe ? 1.04 : 0.96)
+                    .opacity(resting ? 0 : (breathe ? 1 : 0.55))
+                    .animation(!resting && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
+                    .animation(.easeInOut(duration: 0.5), value: resting)
+                    .allowsHitTesting(false)
+            )
+            .animation(.linear(duration: 0.5), value: done)
+            .animation(.easeInOut(duration: 0.3), value: resting)
+            .onAppear { breathe = !resting }
+            .onChange(of: resting) { on in breathe = !on }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(Int(min(1, max(0, fraction)) * 100)) percent done")
     }
 }
 
@@ -381,23 +474,6 @@ struct FocusButton: View {
             .padding(.horizontal, 30)
             .frame(height: 48)
             .background(Capsule().fill(Color(hex: 0x2F2929)))
-        }
-        .buttonStyle(PressableStyle())
-    }
-}
-
-struct SmallRoundButton: View {
-    let icon: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.white)
-                .frame(width: 48, height: 48)
-                .contentShape(Circle())
-                .liquidGlass(in: Circle())
         }
         .buttonStyle(PressableStyle())
     }

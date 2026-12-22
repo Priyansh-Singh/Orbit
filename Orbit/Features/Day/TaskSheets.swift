@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Task detail (do the task: steps, done, skip, focus)
+// MARK: - Task card (what it is, when it is, and what you can do with it)
 
 struct TaskDetailSheet: View {
     @EnvironmentObject var store: AppStore
@@ -9,111 +9,209 @@ struct TaskDetailSheet: View {
     let taskId: UUID
     let date: Date
     var onCelebrate: () -> Void
-    var onFocus: (PlanTask) -> Void
+    var onStart: (PlanTask) -> Void
 
+    /// The task as last seen, so the card doesn't go blank while it slides away after a move or delete.
+    @State private var last: PlanTask?
     @State private var editing: EditorContext?
+    @State private var rescheduling = false
     @State private var newStep = ""
-    @State private var confirmDelete = false
     @FocusState private var stepFocused: Bool
 
     var body: some View {
         Group {
-            if let task = store.task(withId: taskId) {
+            if let task = store.task(withId: taskId) ?? last {
                 content(task)
+                    .presentationDetents([.height(height(for: task)), .large])
+                    .presentationBackground { TintedSheet(color: Pastel.of(task.color).color) }
             } else {
                 Color.clear.onAppear { dismiss() }
             }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.sheet)
-        .presentationCornerRadius(32)
+        .onAppear {
+            last = store.task(withId: taskId)
+            if Demo.name == "reschedule" { rescheduling = true }
+        }
+        .onChange(of: store.task(withId: taskId)) { task in
+            if let task = task { last = task } else { dismiss() }
+        }
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(GlassSupport.isLiquid ? nil : 36)
         .sheet(item: $editing) { ctx in
-            TaskEditor(task: ctx.task, isNew: false, date: ctx.date)
+            TaskEditor(context: ctx)
                 .environmentObject(store)
         }
+        .sheet(isPresented: $rescheduling) {
+            RescheduleSheet(date: date, repeating: store.task(withId: taskId)?.isRepeating ?? false) { day in
+                guard let task = store.task(withId: taskId) else { return }
+                Haptics.success()
+                store.move(task, from: date, to: day)
+                rescheduling = false
+                dismiss()
+            }
+        }
+    }
+
+    /// Tall enough for the buttons, plus the steps if there are any.
+    private func height(for task: PlanTask) -> CGFloat {
+        let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
+        return min(740, 604 + steps)
     }
 
     private func content(_ task: PlanTask) -> some View {
         let status = store.status(of: task, on: date)
         return ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                headerBlock(task)
-                actions(task, status: status)
+            VStack(spacing: 0) {
+                topBar(task)
+                emblem(task, status: status)
+                    .padding(.top, 4)
+                Text(task.title)
+                    .font(AppFont.display(29))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
                     .padding(.top, 18)
-                stepsBlock(task)
-                    .padding(.top, 24)
+                infoCard(task)
+                    .padding(.top, 22)
+                actions(task, status: status)
+                    .padding(.top, 12)
+                if !task.subtasks.isEmpty {
+                    stepsCard(task)
+                        .padding(.top, 12)
+                }
                 if !task.notes.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        FieldLabel(text: "Notes")
+                    MenuCard(padding: 18) {
                         Text(task.notes)
                             .font(.system(size: 15.5))
-                            .foregroundColor(.white.opacity(0.9))
+                            .foregroundColor(.white.opacity(0.92))
+                            .textSelection(.enabled)
                     }
-                    .padding(.top, 22)
+                    .padding(.top, 12)
+                }
+                if task.subtasks.isEmpty {
+                    stepField(task)
+                        .padding(.top, 14)
                 }
                 Color.clear.frame(height: 30)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
         }
         .scrollDismissesKeyboard(.interactively)
-        .confirmationDialog("Delete this task?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            if task.isRepeating {
-                Button("Remove from this day only") {
-                    store.delete(task, onlyOn: date)
-                    dismiss()
-                }
-                Button("Delete from every day", role: .destructive) {
-                    store.delete(task, onlyOn: nil)
-                    dismiss()
-                }
-            } else {
-                Button("Delete", role: .destructive) {
-                    store.delete(task, onlyOn: nil)
-                    dismiss()
-                }
+    }
+
+    private func topBar(_ task: PlanTask) -> some View {
+        HStack {
+            Button {
+                Haptics.light()
+                editing = EditorContext(task: task, isNew: false, date: date)
+            } label: {
+                Text("Edit")
+                    .font(.system(size: 16.5, weight: .medium))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 19)
+                    .frame(height: 46)
+                    .contentShape(Capsule())
+                    .liquidGlass(in: Capsule())
             }
+            .buttonStyle(PressableStyle())
+            Spacer()
+            CircleIconButton(systemName: "chevron.down", size: 46) { dismiss() }
+                .accessibilityLabel("Close")
         }
     }
 
-    private func headerBlock(_ task: PlanTask) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 52)
-                Spacer()
-                CircleIconButton(systemName: "pencil", size: 38) {
-                    editing = EditorContext(task: task, isNew: false, date: date)
-                }
-                CircleIconButton(systemName: "trash", size: 38) {
-                    confirmDelete = true
+    private func emblem(_ task: PlanTask, status: TaskStatus?) -> some View {
+        Text(task.emoji)
+            .font(.system(size: 44))
+            .frame(width: 112, height: 112)
+            .background(Circle().fill(Pastel.of(task.color).color))
+            .overlay(alignment: .bottomTrailing) {
+                if status != nil {
+                    CheckCircle(status: status, size: 30)
+                        .padding(3)
+                        .background(Circle().fill(Theme.sheet))
+                        .offset(x: 2, y: 2)
+                        .transition(.scale.combined(with: .opacity))
                 }
             }
-            Text(task.title)
-                .font(AppFont.display(26))
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: status)
+            .accessibilityHidden(true)
+    }
+
+    private func infoCard(_ task: PlanTask) -> some View {
+        MenuCard(padding: 19) {
+            Text(Day.fullTitle(date))
+                .font(.system(size: 16.5, weight: .semibold))
                 .foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
-                Pill(tod: task.timeOfDay)
-                Text(metaLine(task))
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundColor(Theme.secondaryText)
-                    .lineLimit(1)
-            }
+            infoLine(task.timeOfDay.icon, whenLine(task))
+                .padding(.top, 9)
+            MenuDivider()
+                .padding(.vertical, 14)
+            infoLine("repeat", task.repeatSentence)
         }
     }
 
-    private func metaLine(_ task: PlanTask) -> String {
-        var parts: [String] = []
+    private func infoLine(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13.5, weight: .medium))
+                .frame(width: 19)
+            Text(text)
+                .font(.system(size: 15.5))
+        }
+        .foregroundColor(Color(hex: 0xC9C9CF))
+    }
+
+    private func whenLine(_ task: PlanTask) -> String {
+        var parts = [task.timeOfDay.label]
         if let start = task.startMinute { parts.append(Day.timeString(start)) }
-        parts.append(Day.duration(task.minutes))
-        parts.append(task.repeatSummary)
+        parts.append(Day.longDuration(task.minutes))
         return parts.joined(separator: " · ")
     }
 
     private func actions(_ task: PlanTask, status: TaskStatus?) -> some View {
-        HStack(spacing: 10) {
-            ActionCapsule(title: status == .done ? "Undo" : "Done", icon: "checkmark", fill: .white, foreground: .black) {
+        VStack(spacing: 11) {
+            HStack(spacing: 11) {
+                Menu {
+                    ForEach(store.lists) { list in
+                        Button("\(list.emoji) \(list.name)") {
+                            Haptics.success()
+                            store.moveToList(task, from: date, list: list.id)
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    ActionPill(title: "Move to list", icon: "tray")
+                }
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onStart(task) }
+                } label: {
+                    ActionPill(title: "Start task", icon: "play.circle")
+                }
+                .buttonStyle(PressableStyle())
+            }
+            HStack(spacing: 11) {
+                Button {
+                    Haptics.medium()
+                    store.toggleSkip(task, on: date)
+                    if status != .skipped { dismiss() }
+                } label: {
+                    ActionPill(title: status == .skipped ? "Don't skip" : "Skip task", icon: status == .skipped ? "arrow.uturn.backward.circle" : "xmark.circle")
+                }
+                .buttonStyle(PressableStyle())
+                Button {
+                    Haptics.light()
+                    rescheduling = true
+                } label: {
+                    ActionPill(title: "Reschedule", icon: "calendar")
+                }
+                .buttonStyle(PressableStyle())
+            }
+            Button {
                 if store.toggleDone(task, on: date) {
                     Haptics.success()
                     onCelebrate()
@@ -121,77 +219,78 @@ struct TaskDetailSheet: View {
                 } else {
                     Haptics.light()
                 }
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: status == .done ? "arrow.uturn.backward" : "checkmark").font(.system(size: 15, weight: .bold))
+                    Text(status == .done ? "Not done yet" : "Done").font(.system(size: 16, weight: .semibold))
+                }
+                .foregroundColor(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 50)
+                .background(Capsule().fill(Color.white))
             }
-            ActionCapsule(title: status == .skipped ? "Unskip" : "Skip", icon: "forward.fill", fill: Theme.elevated, foreground: .white) {
-                Haptics.medium()
-                store.toggleSkip(task, on: date)
-            }
-            ActionCapsule(title: "Focus", icon: "timer", fill: Theme.button, foreground: .white) {
-                dismiss()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onFocus(task) }
-            }
+            .buttonStyle(PressableStyle())
         }
     }
 
-    private func stepsBlock(_ task: PlanTask) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func stepsCard(_ task: PlanTask) -> some View {
+        let done = task.subtasks.filter { store.isSubtaskDone($0, of: task, on: date) }.count
+        return MenuCard(padding: 16) {
             HStack {
-                FieldLabel(text: "Tiny steps")
+                Text("Tiny steps")
+                    .font(.system(size: 16.5, weight: .medium))
+                    .foregroundColor(.white)
                 Spacer()
-                if !task.subtasks.isEmpty {
-                    let done = task.subtasks.filter { store.isSubtaskDone($0, of: task, on: date) }.count
-                    Text("\(done)/\(task.subtasks.count)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.secondaryText)
-                        .contentTransition(.numericText())
-                        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: done)
-                }
+                Text("\(done)/\(task.subtasks.count)")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.secondaryText)
+                    .contentTransition(.numericText())
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: done)
             }
-            if task.subtasks.isEmpty {
-                Text("Feeling stuck? Break it into steps so small they feel easy.")
-                    .font(.system(size: 14))
-                    .foregroundColor(Theme.tertiaryText)
-            }
-            ForEach(task.subtasks) { sub in
-                let isDone = store.isSubtaskDone(sub, of: task, on: date)
+            .padding(.bottom, 4)
+            ForEach(task.subtasks) { step in
+                let isDone = store.isSubtaskDone(step, of: task, on: date)
                 Button {
                     Haptics.selection()
-                    store.toggleSubtask(sub, of: task, on: date)
+                    store.toggleSubtask(step, of: task, on: date)
                 } label: {
                     HStack(spacing: 11) {
                         CheckCircle(status: isDone ? .done : nil, size: 20)
-                        Text(sub.title)
-                            .font(.system(size: 15))
+                        Text(step.title)
+                            .font(.system(size: 15.5))
                             .strikethrough(isDone, color: Theme.secondaryText)
                             .foregroundColor(isDone ? Theme.secondaryText : .white)
                             .multilineTextAlignment(.leading)
                         Spacer()
                     }
-                    .padding(.horizontal, 13)
                     .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(.plain)
             }
-            HStack(spacing: 11) {
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(Theme.hint)
-                TextField("", text: $newStep, prompt: Text("Add a tiny step").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-                    .focused($stepFocused)
-                    .submitLabel(.next)
-                    .onSubmit { addStep(to: task) }
-            }
-            .padding(.horizontal, 13)
-            .frame(height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
-            )
+            stepField(task)
+                .padding(.top, 6)
         }
+    }
+
+    private func stepField(_ task: PlanTask) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: "plus")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundColor(Theme.hint)
+            TextField("", text: $newStep, prompt: Text(task.subtasks.isEmpty ? "Feeling stuck? Add a tiny first step" : "Add a tiny step").foregroundColor(Theme.tertiaryText))
+                .font(.system(size: 15.5))
+                .foregroundColor(.white)
+                .focused($stepFocused)
+                .submitLabel(.next)
+                .onSubmit { addStep(to: task) }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
+        )
     }
 
     private func addStep(to task: PlanTask) {
@@ -205,47 +304,235 @@ struct TaskDetailSheet: View {
     }
 }
 
-struct ActionCapsule: View {
-    let title: String
-    let icon: String
-    let fill: Color
-    let foreground: Color
-    let action: () -> Void
+// MARK: - Reschedule
+
+struct RescheduleSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let date: Date
+    let repeating: Bool
+    var onPick: (Date) -> Void
+
+    @State private var day: Date
+
+    init(date: Date, repeating: Bool, onPick: @escaping (Date) -> Void) {
+        self.date = date
+        self.repeating = repeating
+        self.onPick = onPick
+        _day = State(initialValue: Day.add(1, to: date))
+    }
+
+    private var quickDays: [Date] {
+        let today = Date()
+        let nextWeek = Day.add(7, to: Day.startOfWeek(today))
+        var seen: Set<String> = [Day.key(date)]
+        return [today, Day.add(1, to: today), Day.add(2, to: today), nextWeek].filter { seen.insert(Day.key($0)).inserted }
+    }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12.5, weight: .bold))
-                Text(title).font(.system(size: 15, weight: .semibold))
+        VStack(spacing: 0) {
+            SheetHeader(title: "Reschedule", canSave: !Day.same(day, date), onClose: { dismiss() }, onSave: { onPick(day) })
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(quickDays, id: \.self) { d in
+                        Button {
+                            Haptics.selection()
+                            onPick(d)
+                        } label: {
+                            SelectCapsule(title: Day.shortTitle(d), selected: false)
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 4)
             }
-            .foregroundColor(foreground)
-            .frame(maxWidth: .infinity)
-            .frame(height: 42)
-            .background(Capsule().fill(fill))
+            MenuCard(padding: 10) {
+                DatePicker("Day", selection: $day, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .tint(Theme.accent)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            if repeating {
+                Text("Only this day's one moves. The routine stays.")
+                    .font(.system(size: 13.5))
+                    .foregroundColor(Theme.secondaryText)
+                    .padding(.top, 12)
+            }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(PressableStyle())
+        .presentationDetents([.height(540), .large])
+        .presentationBackground(Theme.sheet)
+        .presentationCornerRadius(GlassSupport.isLiquid ? nil : 36)
     }
 }
 
-// MARK: - Task editor (create / edit)
+// MARK: - Add or edit (a task on a day, or an item on a list)
+
+/// Everything the add page can hold, whichever of the two it ends up as.
+struct EntryDraft {
+    enum Place: Hashable {
+        case day
+        case list(UUID)
+    }
+    enum Source {
+        case new
+        case task(PlanTask)
+        case item(TodoItem, UUID)
+    }
+
+    var source: Source = .new
+    var place: Place = .day
+    var title = ""
+    var emoji = "✨"
+    var emojiTouched = false
+    var color: Int = Pastel.allCases.randomElement()?.rawValue ?? 0
+    /// Nothing until it's chosen: then a task's length is guessed from its title, and an item has none.
+    var minutes: Int?
+    var notes = ""
+    var steps: [Subtask] = []
+    // On a day
+    var day = Date()
+    var timeOfDay: TimeOfDay = .anytime
+    var startMinute: Int?
+    var repeatDays: [Int] = []
+    // On a list
+    var priority: Priority = .none
+
+    init(day: Date, timeOfDay: TimeOfDay = .anytime) {
+        self.day = day
+        self.timeOfDay = timeOfDay
+    }
+
+    init(list: UUID, priority: Priority) {
+        place = .list(list)
+        self.priority = priority
+    }
+
+    init(task: PlanTask, on date: Date) {
+        source = .task(task)
+        title = task.title
+        emoji = task.emoji
+        emojiTouched = true
+        color = task.color
+        minutes = task.minutes
+        notes = task.notes
+        steps = task.subtasks
+        day = date
+        timeOfDay = task.timeOfDay
+        startMinute = task.startMinute
+        repeatDays = task.repeatDays
+    }
+
+    init(item: TodoItem, in list: UUID) {
+        source = .item(item, list)
+        place = .list(list)
+        title = item.title
+        emoji = item.emoji
+        emojiTouched = true
+        minutes = item.minutes
+        notes = item.notes ?? ""
+        steps = item.subtasks ?? []
+        priority = item.priority
+    }
+
+    var isNew: Bool {
+        if case .new = source { return true }
+        return false
+    }
+    /// The task this started from, if it already repeats.
+    var wasRepeating: Bool {
+        if case .task(let task) = source { return task.isRepeating }
+        return false
+    }
+    var cleanTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var taskMinutes: Int { minutes ?? EmojiGuesser.minutes(for: title) }
+
+    /// The draft as a task, keeping whatever the page doesn't show.
+    func task() -> PlanTask {
+        let key = Day.key(day)
+        var t: PlanTask
+        if case .task(let old) = source { t = old } else {
+            t = PlanTask(title: "", emoji: "", color: color, minutes: 15, timeOfDay: timeOfDay, date: key, startDate: key)
+        }
+        t.title = cleanTitle
+        t.emoji = emoji
+        t.color = color
+        t.minutes = taskMinutes
+        t.notes = notes
+        t.subtasks = steps
+        t.startMinute = startMinute
+        t.timeOfDay = startMinute.map { TimeOfDay.from(minute: $0) } ?? timeOfDay
+        t.repeatDays = repeatDays
+        if repeatDays.isEmpty {
+            t.date = key
+        } else {
+            t.date = nil
+            if !wasRepeating { t.startDate = key }
+        }
+        return t
+    }
+
+    /// The draft as a list item.
+    func item() -> TodoItem {
+        var i: TodoItem
+        if case .item(let old, _) = source { i = old } else { i = TodoItem(title: "", emoji: "") }
+        i.title = cleanTitle
+        i.emoji = emoji
+        i.priority = priority
+        i.minutes = minutes
+        i.notes = notes.isEmpty ? nil : notes
+        i.subtasks = steps.isEmpty ? nil : steps
+        return i
+    }
+}
+
+extension AppStore {
+    func save(_ draft: EntryDraft) {
+        switch (draft.source, draft.place) {
+        case (.new, .day):
+            add(draft.task())
+        case (.new, .list(let list)):
+            addItem(draft.item(), to: list)
+        case (.task, .day):
+            update(draft.task())
+        case (.task(let old), .list(let list)):
+            addItem(draft.item(), to: list)
+            delete(old, onlyOn: nil)
+        case (.item(_, let from), .list(let list)):
+            updateItem(draft.item(), from: from, to: list)
+        case (.item(let old, let from), .day):
+            add(draft.task())
+            deleteItem(old.id, in: from)
+        }
+    }
+}
+
+struct EditorContext: Identifiable {
+    let id = UUID()
+    var draft: EntryDraft
+
+    init(draft: EntryDraft) { self.draft = draft }
+    init(task: PlanTask, isNew: Bool, date: Date) { draft = EntryDraft(task: task, on: date) }
+}
 
 struct TaskEditor: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
-    let isNew: Bool
-    let date: Date
-    private let originalRepeating: Bool
+    private enum Row { case look, day, time, duration, repeats }
+
+    private let original: EntryDraft
+    private let onDate: Date
     private let durations = [5, 10, 15, 20, 30, 45, 60, 90, 120]
 
-    @State private var task: PlanTask
-    @State private var hasTime: Bool
-    @State private var time: Date
-    @State private var repeatMode: RepeatMode
+    @State private var draft: EntryDraft
+    @State private var open: Row?
     @State private var customDays: Set<Int>
-    @State private var emojiTouched: Bool
-    @State private var showEmojis = false
+    @State private var repeatMode: RepeatMode
     @State private var newStep = ""
+    @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
 
     enum RepeatMode: String, CaseIterable, Identifiable {
@@ -258,7 +545,7 @@ struct TaskEditor: View {
             case .daily: return "Every day"
             case .weekdays: return "Weekdays"
             case .weekends: return "Weekends"
-            case .custom: return "Custom"
+            case .custom: return "Some days"
             }
         }
 
@@ -272,371 +559,467 @@ struct TaskEditor: View {
         }
     }
 
-    init(task: PlanTask, isNew: Bool, date: Date) {
-        self.isNew = isNew
-        self.date = date
-        self.originalRepeating = task.isRepeating
-        _task = State(initialValue: task)
-        _hasTime = State(initialValue: task.startMinute != nil)
-        _time = State(initialValue: Day.date(date, minute: task.startMinute ?? task.timeOfDay.defaultStartMinute))
-        _repeatMode = State(initialValue: RepeatMode.from(task.repeatDays))
-        _customDays = State(initialValue: Set(task.repeatDays.isEmpty ? [Day.weekday(date)] : task.repeatDays))
-        _emojiTouched = State(initialValue: !isNew)
+    init(context: EditorContext) {
+        let d = context.draft
+        original = d
+        onDate = d.day
+        _draft = State(initialValue: d)
+        _repeatMode = State(initialValue: RepeatMode.from(d.repeatDays))
+        _customDays = State(initialValue: Set(d.repeatDays.isEmpty ? [Day.weekday(d.day)] : d.repeatDays))
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            topBar
+            SheetHeader(title: draft.isNew ? "Add task" : "Edit task", canSave: !draft.cleanTitle.isEmpty, onClose: { dismiss() }, onSave: save)
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    titleBlock
-                    if showEmojis { emojiGrid }
-                    whenBlock
-                    durationBlock
-                    repeatBlock
-                    colorBlock
-                    stepsBlock
-                    notesBlock
+                VStack(spacing: 13) {
+                    titleCard
+                    detailsCard
+                    stepsCard
+                    notesCard
+                    if !draft.isNew { deleteButton }
                     Color.clear.frame(height: 24)
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 10)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Theme.sheet.ignoresSafeArea())
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Theme.sheet)
         .onAppear {
-            if isNew {
+            if draft.isNew && draft.title.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { titleFocused = true }
             }
         }
-        .onChange(of: task.title) { value in
-            if !emojiTouched {
-                task.emoji = EmojiGuesser.emoji(for: value, fallback: "✨")
-            }
-        }
-        .onChange(of: time) { value in
-            if hasTime { task.timeOfDay = TimeOfDay.from(minute: Day.minuteOfDay(value)) }
-        }
-        .onChange(of: hasTime) { on in
-            if on { task.timeOfDay = TimeOfDay.from(minute: Day.minuteOfDay(time)) }
+        .onChange(of: draft.title) { value in
+            if !draft.emojiTouched { draft.emoji = EmojiGuesser.emoji(for: value, fallback: "✨") }
         }
     }
 
-    private var canSave: Bool {
-        !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private func toggle(_ row: Row) {
+        titleFocused = false
+        open = open == row ? nil : row
     }
 
-    private var topBar: some View {
-        HStack {
-            Button("Cancel") { dismiss() }
-                .font(.system(size: 16))
-                .foregroundColor(Theme.secondaryText)
-            Spacer()
-            Text(isNew ? "New task" : "Edit task")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
-            Spacer()
-            Button("Save") { save() }
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(canSave ? Theme.hint : Theme.tertiaryText)
-                .disabled(!canSave)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 20)
-        .padding(.bottom, 10)
-    }
+    // MARK: Title, emoji and colour
 
-    private var titleBlock: some View {
-        HStack(spacing: 14) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { showEmojis.toggle() }
-            } label: {
-                EmojiBadge(emoji: task.emoji, color: Pastel.of(task.color).color, size: 50)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "pencil.circle.fill")
-                            .font(.system(size: 17))
-                            .foregroundStyle(Color.white, Theme.button)
-                            .offset(x: 4, y: 4)
+    private var titleCard: some View {
+        MenuCard {
+            HStack(spacing: 12) {
+                TextField("", text: $draft.title, prompt: Text("What's the task?").foregroundColor(Theme.tertiaryText), axis: .vertical)
+                    .font(AppFont.display(21))
+                    .foregroundColor(.white)
+                    .lineLimit(1...3)
+                    .focused($titleFocused)
+                    .submitLabel(.done)
+                    .onChange(of: draft.title) { value in
+                        // Return means done here, not a new line.
+                        if value.contains("\n") {
+                            draft.title = value.replacingOccurrences(of: "\n", with: "")
+                            titleFocused = false
+                        }
                     }
-            }
-            .buttonStyle(PressableStyle())
-            TextField("", text: $task.title, prompt: Text("What do you need to do?").foregroundColor(Theme.tertiaryText))
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundColor(.white)
-                .focused($titleFocused)
-                .submitLabel(.done)
-                .onSubmit { titleFocused = false }
-        }
-    }
-
-    private var emojiGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
-            ForEach(Catalog.emojiChoices, id: \.self) { emoji in
                 Button {
                     Haptics.selection()
-                    task.emoji = emoji
-                    emojiTouched = true
-                    withAnimation(.easeInOut(duration: 0.2)) { showEmojis = false }
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { toggle(.look) }
                 } label: {
-                    Text(emoji)
-                        .font(.system(size: 22))
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(task.emoji == emoji ? Theme.chipSelected : Color.clear))
+                    EmojiBadge(emoji: draft.emoji, color: Pastel.of(draft.color).color, size: 44)
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 21, height: 21)
+                                .background(Circle().fill(open == .look ? Theme.accent : Color(hex: 0x3A3A40)))
+                                .overlay(Circle().stroke(Theme.menuCard, lineWidth: 2))
+                                .offset(x: 5, y: 4)
+                        }
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Emoji and colour")
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 17)
+            .padding(.vertical, 12)
+            .frame(minHeight: 68)
+            if open == .look {
+                VStack(spacing: 14) {
+                    if draft.place == .day { colors }
+                    emojis
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private var colors: some View {
+        HStack(spacing: 0) {
+            ForEach(Pastel.allCases) { pastel in
+                Button {
+                    Haptics.selection()
+                    draft.color = pastel.rawValue
+                } label: {
+                    Circle()
+                        .fill(pastel.color)
+                        .frame(width: 24, height: 24)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white, lineWidth: draft.color == pastel.rawValue ? 2.2 : 0)
+                                .padding(-3.5)
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
     }
 
-    private var whenBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FieldLabel(text: "When")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+    private var emojis: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
+            ForEach(Catalog.emojiChoices, id: \.self) { emoji in
+                Button {
+                    Haptics.selection()
+                    draft.emoji = emoji
+                    draft.emojiTouched = true
+                } label: {
+                    Text(emoji)
+                        .font(.system(size: 22))
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(draft.emoji == emoji ? Theme.chipSelected : Color.clear))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    // MARK: Where, when and how long
+
+    private var detailsCard: some View {
+        MenuCard {
+            if !original.wasRepeating {
+                placeRow
+                MenuDivider()
+            }
+            if draft.place == .day {
+                if repeatMode == .once || !original.wasRepeating {
+                    dayRow
+                    MenuDivider()
+                }
+                timeRow
+                MenuDivider()
+                durationRow
+                MenuDivider()
+                repeatRow
+            } else {
+                priorityRow
+                MenuDivider()
+                durationRow
+            }
+        }
+    }
+
+    private var placeName: String {
+        if case .list(let id) = draft.place { return store.list(withId: id)?.name ?? "To-do" }
+        return "My day"
+    }
+
+    private var placeRow: some View {
+        MenuRowLabel(title: "Where") {
+            Menu {
+                Button { choose(.day) } label: { Label("My day", systemImage: draft.place == .day ? "checkmark" : "calendar") }
+                Divider()
+                ForEach(store.lists) { list in
+                    Button { choose(.list(list.id)) } label: {
+                        if draft.place == .list(list.id) { Label(list.name, systemImage: "checkmark") } else { Text("\(list.emoji) \(list.name)") }
+                    }
+                }
+            } label: {
+                ValuePill(text: placeName)
+            }
+            .accessibilityLabel("Where, \(placeName)")
+        }
+    }
+
+    private func choose(_ place: EntryDraft.Place) {
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            open = nil
+            draft.place = place
+        }
+    }
+
+    private var priorityRow: some View {
+        MenuRowLabel(title: "Priority") {
+            Menu {
+                ForEach(Priority.allCases) { p in
+                    Button {
+                        Haptics.selection()
+                        draft.priority = p
+                    } label: {
+                        Label(p.name, systemImage: draft.priority == p ? "checkmark" : (p.symbol ?? "minus"))
+                    }
+                }
+            } label: {
+                ValuePill(text: draft.priority.name)
+            }
+            .accessibilityLabel("Priority, \(draft.priority.name)")
+        }
+    }
+
+    private var dayRow: some View {
+        MenuRow(title: repeatMode == .once ? "Day" : "Starts", icon: "calendar", value: Day.shortTitle(draft.day), open: open == .day) { toggle(.day) } choices: {
+            DatePicker("Day", selection: $draft.day, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .tint(Theme.accent)
+        }
+    }
+
+    private var timeRow: some View {
+        MenuRow(title: "Time",
+                icon: draft.startMinute == nil ? draft.timeOfDay.icon : "clock",
+                value: draft.startMinute.map { Day.timeString($0) } ?? draft.timeOfDay.label,
+                open: open == .time) { toggle(.time) } choices: {
+            VStack(alignment: .leading, spacing: 14) {
+                FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(TimeOfDay.allCases) { tod in
                         Button {
                             Haptics.selection()
                             pick(tod)
                         } label: {
-                            Pill(tod: tod)
-                                .opacity(task.timeOfDay == tod ? 1 : 0.45)
-                                .overlay(Capsule().stroke(Color.white.opacity(task.timeOfDay == tod ? 0.85 : 0), lineWidth: 1.5))
+                            SelectCapsule(title: tod.label, selected: draft.timeOfDay == tod)
                         }
                         .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.vertical, 2)
-            }
-            Toggle(isOn: $hasTime.animation(.easeInOut(duration: 0.2))) {
-                Text("Set a start time")
-                    .font(.system(size: 15.5, weight: .medium))
-                    .foregroundColor(.white)
-            }
-            .tint(Theme.accent)
-            if hasTime {
-                DatePicker("Start time", selection: $time, displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.wheel)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 150)
-                    .clipped()
+                Toggle(isOn: Binding(get: { draft.startMinute != nil }, set: { on in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        draft.startMinute = on ? draft.timeOfDay.defaultStartMinute : nil
+                        if let minute = draft.startMinute { draft.timeOfDay = TimeOfDay.from(minute: minute) }
+                    }
+                })) {
+                    Text("Start at an exact time")
+                        .font(.system(size: 15.5))
+                        .foregroundColor(.white)
+                }
+                .tint(Theme.accent)
+                if draft.startMinute != nil {
+                    DatePicker("Start time", selection: startTime, displayedComponents: .hourAndMinute)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 150)
+                        .clipped()
+                }
             }
         }
+    }
+
+    private var startTime: Binding<Date> {
+        Binding(get: { Day.date(onDate, minute: draft.startMinute ?? draft.timeOfDay.defaultStartMinute) },
+                set: { value in
+                    let minute = Day.minuteOfDay(value)
+                    draft.startMinute = minute
+                    draft.timeOfDay = TimeOfDay.from(minute: minute)
+                })
     }
 
     private func pick(_ tod: TimeOfDay) {
-        task.timeOfDay = tod
-        if tod == .anytime {
-            withAnimation(.easeInOut(duration: 0.2)) { hasTime = false }
-        } else if hasTime {
-            time = Day.date(date, minute: tod.defaultStartMinute)
+        withAnimation(.easeInOut(duration: 0.2)) {
+            draft.timeOfDay = tod
+            if tod == .anytime {
+                draft.startMinute = nil
+            } else if draft.startMinute != nil {
+                draft.startMinute = tod.defaultStartMinute
+            }
         }
     }
 
-    private var durationBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                FieldLabel(text: "How long")
-                Spacer()
-                Text(Day.duration(task.minutes))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.white)
-                    .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: task.minutes)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+    private var durationRow: some View {
+        let onList = draft.place != .day
+        let value = onList ? (draft.minutes.map { Day.duration($0) } ?? "Any") : Day.duration(draft.taskMinutes)
+        return MenuRow(title: "Duration", icon: "clock", value: value, open: open == .duration) { toggle(.duration) } choices: {
+            VStack(alignment: .leading, spacing: 14) {
+                FlowLayout(spacing: 8, lineSpacing: 8) {
+                    if onList {
+                        Button {
+                            Haptics.selection()
+                            draft.minutes = nil
+                        } label: {
+                            SelectCapsule(title: "Any", selected: draft.minutes == nil)
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
                     ForEach(durations, id: \.self) { m in
                         Button {
                             Haptics.selection()
-                            task.minutes = m
+                            draft.minutes = m
                         } label: {
-                            SelectCapsule(title: Day.duration(m), selected: task.minutes == m)
+                            SelectCapsule(title: Day.duration(m), selected: (onList ? draft.minutes : draft.taskMinutes) == m)
                         }
                         .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.vertical, 2)
-            }
-            Stepper(value: $task.minutes, in: 1...600, step: 5) {
-                Text("Fine-tune")
-                    .font(.system(size: 14))
-                    .foregroundColor(Theme.secondaryText)
+                if !onList || draft.minutes != nil {
+                    Stepper(value: Binding(get: { draft.taskMinutes }, set: { draft.minutes = $0 }), in: 1...600, step: 5) {
+                        Text("Fine-tune")
+                            .font(.system(size: 15.5))
+                            .foregroundColor(Theme.secondaryText)
+                    }
+                }
             }
         }
     }
 
-    private var repeatBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FieldLabel(text: "Repeat")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+    private var repeatRow: some View {
+        MenuRow(title: "Repeat", icon: "repeat", value: repeatValue, open: open == .repeats) { toggle(.repeats) } choices: {
+            VStack(alignment: .leading, spacing: 14) {
+                FlowLayout(spacing: 8, lineSpacing: 8) {
                     ForEach(RepeatMode.allCases) { mode in
                         Button {
                             Haptics.selection()
-                            withAnimation(.easeInOut(duration: 0.2)) { repeatMode = mode }
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                repeatMode = mode
+                                applyRepeat()
+                            }
                         } label: {
                             SelectCapsule(title: mode.title, selected: repeatMode == mode)
                         }
                         .buttonStyle(PressableStyle())
                     }
                 }
-                .padding(.vertical, 2)
-            }
-            if repeatMode == .custom {
-                HStack(spacing: 8) {
-                    ForEach(1...7, id: \.self) { weekday in
-                        Button {
-                            Haptics.selection()
-                            if customDays.contains(weekday) {
-                                if customDays.count > 1 { customDays.remove(weekday) }
-                            } else {
-                                customDays.insert(weekday)
+                if repeatMode == .custom {
+                    HStack(spacing: 0) {
+                        ForEach(1...7, id: \.self) { weekday in
+                            Button {
+                                Haptics.selection()
+                                if customDays.contains(weekday) {
+                                    if customDays.count > 1 { customDays.remove(weekday) }
+                                } else {
+                                    customDays.insert(weekday)
+                                }
+                                applyRepeat()
+                            } label: {
+                                Text(Calendar.current.veryShortWeekdaySymbols[weekday - 1])
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 36, height: 36)
+                                    .background(Circle().fill(customDays.contains(weekday) ? Theme.chipSelected : Theme.chip))
+                                    .overlay(Circle().stroke(customDays.contains(weekday) ? Theme.hint : Theme.chipBorder, lineWidth: 1))
+                                    .frame(maxWidth: .infinity)
                             }
-                        } label: {
-                            Text(Calendar.current.veryShortWeekdaySymbols[weekday - 1])
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundColor(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Circle().fill(customDays.contains(weekday) ? Theme.chipSelected : Theme.chip))
-                                .overlay(Circle().stroke(customDays.contains(weekday) ? Theme.hint : Theme.chipBorder, lineWidth: 1))
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Calendar.current.weekdaySymbols[weekday - 1])
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
         }
     }
 
-    private var colorBlock: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            FieldLabel(text: "Color")
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Pastel.allCases) { pastel in
-                    Button {
-                        Haptics.selection()
-                        task.color = pastel.rawValue
-                    } label: {
-                        Circle()
-                            .fill(pastel.color)
-                            .frame(width: 26, height: 26)
-                            .overlay(
-                                Circle()
-                                    .stroke(Color.white, lineWidth: task.color == pastel.rawValue ? 2.5 : 0)
-                                    .padding(-4)
-                            )
-                            .padding(4)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 2)
-            }
+    private var repeatValue: String {
+        if repeatMode != .custom { return repeatMode.title }
+        let symbols = Calendar.current.shortWeekdaySymbols
+        if customDays.count > 3 { return "\(customDays.count) days a week" }
+        return customDays.sorted().map { symbols[$0 - 1] }.joined(separator: ", ")
+    }
+
+    private func applyRepeat() {
+        switch repeatMode {
+        case .once: draft.repeatDays = []
+        case .daily: draft.repeatDays = [1, 2, 3, 4, 5, 6, 7]
+        case .weekdays: draft.repeatDays = [2, 3, 4, 5, 6]
+        case .weekends: draft.repeatDays = [1, 7]
+        case .custom: draft.repeatDays = customDays.sorted()
         }
     }
 
-    private var stepsBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FieldLabel(text: "Tiny steps")
-            Text("Big task? Break it into small, doable steps.")
-                .font(.system(size: 13))
-                .foregroundColor(Theme.tertiaryText)
-            ForEach(task.subtasks) { sub in
-                HStack(spacing: 11) {
-                    Circle()
-                        .strokeBorder(Theme.secondaryText, lineWidth: 1.5)
-                        .frame(width: 18, height: 18)
-                    Text(sub.title)
-                        .font(.system(size: 15))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { task.subtasks.removeAll { $0.id == sub.id } }
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 18))
-                            .foregroundColor(Theme.tertiaryText)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 13)
-                .frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
-            }
-            HStack(spacing: 11) {
-                Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(Theme.hint)
-                TextField("", text: $newStep, prompt: Text("Add a step").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-                    .submitLabel(.next)
-                    .onSubmit { addStep() }
-            }
-            .padding(.horizontal, 13)
-            .frame(height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1.2, dash: [6, 5]))
-            )
-        }
-    }
+    // MARK: Steps, notes, delete
 
-    private var notesBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FieldLabel(text: "Notes")
-            TextEditor(text: $task.notes)
-                .scrollContentBackground(.hidden)
-                .font(.system(size: 15.5))
+    private var stepsCard: some View {
+        MenuCard(padding: 16) {
+            Text("Tiny steps")
+                .font(.system(size: 16.5, weight: .medium))
                 .foregroundColor(.white)
-                .frame(minHeight: 90)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                .padding(.leading, 2)
+                .padding(.bottom, 12)
+            StepsField(steps: $draft.steps, draft: $newStep)
         }
     }
 
-    private func addStep() {
-        let title = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { return }
-        task.subtasks.append(Subtask(title: title))
-        newStep = ""
+    private var notesCard: some View {
+        MenuCard {
+            ZStack(alignment: .topLeading) {
+                if draft.notes.isEmpty {
+                    Text("Anything to remember?")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.tertiaryText)
+                        .padding(.horizontal, 19)
+                        .padding(.top, 19)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $draft.notes)
+                    .scrollContentBackground(.hidden)
+                    .font(.system(size: 16))
+                    .foregroundColor(.white)
+                    .frame(minHeight: 96)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .accessibilityLabel("Notes")
+            }
+        }
+    }
+
+    private var deleteButton: some View {
+        Button {
+            Haptics.light()
+            confirmDelete = true
+        } label: {
+            Text("Delete task")
+                .font(.system(size: 16.5, weight: .medium))
+                .foregroundColor(Theme.danger)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.menuCard))
+        }
+        .buttonStyle(PressableStyle())
+        .confirmationDialog("Delete this task?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            switch original.source {
+            case .task(let task) where task.isRepeating:
+                Button("Remove from this day only") { remove { store.delete(task, onlyOn: onDate) } }
+                Button("Delete from every day", role: .destructive) { remove { store.delete(task, onlyOn: nil) } }
+            case .task(let task):
+                Button("Delete", role: .destructive) { remove { store.delete(task, onlyOn: nil) } }
+            case .item(let item, let list):
+                Button("Delete", role: .destructive) { remove { store.deleteItem(item.id, in: list) } }
+            case .new:
+                EmptyView()
+            }
+        }
+    }
+
+    private func remove(_ action: () -> Void) {
+        action()
+        dismiss()
     }
 
     private func save() {
-        var t = task
-        t.title = t.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.title.isEmpty else { return }
-        if hasTime {
-            let minute = Day.minuteOfDay(time)
-            t.startMinute = minute
-            t.timeOfDay = TimeOfDay.from(minute: minute)
-        } else {
-            t.startMinute = nil
-        }
-        let days: [Int]
-        switch repeatMode {
-        case .once: days = []
-        case .daily: days = [1, 2, 3, 4, 5, 6, 7]
-        case .weekdays: days = [2, 3, 4, 5, 6]
-        case .weekends: days = [1, 7]
-        case .custom: days = customDays.sorted()
-        }
-        t.repeatDays = days
-        if days.isEmpty {
-            if originalRepeating || t.date == nil { t.date = Day.key(date) }
-        } else {
-            t.date = nil
-            if isNew || !originalRepeating { t.startDate = Day.key(date) }
-        }
-        if isNew { store.add(t) } else { store.update(t) }
+        guard !draft.cleanTitle.isEmpty else { return }
+        // A step that was typed but not added yet still counts.
+        let step = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !step.isEmpty { draft.steps.append(Subtask(title: step)) }
+        store.save(draft)
         Haptics.success()
         dismiss()
     }
+}
+
+extension Priority {
+    var name: String { self == .none ? "No priority" : rawValue.capitalized }
 }

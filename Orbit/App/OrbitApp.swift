@@ -138,8 +138,13 @@ struct MainView: View {
         case .day:
             DayView(selectedDate: $selectedDate,
                     onPlanner: { showPlanner = true },
-                    onFocus: { task in
+                    onFocus: { task, start in
+                        let busy = focus.phase == .running || focus.phase == .paused
+                        // Starting another task ends the one that's running, and its minutes count.
+                        if start && busy && focus.taskId != task.id { store.addFocus(minutes: focus.stop()) }
                         focus.attach(task)
+                        if start && focus.phase == .paused { focus.resume() }
+                        if start && focus.phase != .running { focus.start() }
                         withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
                     },
                     onGoToTab: { t in withAnimation(.easeInOut(duration: 0.25)) { tab = t } })
