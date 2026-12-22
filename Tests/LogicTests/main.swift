@@ -619,7 +619,7 @@ do {
 
     FakeGemini.says = """
     {"tasks":[
-    {"title":" Finish   the report ","emoji":"📄","date":"2026-12-22","time":null,"part":"anytime","minutes":60,"priority":"high","steps":["Open the file","open the file","Write one line",""]},
+    {"title":" Finish   the report ","emoji":"📄","date":"2026-12-22","time":null,"part":"anytime","minutes":60,"priority":"high","steps":["Open the file",{"title":"open the file","minutes":3},{"title":"Write one line","minutes":900},{"title":"Send it","minutes":"x"},""],"tags":["work","#Deep  focus","Work","third"]},
     {"title":"Gym","emoji":"not an emoji","date":"2026-12-22","time":"18:00","part":"morning","minutes":45,"priority":"none","steps":[]},
     {"title":"Do laundry","emoji":"🧺","date":"2026-12-22","time":null,"part":"evening","minutes":9000,"priority":"odd","steps":[]},
     {"title":"Pay rent","emoji":"💳","date":"2027-01-02","time":"25:99","part":"anytime","minutes":5,"priority":"medium","steps":[]},
@@ -629,7 +629,7 @@ do {
     """
     let organized = (try? settle { try await gemini.plan("a mess", mode: .organize, now: now, calendar: cal) }.get()) ?? []
     check(organized.map { $0.title } == ["Finish the report", "Gym", "Do laundry", "Pay rent", "Old thing"], "Gemini: titles are tidied and empty ones dropped")
-    check(organized.first?.steps == ["Open the file", "Write one line"] && organized.first?.priority == .high, "Gemini: steps without doubles")
+    check(organized.first?.steps == [PlannedStep(title: "Open the file"), PlannedStep(title: "Write one line", minutes: 60), PlannedStep(title: "Send it")] && organized.first?.priority == .high, "Gemini: steps without doubles")
     check(organized.dropFirst().first.map { $0.startMinute == 1080 && $0.timeOfDay == .evening && $0.emoji == EmojiGuesser.emoji(for: "Gym") } ?? false, "Gemini: a time decides the part of the day, and a bad emoji is replaced")
     check(organized.map { $0.dayOffset } == [0, 0, 0, 11, 0], "Gemini: dates become days from today, never in the past")
     check(organized[2].minutes == 600 && organized[2].priority == Priority.none && organized[3].startMinute == nil, "Gemini: odd values are kept within reason")
@@ -646,6 +646,20 @@ do {
     let config = sent?["generationConfig"] as? [String: Any]
     check(FakeGemini.asked.map { $0.model } == [models[0]] && config?["responseMimeType"] as? String == "application/json" && config?["responseJsonSchema"] != nil, "Gemini: asks the first model for structured JSON")
     check(((sent?["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]])?.first?["text"] as? String == "call mom", "Gemini: only what was written is sent")
+    check(organized.first?.tags == ["work", "deep focus"] && organized.last?.tags == [], "Gemini: tags are cleaned, two at most")
+
+    FakeGemini.reset()
+    let tagged = (try? settle { try await gemini.plan("a trip", mode: .organize, tags: ["Travel", "Work"], now: now, calendar: cal) }.get()) ?? []
+    let told = ((FakeGemini.asked.last?.body["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    check(told.contains("Use these when you can: \"Travel\", \"Work\".") && instructions.contains("at most one broad one"), "Gemini: it's offered the tags already in use")
+    check(tagged.map { $0.tags } == [["Travel"], ["Travel"], ["family"], []], "Gemini: a tag in use keeps the way it's written")
+
+    FakeGemini.reset()
+    _ = settle { try await gemini.plan("  ", mode: .organize, photo: Data([1, 2, 3]), now: now, calendar: cal) }
+    let shown = (FakeGemini.asked.last?.body["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]] ?? []
+    let picture = shown.last?["inlineData"] as? [String: Any]
+    check(shown.count == 2 && shown[0]["text"] as? String == "Everything is in the photo." && picture?["mimeType"] as? String == "image/jpeg" && picture?["data"] as? String == "AQID", "Gemini: a photo goes along")
+    check(GeminiClient.planInstructions(mode: .organize, now: now, calendar: cal, photo: true).contains("There is a photo too.") && !instructions.contains("photo"), "Gemini: it's told about the photo only when there is one")
 
     FakeGemini.reset()
     FakeGemini.script = [429, 503]
@@ -671,8 +685,11 @@ do {
 
     FakeGemini.reset()
     let steps = (try? settle { try await gemini.steps(for: "Call the dentist", minutes: 10, existing: ["open your notes app"]) }.get()) ?? []
-    check(steps == ["Write down three questions", "Find the clinic's number", "Press call"], "Gemini: suggests steps, without ones the task has")
+    check(steps == [PlannedStep(title: "Write down three questions", minutes: 3), PlannedStep(title: "Find the clinic's number", minutes: 2), PlannedStep(title: "Press call", minutes: 5)], "Gemini: suggests steps, without ones the task has")
 }
+
+check(BrainDumpParser.tidy(photoLines: ["- Buy milk", "□ Call the bank", "O Water plants", "[ ] Post letter", "☑ Old thing", "[x] Done", "✓ Also done", "2. Pay rent", "On time", "-", "  "])
+    == ["Buy milk", "Call the bank", "Water plants", "Post letter", "2. Pay rent", "On time"], "photo: bullets and ticked lines go")
 
 // MARK: Dragging, leftovers and tags (the same cases as tests/arrange.test.ts in the Windows app)
 

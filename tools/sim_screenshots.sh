@@ -48,7 +48,7 @@ for s in $SCREENS; do
   look=${s%%:*}; screen=${s##*:}; extra=()
   if [ "$look" = light ]; then extra=(-demoTheme light); elif [ "$look" != "$screen" ]; then extra=(-demoFont "$look"); fi
   s=${s/:/-}
-  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" "${extra[@]}" > "$OUT/logs/$s.txt" 2>&1 &
+  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" ${extra[@]+"${extra[@]}"} > "$OUT/logs/$s.txt" 2>&1 &
   LP=$!
   sleep 5
   xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1

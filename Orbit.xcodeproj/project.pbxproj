@@ -33,6 +33,7 @@
 		8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */; };
 		523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */; };
 		A1E3439EF245C47E8980E5A4 /* GeminiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153DE7F13A56C695E4FED97C /* GeminiView.swift */; };
+		CB3BFD64A6A5E9C803FBD678 /* PhotoReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F338720F8F0C3FA8461A22FD /* PhotoReader.swift */; };
 		CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */; };
 		407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */; };
 		AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F21783F1C0BA321945C63BE /* JourneyView.swift */; };
@@ -87,6 +88,7 @@
 		DEE1D99673E7736C441CA657 /* OnboardingFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OnboardingFlow.swift"; sourceTree = "<group>"; };
 		856086D4BD69F82EF653DC22 /* TutorialAndStreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TutorialAndStreak.swift"; sourceTree = "<group>"; };
 		153DE7F13A56C695E4FED97C /* GeminiView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GeminiView.swift"; sourceTree = "<group>"; };
+		F338720F8F0C3FA8461A22FD /* PhotoReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhotoReader.swift"; sourceTree = "<group>"; };
 		6F3513AFDC4F8866549EF6D6 /* PlannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlannerView.swift"; sourceTree = "<group>"; };
 		9D48A6ACF267EE33AA77BFAA /* GitHubSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GitHubSyncView.swift"; sourceTree = "<group>"; };
 		8F21783F1C0BA321945C63BE /* JourneyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JourneyView.swift"; sourceTree = "<group>"; };
@@ -241,6 +243,7 @@
 			isa = PBXGroup;
 			children = (
 				153DE7F13A56C695E4FED97C,
+				F338720F8F0C3FA8461A22FD,
 				6F3513AFDC4F8866549EF6D6,
 			);
 			path = "Planner";
@@ -403,6 +406,7 @@
 				8D555B718E37C04E00ECF9C1 /* OnboardingFlow.swift in Sources */,
 				523202791EA6BDA097B7AE83 /* TutorialAndStreak.swift in Sources */,
 				A1E3439EF245C47E8980E5A4 /* GeminiView.swift in Sources */,
+				CB3BFD64A6A5E9C803FBD678 /* PhotoReader.swift in Sources */,
 				CC028D13B217A9966CF3A843 /* PlannerView.swift in Sources */,
 				407C7AA6717764D7EE40B60C /* GitHubSyncView.swift in Sources */,
 				AE4CA0053B95C5D86E4194F3 /* JourneyView.swift in Sources */,

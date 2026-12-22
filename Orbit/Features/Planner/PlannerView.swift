@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import Speech
 import AVFoundation
 
@@ -22,6 +23,13 @@ struct PlannerView: View {
     @State private var note: String?
     @State private var fromGemini = false
     @State private var showGemini = false
+    /// A picture for Gemini to read. Without Gemini its words go straight into the text field.
+    @State private var photo: UIImage?
+    @State private var reading = false
+    @State private var showCamera = false
+    @State private var showLibrary = false
+    @State private var picked: PhotosPickerItem?
+    @State private var photoProblem: String?
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -66,9 +74,25 @@ struct PlannerView: View {
             thinking?.cancel()
         }
         .sheet(isPresented: $showGemini) { GeminiView() }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraView { use($0) }.ignoresSafeArea()
+        }
+        .photosPicker(isPresented: $showLibrary, selection: $picked, matching: .images)
+        .onChange(of: picked) { item in
+            guard let item = item else { return }
+            picked = nil
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    use(image)
+                } else {
+                    photoProblem = "Orbit couldn't open that picture."
+                }
+            }
+        }
         .onAppear {
             if Demo.name == "planner-gemini-thinking" { FakeGemini.delay = 60 }
             if Demo.name == "planner-gemini-busy" { FakeGemini.script = [429, 429, 429] }
+            if Demo.name.hasPrefix("planner-photo") { use(Demo.photo()) }
             if Demo.name == "planner-results" || Demo.name.hasPrefix("planner-gemini-") {
                 text = Demo.brainDump
                 mode = .planDay
@@ -119,7 +143,7 @@ struct PlannerView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 36)
                         .padding(.top, 36)
-                    Text(thinking != nil ? "Gemini is reading what you wrote. This can take a few seconds." : "Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
+                    Text(thinking != nil ? "Gemini is reading \(photo == nil ? "what you wrote" : "your photo"). This can take a few seconds." : "Messy is fine. Try: \"call mom, laundry tonight, finish report asap, gym at 6pm\"")
                         .font(.ui(13.5))
                         .foregroundColor(Theme.secondaryText)
                         .multilineTextAlignment(.center)
@@ -140,16 +164,40 @@ struct PlannerView: View {
                 Button {
                     Haptics.light()
                     stopThinking()
-                    show(BrainDumpParser.parse(text, mode: mode))
+                    planHere()
                 } label: {
                     LightCapsule(title: "Plan it without Gemini", icon: "forward.fill")
                 }
                 .buttonStyle(PressableStyle())
                 .padding(.bottom, 24)
             } else {
-                inputBar
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 10)
+                VStack(spacing: 8) {
+                    if let photo = photo {
+                        PhotoChip(image: photo, note: "Gemini will read this. The photo goes to Google.") {
+                            withAnimation(.easeInOut(duration: 0.2)) { self.photo = nil }
+                        }
+                    } else if reading {
+                        HStack(spacing: 10) {
+                            ProgressView().tint(Theme.text)
+                            Text("Reading your photo on this iPhone…")
+                                .font(.ui(13.5))
+                                .foregroundColor(Theme.secondaryText)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 6)
+                    }
+                    if let problem = photoProblem {
+                        Text(problem)
+                            .font(.ui(13.5))
+                            .foregroundColor(Theme.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 6)
+                    }
+                    inputBar
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
             }
         }
     }
@@ -159,7 +207,7 @@ struct PlannerView: View {
         HStack(spacing: 7) {
             Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
             if gemini.isOn {
-                Text("Planned by Gemini. What you write here goes to Google.")
+                Text("Planned by Gemini. What you add here goes to Google.")
                     .font(.ui(13))
             } else {
                 Button {
@@ -231,15 +279,15 @@ struct PlannerView: View {
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 4) {
+            photoButton
             TextField("", text: $text, prompt: Text(mode.prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
                 .font(.ui(15.5))
                 .foregroundColor(Theme.text)
                 .lineLimit(1...6)
                 .focused($inputFocused)
                 .padding(.vertical, 16)
-                .padding(.leading, 20)
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || speech.isRecording {
+            if speech.isRecording || (photo == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                 Button {
                     Haptics.medium()
                     if !speech.isRecording {
@@ -279,25 +327,88 @@ struct PlannerView: View {
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Theme.track, lineWidth: 1))
     }
 
+    /// Takes a photo or picks one. Hidden while speaking, when there's no room and no use for it.
+    @ViewBuilder private var photoButton: some View {
+        if speech.isRecording {
+            Color.clear.frame(width: 16, height: 52)
+        } else {
+            Menu {
+                if CameraView.isAvailable {
+                    Button {
+                        showCamera = true
+                    } label: {
+                        Label("Take a photo", systemImage: "camera")
+                    }
+                }
+                Button {
+                    showLibrary = true
+                } label: {
+                    Label("Choose a photo", systemImage: "photo.on.rectangle")
+                }
+            } label: {
+                Image(systemName: "camera")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(Theme.softText)
+                    .frame(width: 48, height: 52)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add a photo of a list or a letter")
+            .disabled(reading)
+        }
+    }
+
+    private func use(_ image: UIImage) {
+        let small = PhotoReader.shrink(image)
+        photoProblem = nil
+        if gemini.isOn {
+            withAnimation(.easeInOut(duration: 0.2)) { photo = small }
+            return
+        }
+        reading = true
+        Task {
+            let words = await PhotoReader.text(in: small)
+            reading = false
+            if words.isEmpty {
+                Haptics.warning()
+                photoProblem = "Orbit couldn't find any words in that photo. Gemini is better at handwriting."
+            } else {
+                Haptics.success()
+                let before = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                text = before.isEmpty ? words : before + "\n" + words
+            }
+        }
+    }
+
+    /// Plans with the built-in rules. A photo is read on this iPhone first.
+    private func planHere(note: String? = nil) {
+        let (text, mode, photo) = (text, mode, photo)
+        Task {
+            var words = text
+            if let photo = photo { words += "\n" + (await PhotoReader.text(in: photo)) }
+            show(BrainDumpParser.parse(words, mode: mode), note: note)
+        }
+    }
+
     private func makePlan() {
         speech.stop()
         inputFocused = false
         guard let client = gemini.client else {
-            show(BrainDumpParser.parse(text, mode: mode))
+            planHere()
             return
         }
         Haptics.light()
-        let (text, mode) = (text, mode)
+        let (text, mode, tags) = (text, mode, store.tags)
+        let jpeg = photo?.jpegData(compressionQuality: 0.8)
         let work = Task {
             do {
-                let plan = try await client.plan(text, mode: mode)
+                let plan = try await client.plan(text, mode: mode, tags: tags, photo: jpeg)
                 guard !Task.isCancelled else { return }
                 show(plan, fromGemini: true)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                show(BrainDumpParser.parse(text, mode: mode), note: error.localizedDescription + " Orbit made this plan by itself.")
+                planHere(note: error.localizedDescription + " Orbit made this plan by itself.")
             }
         }
         withAnimation(.easeInOut(duration: 0.3)) { thinking = work }
@@ -312,6 +423,8 @@ struct PlannerView: View {
         withAnimation(.easeInOut(duration: 0.3)) { thinking = nil }
         guard !plan.isEmpty else {
             Haptics.warning()
+            // With only a photo, silence would look like a button that doesn't work.
+            if photo != nil { photoProblem = note ?? "Orbit couldn't find anything to do in that photo." }
             return
         }
         Haptics.success()
@@ -434,6 +547,7 @@ struct PlannerView: View {
         }
         parts.append(Day.duration(task.minutes))
         if !task.steps.isEmpty { parts.append(task.steps.count == 1 ? "1 step" : "\(task.steps.count) steps") }
+        if !task.tags.isEmpty { parts.append(task.tags.map { "#" + $0 }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
     }
 
@@ -441,7 +555,7 @@ struct PlannerView: View {
         let chosen = results.filter { $0.include }
         for (i, p) in chosen.enumerated() {
             let day = Day.add(p.dayOffset, to: Date())
-            let task = PlanTask(title: p.title,
+            var task = PlanTask(title: p.title,
                                 emoji: p.emoji,
                                 color: (i * 3 + p.title.count) % Pastel.allCases.count,
                                 minutes: p.minutes,
@@ -449,7 +563,8 @@ struct PlannerView: View {
                                 startMinute: p.startMinute,
                                 date: Day.key(day),
                                 startDate: Day.key(day),
-                                subtasks: p.steps.map { Subtask(title: $0) })
+                                subtasks: p.steps.map { $0.subtask })
+            if !p.tags.isEmpty { task.tags = p.tags }
             store.add(task)
         }
         finish(message: "Added \(chosen.count) to your plan ✨")
@@ -462,7 +577,8 @@ struct PlannerView: View {
             var item = TodoItem(title: p.title, emoji: p.emoji, priority: p.priority)
             // The built-in rules only guess a length, so that isn't kept on a list.
             if fromGemini { item.minutes = p.minutes }
-            if !p.steps.isEmpty { item.subtasks = p.steps.map { Subtask(title: $0) } }
+            if !p.steps.isEmpty { item.subtasks = p.steps.map { $0.subtask } }
+            if !p.tags.isEmpty { item.tags = p.tags }
             store.addItem(item, to: list.id)
         }
         finish(message: "Saved \(chosen.count) to To-do ✨")

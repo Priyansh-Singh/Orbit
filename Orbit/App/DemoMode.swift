@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// Screenshot mode. Launching with `-demoScreen <name>` opens that screen filled with sample data.
 /// Normal launches never pass this flag, and demo data is never saved, so real data is untouched.
@@ -18,6 +18,21 @@ enum Demo {
         case "lists", "lists-add", "lists-item": return .lists
         case "focus", "focus-running", "focus-paused", "focus-plain", "focus-steps": return .focus
         default: return name.hasPrefix("progress") ? .progress : .day
+        }
+    }
+
+    /// A handwritten list, for the photo screens.
+    static func photo() -> UIImage {
+        let size = CGSize(width: 900, height: 1200)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let ink: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Noteworthy-Light", size: 84) ?? UIFont.systemFont(ofSize: 84), .foregroundColor: UIColor(red: 0.16, green: 0.2, blue: 0.42, alpha: 1)]
+            for (i, line) in ["Find passport", "Pack for the trip", "Call mom at 5pm", "Clean garage"].enumerated() {
+                NSAttributedString(string: "- " + line, attributes: ink).draw(at: CGPoint(x: 90, y: 150 + CGFloat(i) * 220))
+            }
         }
     }
 

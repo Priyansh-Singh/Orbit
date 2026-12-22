@@ -1,5 +1,12 @@
 import Foundation
 
+/// A tiny step, with how long it takes when Gemini guessed that.
+struct PlannedStep: Hashable {
+    var title: String
+    var minutes: Int? = nil
+    var subtask: Subtask { Subtask(title: title, minutes: minutes) }
+}
+
 struct ParsedTask: Identifiable, Hashable {
     var id: UUID = UUID()
     var title: String
@@ -11,7 +18,8 @@ struct ParsedTask: Identifiable, Hashable {
     var dayOffset: Int
     var include: Bool = true
     /// Tiny steps, when Gemini suggested some.
-    var steps: [String] = []
+    var steps: [PlannedStep] = []
+    var tags: [String] = []
 }
 
 enum PlannerMode: String, CaseIterable, Identifiable {
@@ -64,6 +72,19 @@ enum BrainDumpParser {
             return prioritized(result)
         case .planDay:
             return schedule(prioritized(result), now: now, calendar: calendar)
+        }
+    }
+
+    // MARK: Photos
+
+    /// Lines read from a photo of a list: without bullets and empty boxes, and without what's already ticked off.
+    static func tidy(photoLines: [String]) -> [String] {
+        photoLines.compactMap { raw in
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.range(of: "^(\\[\\s*[xX✓✔]\\s*\\]|[☑☒✓✔✅])", options: .regularExpression) != nil { return nil }
+            // An empty box or circle is often read as the letter O.
+            let text = replacing(line, pattern: "^(\\[\\s*\\]|[□☐◻▢○◯•·*\\-–—]|[O0](?=\\s))\\s*", with: "")
+            return text.count >= 2 ? text : nil
         }
     }
 

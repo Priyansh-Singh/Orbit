@@ -59,7 +59,7 @@ struct GeminiView: View {
                 }
                 .padding(.top, 24)
 
-                Text("Gemini is Google's AI. With your own free key, it turns a messy brain dump into tasks with times and lengths, and breaks a task into tiny steps when you're stuck.")
+                Text("Gemini is Google's AI. With your own free key, it turns a messy brain dump, or a photo of a list or a letter, into tasks with times and lengths, and breaks a task into tiny steps when you're stuck.")
                     .font(.ui(15))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -120,7 +120,7 @@ struct GeminiView: View {
                     Text("What Google gets")
                         .font(.ui(14.5, .semibold))
                         .foregroundColor(Theme.text)
-                    Text("Orbit sends only the brain dump you ask it to plan, or the name, length and steps of a task you break down. It never sends the rest of your planner.")
+                    Text("Orbit sends only the brain dump or photo you ask it to plan, with the names of your tags, or the name, length and steps of a task you break down. It never sends the rest of your planner.")
                     Text("On the free tier, Google can use what you send to improve its products, and people there may read it. Leave out anything private.")
                 }
                 .font(.ui(13.5))
@@ -223,7 +223,7 @@ struct BreakItDownButton: View {
             do {
                 let found = try await client.steps(for: cleanTitle, minutes: minutes, existing: steps.map { $0.title })
                 guard !Task.isCancelled else { return }
-                let new = found.map { Subtask(title: $0) }
+                let new = found.map { $0.subtask }
                 added = Set(new.map { $0.id })
                 Haptics.success()
                 withAnimation(.easeInOut(duration: 0.25)) { onAdd(new) }

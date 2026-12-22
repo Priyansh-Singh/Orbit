@@ -62,17 +62,17 @@ enum FakeGemini {
         return json(200, ["candidates": [["content": ["role": "model", "parts": [["text": "Let me think.", "thought": true], ["text": text]]] as [String: Any], "finishReason": "STOP"] as [String: Any]]])
     }
 
-    private static let steps = #"{"steps":["Open your notes app","Write down three questions","Find the clinic's number","Press call"]}"#
+    private static let steps = #"{"steps":[{"title":"Open your notes app","minutes":1},{"title":"Write down three questions","minutes":3},{"title":"Find the clinic's number","minutes":2},{"title":"Press call","minutes":5}]}"#
 
     private static func plan() -> String {
         let tomorrow = Day.key(Day.add(1, to: Date()))
         let today = Day.key(Date())
         return """
         {"tasks":[
-        {"title":"Find your passport","emoji":"🛂","date":"\(today)","time":null,"part":"anytime","minutes":15,"priority":"high","steps":["Check the desk drawer","Check the travel bag","Put it by the door"]},
-        {"title":"Pack for the trip","emoji":"🧳","date":"\(today)","time":null,"part":"evening","minutes":45,"priority":"medium","steps":["Put the bag on the bed","Lay out three outfits","Pack chargers"]},
-        {"title":"Call Mom","emoji":"📞","date":"\(tomorrow)","time":"17:00","part":"evening","minutes":20,"priority":"none","steps":[]},
-        {"title":"Sort out the garage","emoji":"🧹","date":"\(tomorrow)","time":null,"part":"anytime","minutes":60,"priority":"low","steps":["Clear one shelf","Fill one bin bag"]}
+        {"title":"Find your passport","emoji":"🛂","date":"\(today)","time":null,"part":"anytime","minutes":15,"priority":"high","steps":[{"title":"Check the desk drawer","minutes":2},{"title":"Check the travel bag","minutes":3},{"title":"Put it by the door","minutes":1}],"tags":["travel"]},
+        {"title":"Pack for the trip","emoji":"🧳","date":"\(today)","time":null,"part":"evening","minutes":45,"priority":"medium","steps":[{"title":"Put the bag on the bed","minutes":2},{"title":"Lay out three outfits","minutes":10},{"title":"Pack chargers","minutes":3}],"tags":["Travel"]},
+        {"title":"Call Mom","emoji":"📞","date":"\(tomorrow)","time":"17:00","part":"evening","minutes":20,"priority":"none","steps":[],"tags":["family"]},
+        {"title":"Sort out the garage","emoji":"🧹","date":"\(tomorrow)","time":null,"part":"anytime","minutes":60,"priority":"low","steps":[{"title":"Clear one shelf","minutes":15},{"title":"Fill one bin bag","minutes":10}],"tags":[]}
         ]}
         """
     }
