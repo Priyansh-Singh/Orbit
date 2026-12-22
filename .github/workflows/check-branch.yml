@@ -54,14 +54,6 @@ jobs:
       - name: Simulator screenshots
         run: bash tools/sim_screenshots.sh shots
 
-      - name: TEMP print shots
-        if: always()
-        run: |
-          for n in planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner detail-gemini editor-gemini settings-gemini settings-gemini-setup settings-off; do
-            sips -Z 1000 -s format jpeg -s formatOptions 75 "shots/$n.png" --out "/tmp/$n.jpg" >/dev/null
-            base64 -i "/tmp/$n.jpg" | tr -d '\n' | fold -w 4000 | while read -r l || [ -n "$l" ]; do echo "SHOT $n $l"; done
-          done
-
       - name: Sync self-test (two simulated devices)
         run: bash tools/sim_synctest.sh shots
 
