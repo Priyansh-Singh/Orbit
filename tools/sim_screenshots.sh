@@ -28,6 +28,8 @@ xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Debug -sdk ipho
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl boot "$UDID" 2>/dev/null
 xcrun simctl bootstatus "$UDID" -b >/dev/null
+# Skip the keyboard's own "slide to type" introduction.
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 xcrun simctl ui "$UDID" appearance dark 2>/dev/null
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
   --cellularMode active --cellularBars 4 --wifiBars 3 2>/dev/null

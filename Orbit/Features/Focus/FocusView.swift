@@ -27,7 +27,7 @@ struct FocusView: View {
                     FocusRing(fraction: focus.elapsedFraction,
                               emoji: focus.taskId == nil ? "🪐" : focus.emoji,
                               color: focus.taskId == nil ? Pastel.lavender.color : Pastel.of(focus.color).color,
-                              running: focus.phase == .running)
+                              resting: focus.phase == .paused)
                         .frame(width: 242, height: 242)
                         .padding(.top, 38)
                         .transition(.opacity)
@@ -358,7 +358,8 @@ struct FocusRing: View {
     let fraction: Double
     let emoji: String
     let color: Color
-    let running: Bool
+    /// Paused: the colours fade and the glow stops.
+    let resting: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breathe = false
@@ -376,7 +377,7 @@ struct FocusRing: View {
                     .padding(ring)
                 Text(emoji)
                     .font(.system(size: size * 0.27))
-                    .opacity(running ? 1 : 0.75)
+                    .opacity(resting ? 0.75 : 1)
                 Circle()
                     .trim(from: 0, to: CGFloat(max(0.001, done)))
                     .stroke(Theme.arc, style: StrokeStyle(lineWidth: ring, lineCap: .round))
@@ -390,22 +391,22 @@ struct FocusRing: View {
                     .rotationEffect(.degrees(done * 360))
             }
             .frame(width: size, height: size)
-            .saturation(running ? 1 : 0.55)
+            .saturation(resting ? 0.55 : 1)
             .background(
                 Circle()
                     .fill(RadialGradient(gradient: Gradient(colors: [Theme.arc.opacity(0.45), Theme.arc.opacity(0)]),
                                          center: .center, startRadius: size * 0.42, endRadius: size * 0.62))
                     .frame(width: size * 1.3, height: size * 1.3)
                     .scaleEffect(breathe ? 1.04 : 0.96)
-                    .opacity(running ? (breathe ? 1 : 0.55) : 0)
-                    .animation(running && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
-                    .animation(.easeInOut(duration: 0.5), value: running)
+                    .opacity(resting ? 0 : (breathe ? 1 : 0.55))
+                    .animation(!resting && !reduceMotion ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true) : .easeOut(duration: 0.4), value: breathe)
+                    .animation(.easeInOut(duration: 0.5), value: resting)
                     .allowsHitTesting(false)
             )
             .animation(.linear(duration: 0.5), value: done)
-            .animation(.easeInOut(duration: 0.3), value: running)
-            .onAppear { breathe = running }
-            .onChange(of: running) { on in breathe = on }
+            .animation(.easeInOut(duration: 0.3), value: resting)
+            .onAppear { breathe = !resting }
+            .onChange(of: resting) { on in breathe = !on }
         }
         .accessibilityElement()
         .accessibilityLabel("\(Int(min(1, max(0, fraction)) * 100)) percent done")

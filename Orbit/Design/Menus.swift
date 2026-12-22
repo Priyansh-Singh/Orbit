@@ -173,8 +173,9 @@ struct LightCapsule: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 13, weight: .bold))
-            Text(title).font(.system(size: 15, weight: .bold))
+            Text(title).font(.system(size: 15, weight: .bold)).lineLimit(1)
         }
+        .fixedSize()
         .foregroundColor(.black)
         .padding(.horizontal, 15)
         .frame(height: 36)

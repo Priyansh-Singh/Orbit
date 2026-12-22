@@ -13,7 +13,8 @@ struct DayView: View {
     @EnvironmentObject var cloud: SyncEngine
     @Binding var selectedDate: Date
     var onPlanner: () -> Void
-    var onFocus: (PlanTask) -> Void
+    /// Points the timer at a task, and starts it if asked to.
+    var onFocus: (PlanTask, Bool) -> Void
     var onGoToTab: (MainTab) -> Void
 
     @State private var collapsed: Set<TimeOfDay> = []
@@ -56,7 +57,7 @@ struct DayView: View {
             TaskDetailSheet(taskId: ctx.taskId,
                             date: ctx.date,
                             onCelebrate: { confetti += 1 },
-                            onFocus: onFocus)
+                            onStart: { onFocus($0, true) })
                 .environmentObject(store)
         }
         .sheet(item: $editor) { ctx in
@@ -355,7 +356,7 @@ struct DayView: View {
             Label(store.status(of: task, on: selectedDate) == .done ? "Mark not done" : "Mark done", systemImage: "checkmark.circle")
         }
         Button { store.toggleSkip(task, on: selectedDate) } label: { Label("Skip today", systemImage: "forward") }
-        Button { onFocus(task) } label: { Label("Focus on this", systemImage: "timer") }
+        Button { onFocus(task, false) } label: { Label("Focus on this", systemImage: "timer") }
         Button { editor = EditorContext(task: task, isNew: false, date: selectedDate) } label: { Label("Edit", systemImage: "pencil") }
         Button { store.moveToTomorrow(task, from: selectedDate) } label: { Label("Move to tomorrow", systemImage: "arrow.turn.down.right") }
         Divider()

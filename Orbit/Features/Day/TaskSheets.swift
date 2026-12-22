@@ -9,7 +9,7 @@ struct TaskDetailSheet: View {
     let taskId: UUID
     let date: Date
     var onCelebrate: () -> Void
-    var onFocus: (PlanTask) -> Void
+    var onStart: (PlanTask) -> Void
 
     /// The task as last seen, so the card doesn't go blank while it slides away after a move or delete.
     @State private var last: PlanTask?
@@ -74,12 +74,12 @@ struct TaskDetailSheet: View {
                     .padding(.top, 18)
                 infoCard(task)
                     .padding(.top, 22)
+                actions(task, status: status)
+                    .padding(.top, 12)
                 if !task.subtasks.isEmpty {
                     stepsCard(task)
                         .padding(.top, 12)
                 }
-                actions(task, status: status)
-                    .padding(.top, 12)
                 if !task.notes.isEmpty {
                     MenuCard(padding: 18) {
                         Text(task.notes)
@@ -188,7 +188,7 @@ struct TaskDetailSheet: View {
                 }
                 Button {
                     dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onFocus(task) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onStart(task) }
                 } label: {
                     ActionPill(title: "Start task", icon: "play.circle")
                 }

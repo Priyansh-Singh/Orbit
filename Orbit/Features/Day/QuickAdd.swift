@@ -57,11 +57,12 @@ struct QuickAddBar: View {
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("More options")
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
                 endButton
+                    .layoutPriority(1)
             }
         }
-        .padding(.horizontal, 22)
+        .padding(.horizontal, 20)
         .padding(.top, 24)
         .padding(.bottom, 20)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -89,7 +90,9 @@ struct QuickAddBar: View {
     private var prompt: String {
         if speech.isRecording { return "Listening…" }
         if draft.place != .day { return "Add to the list" }
-        return Day.isToday(draft.day) ? "What's next?" : "Something for \(Day.weekdayName(draft.day))"
+        if Day.isToday(draft.day) { return "What's next?" }
+        let away = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: draft.day)).day ?? 0
+        return "Something for \(away > 0 && away < 7 ? Day.weekdayName(draft.day) : Day.shortTitle(draft.day))"
     }
 
     // MARK: Chips
@@ -99,11 +102,11 @@ struct QuickAddBar: View {
             if let icon = icon { Image(systemName: icon).font(.system(size: 9, weight: .semibold)) }
             Text(text)
                 .font(.system(size: 13, weight: .semibold))
-                .tracking(0.4)
+                .tracking(0.3)
                 .lineLimit(1)
         }
         .foregroundColor(.white)
-        .padding(.horizontal, 13)
+        .padding(.horizontal, 12)
         .frame(height: 34)
         .background(Capsule().fill(Color(hex: 0x303035)))
         .contentShape(Capsule())
