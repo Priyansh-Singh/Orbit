@@ -81,7 +81,7 @@ If your provisioning profile is for one specific App ID, change the bundle ID to
 
 **Without a Mac (GitHub Actions):** push this folder to a GitHub repo. Then go to the Actions tab, choose **Build unsigned IPA** and click Run workflow. The IPA shows up as a downloadable artifact on the finished run (it uses a free macOS runner).
 
-**Without a Mac (Codemagic):** `codemagic.yaml` does the same on [Codemagic](https://codemagic.io), which has its own free Mac minutes. Add this repository there, press **Start new build**, then pick the branch and **Orbit quick build**. `Orbit-unsigned.ipa` is listed on the finished build. **Orbit full test** also takes the simulator screenshots and runs the sync self-test. Neither starts by itself, unless you push a tag named `cm-quick-…` or `cm-full-…`.
+**Without a Mac (Codemagic):** `codemagic.yaml` does the same on [Codemagic](https://codemagic.io), which has its own free Mac minutes. Add this repository there, press **Start new build**, then pick the branch and **Orbit quick build**. `Orbit-unsigned.ipa` is listed on the finished build. **Orbit full test** also takes the simulator screenshots and runs the sync self-test. Neither starts by itself, unless you push to the branch `codemagic/quick` or `codemagic/full`.
 
 **On Linux:** `tools/build_ipa.py` cross-compiles with a Swift 6 Linux toolchain, an iPhoneOS SDK folder and `ld64.lld`:
 ```

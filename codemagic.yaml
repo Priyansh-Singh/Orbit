@@ -1,7 +1,7 @@
 # Builds Orbit for iPhone on Codemagic, for when GitHub's free Mac minutes run out.
 # Ordinary commits never start a build. Either open the app in Codemagic, press
 # "Start new build" and choose the branch and one of the two workflows below, or push
-# a tag: cm-quick-<anything> or cm-full-<anything>.
+# the commit to the branch codemagic/quick or codemagic/full.
 #
 # The IPA is unsigned. No certificate, password or key is needed or used.
 # Keep the steps in line with .github/workflows/build-ipa.yml.
@@ -59,10 +59,11 @@ workflows:
     max_build_duration: 15
     triggering:
       events:
-        - tag
-      tag_patterns:
-        - pattern: 'cm-quick-*'
+        - push
+      branch_patterns:
+        - pattern: codemagic/quick
           include: true
+          source: true
     scripts:
       - *logic-tests
       - *build-iphone
@@ -76,10 +77,11 @@ workflows:
     max_build_duration: 30
     triggering:
       events:
-        - tag
-      tag_patterns:
-        - pattern: 'cm-full-*'
+        - push
+      branch_patterns:
+        - pattern: codemagic/full
           include: true
+          source: true
     scripts:
       - *logic-tests
       - *build-iphone

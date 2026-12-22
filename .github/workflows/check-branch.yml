@@ -4,7 +4,7 @@ name: Check a branch
 # sync self-test. Publishes no release; the unsigned IPA is kept as a run artifact.
 on:
   push:
-    branches-ignore: [main, ci-screenshots]
+    branches-ignore: [main, ci-screenshots, 'codemagic/**']
   workflow_dispatch:
 
 jobs:
