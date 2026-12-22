@@ -57,6 +57,7 @@ enum Theme {
     static let silverTop = Color(hex: 0x6F6B74)
     static let plumTop = Color(hex: 0x3B2A52)
     static let danger = Color(hex: 0xE5747F)
+    static let leftover = Color(hex: 0x1D1A28)
 }
 
 enum AppFont {

@@ -10,6 +10,8 @@ struct TaskDetailSheet: View {
     let date: Date
     var onCelebrate: () -> Void
     var onStart: (PlanTask) -> Void
+    /// Runs the timed steps that aren't ticked yet.
+    var onRunSteps: (PlanTask, [Subtask]) -> Void
 
     @ObservedObject private var gemini = Gemini.shared
     /// The task as last seen, so the card doesn't go blank while it slides away after a move or delete.
@@ -56,7 +58,8 @@ struct TaskDetailSheet: View {
     /// Tall enough for the buttons, plus the steps if there are any.
     private func height(for task: PlanTask) -> CGFloat {
         let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
-        return min(740, 604 + steps + (gemini.isOn ? 44 : 0))
+        let extras: CGFloat = (task.autoStart == true ? 28 : 0) + ((task.tags ?? []).isEmpty ? 0 : 44)
+        return min(740, 604 + steps + extras + (gemini.isOn ? 44 : 0))
     }
 
     private func content(_ task: PlanTask) -> some View {
@@ -153,6 +156,16 @@ struct TaskDetailSheet: View {
             MenuDivider()
                 .padding(.vertical, 14)
             infoLine("repeat", task.repeatSentence)
+            if task.autoStart == true {
+                infoLine("play.circle", "Starts its own timer")
+                    .padding(.top, 9)
+            }
+            if let tags = task.tags, !tags.isEmpty {
+                FlowLayout(spacing: 7, lineSpacing: 7) {
+                    ForEach(tags, id: \.self) { TagChip(name: $0) }
+                }
+                .padding(.top, 13)
+            }
         }
     }
 
@@ -264,6 +277,11 @@ struct TaskDetailSheet: View {
                             .foregroundColor(isDone ? Theme.secondaryText : .white)
                             .multilineTextAlignment(.leading)
                         Spacer()
+                        if let minutes = step.minutes {
+                            Text(Day.duration(minutes))
+                                .font(.system(size: 13))
+                                .foregroundColor(Theme.secondaryText)
+                        }
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -272,6 +290,17 @@ struct TaskDetailSheet: View {
             }
             stepField(task)
                 .padding(.top, 6)
+            let timed = task.subtasks.filter { ($0.minutes ?? 0) > 0 && !store.isSubtaskDone($0, of: task, on: date) }
+            if !timed.isEmpty {
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onRunSteps(task, timed) }
+                } label: {
+                    ActionPill(title: "Time the steps · \(Day.duration(timed.reduce(0) { $0 + ($1.minutes ?? 0) }))", icon: "timer")
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.top, 11)
+            }
         }
     }
 
@@ -414,6 +443,9 @@ struct EntryDraft {
     var repeatDays: [Int] = []
     // On a list
     var priority: Priority = .none
+    var tags: [String] = []
+    /// Starts the focus timer by itself at the start time.
+    var autoStart = false
 
     init(day: Date, timeOfDay: TimeOfDay = .anytime) {
         self.day = day
@@ -438,6 +470,8 @@ struct EntryDraft {
         timeOfDay = task.timeOfDay
         startMinute = task.startMinute
         repeatDays = task.repeatDays
+        tags = task.tags ?? []
+        autoStart = task.autoStart == true
     }
 
     init(item: TodoItem, in list: UUID) {
@@ -450,6 +484,7 @@ struct EntryDraft {
         notes = item.notes ?? ""
         steps = item.subtasks ?? []
         priority = item.priority
+        tags = item.tags ?? []
     }
 
     var isNew: Bool {
@@ -478,7 +513,13 @@ struct EntryDraft {
         t.notes = notes
         t.subtasks = steps
         t.startMinute = startMinute
+        let was = t.timeOfDay
         t.timeOfDay = startMinute.map { TimeOfDay.from(minute: $0) } ?? timeOfDay
+        // A hand-picked place only means something in the part of the day where it was picked.
+        if startMinute != nil || t.timeOfDay != was { t.order = nil }
+        let clean = Tags.clean(tags)
+        t.tags = clean.isEmpty ? nil : clean
+        t.autoStart = autoStart && startMinute != nil ? true : nil
         t.repeatDays = repeatDays
         if repeatDays.isEmpty {
             t.date = key
@@ -499,6 +540,8 @@ struct EntryDraft {
         i.minutes = minutes
         i.notes = notes.isEmpty ? nil : notes
         i.subtasks = steps.isEmpty ? nil : steps
+        let clean = Tags.clean(tags)
+        i.tags = clean.isEmpty ? nil : clean
         return i
     }
 }
@@ -547,6 +590,7 @@ struct TaskEditor: View {
     @State private var customDays: Set<Int>
     @State private var repeatMode: RepeatMode
     @State private var newStep = ""
+    @State private var newTag = ""
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
 
@@ -591,6 +635,7 @@ struct TaskEditor: View {
                     titleCard
                     detailsCard
                     stepsCard
+                    tagsCard
                     notesCard
                     if !draft.isNew { deleteButton }
                     Color.clear.frame(height: 24)
@@ -831,6 +876,17 @@ struct TaskEditor: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 150)
                         .clipped()
+                    Toggle(isOn: $draft.autoStart) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Start the timer by itself")
+                                .font(.system(size: 15.5))
+                                .foregroundColor(.white)
+                            Text("Runs when it's due. If Orbit is closed, a reminder opens it.")
+                                .font(.system(size: 12.5))
+                                .foregroundColor(Theme.secondaryText)
+                        }
+                    }
+                    .tint(Theme.accent)
                 }
             }
         }
@@ -972,6 +1028,12 @@ struct TaskEditor: View {
         }
     }
 
+    private var tagsCard: some View {
+        MenuCard(padding: 16) {
+            TagsField(tags: $draft.tags, draft: $newTag, known: store.tags)
+        }
+    }
+
     private var notesCard: some View {
         MenuCard {
             ZStack(alignment: .topLeading) {
@@ -1033,6 +1095,7 @@ struct TaskEditor: View {
         // A step that was typed but not added yet still counts.
         let step = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
         if !step.isEmpty { draft.steps.append(Subtask(title: step)) }
+        draft.tags.append(newTag)
         store.save(draft)
         Haptics.success()
         dismiss()

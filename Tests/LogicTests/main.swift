@@ -1,7 +1,7 @@
 import Foundation
 
 // Plain logic tests, compiled on the Mac CI runner together with the Model files:
-// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
+// swiftc Orbit/Model/{Models,Catalog,Arrange,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
 
 var passes = 0
 var failures = 0
@@ -672,6 +672,87 @@ do {
     FakeGemini.reset()
     let steps = (try? settle { try await gemini.steps(for: "Call the dentist", minutes: 10, existing: ["open your notes app"]) }.get()) ?? []
     check(steps == ["Write down three questions", "Find the clinic's number", "Press call"], "Gemini: suggests steps, without ones the task has")
+}
+
+// MARK: Dragging, leftovers and tags (the same cases as tests/arrange.test.ts in the Windows app)
+
+do {
+    var n = 0
+    func plan(_ title: String, at start: Int? = nil, _ minutes: Int = 30) -> PlanTask {
+        n += 1
+        var t = task(title, .morning)
+        t.startMinute = start
+        t.minutes = minutes
+        t.createdAt = Date(timeIntervalSince1970: 1_796_083_200 + Double(n) * 60)
+        return t
+    }
+    func order(_ tasks: PlanTask...) -> String { tasks.sorted(by: Arrange.ordering).map { $0.title }.joined(separator: " ") }
+    typealias Spot = Arrange.Spot
+
+    let (a, b, c, d) = (plan("a"), plan("b", at: 540), plan("c"), plan("d", at: 480))
+    check(order(a, b, c, d) == "d b a c", "arrange: the old order until something is moved")
+
+    let (nine, ten, free) = (plan("nine", at: 540), plan("ten", at: 600), plan("free"))
+    let gap = Arrange.drop(free, into: .morning, before: [nine], after: [ten])
+    check(gap == Spot(timeOfDay: .morning, order: 570), "arrange: a free task goes between two others")
+    check(order(nine, ten, Arrange.placed(free, at: gap), plan("early", at: 480)) == "early nine free ten", "arrange: and stays there")
+    check(order(a, c, Arrange.placed(free, at: Arrange.drop(free, into: .morning, before: [], after: [a, c]))) == "free a c", "arrange: goes first")
+    check(order(c, free, Arrange.placed(a, at: Arrange.drop(a, into: .morning, before: [c, free], after: []))) == "c free a", "arrange: goes last")
+
+    var list = [plan("p"), plan("q"), plan("r"), plan("s")]
+    var held = true
+    for _ in 0..<24 {
+        let last = list[3]
+        let moved = Arrange.placed(last, at: Arrange.drop(last, into: .morning, before: [list[0]], after: [list[1], list[2]]))
+        list = (Array(list.prefix(3)) + [moved]).sorted(by: Arrange.ordering)
+        held = held && list[1].title == last.title
+    }
+    check(held, "arrange: free tasks can be reordered again and again")
+
+    let (eight, atTen, atNine, eleven) = (plan("8", at: 480), plan("10", at: 600), plan("9", at: 540), plan("11", at: 660))
+    check(Arrange.drop(atNine, into: .morning, before: [eight], after: [atTen]) == Spot(timeOfDay: .morning, startMinute: 540), "arrange: a time that fits is kept")
+    check(Arrange.drop(eleven, into: .morning, before: [eight], after: [atTen]) == Spot(timeOfDay: .morning, startMinute: 510), "arrange: or it's the time after the one above")
+    check(Arrange.drop(plan("c", at: 700), into: .morning, before: [plan("a", at: 480, 90)], after: [plan("b", at: 500)]).startMinute == 490, "arrange: fits into a gap that's too small")
+    check(Arrange.drop(plan("b", at: 600, 20), into: .morning, before: [], after: [eight]).startMinute == 460, "arrange: ends before the first one")
+    check(Arrange.drop(atNine, into: .evening, before: [], after: []) == Spot(timeOfDay: .evening, startMinute: 1140), "arrange: another part of the day has its own time")
+    check(Arrange.drop(atNine, into: .evening, before: [plan("dinner", at: 1140, 60)], after: []).startMinute == 1200, "arrange: after dinner")
+    check(Arrange.drop(atNine, into: .morning, before: [], after: [plan("x", at: 10)]).startMinute == 0, "arrange: never before midnight")
+    check(Arrange.drop(atNine, into: .afternoon, before: [plan("lunch", at: 1000, 60)], after: []).startMinute == 1019, "arrange: never past its part of the day")
+    check(Arrange.drop(atNine, into: .anytime, before: [], after: []) == Spot(timeOfDay: .anytime), "arrange: no time in Anytime")
+
+    var (r1, r2) = (plan("shower", at: 420), plan("breakfast", at: 450))
+    r1.repeatDays = [2, 3]; r2.repeatDays = [2, 3]
+    check(Arrange.spot(for: free, in: .morning, before: [r1, r2], after: [nine], grouping: true).order == 510, "arrange: the folded routine doesn't count")
+    check(Arrange.spot(for: free, in: .morning, before: [r1, r2], after: [nine], grouping: false).order == 495, "arrange: unless routines aren't folded")
+}
+
+do {
+    let now = Day.date(Day.date(fromKey: "2026-12-22")!, minute: 14 * 60)
+    func on(_ title: String, _ date: String, start: Int? = nil) -> PlanTask {
+        var t = task(title); t.date = date; t.startDate = date; t.startMinute = start; return t
+    }
+    var data = AppData()
+    var routine = on("routine", "2026-12-10"); routine.repeatDays = [1, 2]; routine.date = nil
+    let done = on("done", "2026-12-20")
+    data.tasks = [on("two weeks", "2026-12-08"), on("yesterday", "2026-12-21"), done, on("old", "2026-12-01"), on("today", "2026-12-22"), routine]
+    data.status["2026-12-20"] = [done.id.uuidString: .done]
+    check(Leftovers.find(data, now: now).map { "\($0.task.title) \($0.key)" } == ["yesterday 2026-12-21", "two weeks 2026-12-08"], "leftovers: what never got done, newest first, for two weeks")
+    var late = on("t", "2026-12-21", start: 600); late.order = 5
+    let today = Leftovers.carried(late, to: "2026-12-22", now: now)
+    check(today.date == "2026-12-22" && today.startMinute == nil && today.timeOfDay == .anytime && today.order == nil, "leftovers: a time that's gone by is dropped")
+    check(Leftovers.carried(late, to: "2026-12-23", now: now).startMinute == 600, "leftovers: tomorrow it's kept")
+}
+
+do {
+    check(Tags.clean([" #Work ", "work", "", "deep  focus", "##home"]) == ["Work", "deep focus", "home"], "tags: tidied")
+    var plain = task("plain")
+    guard case .object(let old) = SyncCoding.json(plain) else { fatalError() }
+    check(old["tags"] == nil && old["order"] == nil && old["autoStart"] == nil, "tasks: new details aren't written until they're used")
+    plain.tags = ["work"]; plain.order = 570.25; plain.autoStart = true; plain.subtasks = [Subtask(title: "s", minutes: 5)]
+    check(SyncCoding.value(PlanTask.self, from: SyncCoding.json(plain)).map { SyncCoding.json($0) } == SyncCoding.json(plain), "tasks: new details come back the same")
+    let lists = [TodoItem(title: "i", emoji: "📝", tags: ["Work", "home"])]
+    var data = AppData(); data.tasks = [plain]; data.lists[0].items = lists
+    check(Tags.all(in: data) == ["work", "home"], "tags: the most used first, whatever their capitals")
 }
 
 print("\(passes) passed, \(failures) failed")

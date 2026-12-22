@@ -59,6 +59,10 @@ struct FocusView: View {
         }
         .onChange(of: focus.finishCount) { _ in confetti += 1 }
         .onAppear {
+            if Demo.name == "focus-steps", focus.phase == .idle, let task = store.data.tasks.first(where: { !$0.subtasks.isEmpty }) {
+                focus.startSteps(task, steps: task.subtasks.enumerated().map { Subtask(id: $1.id, title: $1.title, minutes: 2 + $0 * 3) })
+                return
+            }
             guard ["focus-running", "focus-paused", "focus-plain"].contains(Demo.name), focus.phase == .idle else { return }
             if Demo.name != "focus-plain",
                let task = store.tasks(on: Date()).first(where: { store.status(of: $0, on: Date()) == nil && $0.minutes >= 20 }) {
@@ -143,6 +147,13 @@ struct FocusView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 30)
+            if inSession, let step = focus.stepTitle {
+                (Text(step).fontWeight(.semibold).foregroundColor(.white)
+                    + Text(focus.steps.count > 1 ? " · \(focus.steps.count - 1) more after this" : " · last step").foregroundColor(.white.opacity(0.7)))
+                    .font(.system(size: 16))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+            }
             if inSession {
                 Text(span)
                     .font(.system(size: 15.5, weight: .medium))
@@ -198,9 +209,16 @@ struct FocusView: View {
         case .running, .paused:
             let paused = focus.phase == .paused
             HStack(spacing: 0) {
-                sideButton("+ 1 min", alignment: .trailing) {
-                    Haptics.light()
-                    focus.addMinute()
+                if focus.stepTitle != nil {
+                    sideButton("Next step", alignment: .trailing) {
+                        Haptics.success()
+                        focus.nextStep()
+                    }
+                } else {
+                    sideButton("+ 1 min", alignment: .trailing) {
+                        Haptics.light()
+                        focus.addMinute()
+                    }
                 }
                 Button {
                     Haptics.medium()

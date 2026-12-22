@@ -16,7 +16,7 @@ enum Demo {
     static var mainTab: MainTab {
         switch name {
         case "lists", "lists-add", "lists-item": return .lists
-        case "focus", "focus-running", "focus-paused", "focus-plain": return .focus
+        case "focus", "focus-running", "focus-paused", "focus-plain", "focus-steps": return .focus
         default: return name.hasPrefix("progress") ? .progress : .day
         }
     }
@@ -47,6 +47,22 @@ enum Demo {
         d.tasks.append(dentist)
         d.tasks.append(PlanTask(title: "Pay rent", emoji: "💳", color: Pastel.cream.rawValue, minutes: 5,
                                 timeOfDay: .anytime, date: todayKey, startDate: todayKey))
+
+        // Newer details, shown on their own screens so the others keep their look.
+        if ["day-left", "leftovers", "day-tags", "detail-tags", "editor-tags"].contains(name) {
+            let last = d.tasks.count - 1
+            d.tasks[last].tags = ["home", "money"]
+            d.tasks[last].startMinute = 18 * 60
+            d.tasks[last].timeOfDay = .evening
+            d.tasks[last].autoStart = true
+            d.tasks[last].subtasks = [Subtask(title: "Open the bank app", minutes: 1), Subtask(title: "Send it", minutes: 3)]
+        }
+        if ["day-left", "leftovers"].contains(name) {
+            for (i, (title, emoji)) in [("Return the parcel", "📦"), ("Email the landlord", "✉️"), ("Fix the bike light", "🚲")].enumerated() {
+                let key = Day.key(Day.add(-1 - i, to: now))
+                d.tasks.append(PlanTask(title: title, emoji: emoji, color: i * 3, minutes: 10 + i * 10, timeOfDay: .anytime, date: key, startDate: key))
+            }
+        }
 
         var todayStatus: [String: TaskStatus] = [:]
         for task in d.tasks where task.timeOfDay == .morning {

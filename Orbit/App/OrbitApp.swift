@@ -80,6 +80,7 @@ struct MainView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var focus: FocusTimer
     @EnvironmentObject var noise: NoisePlayer
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tab: MainTab = Demo.mainTab
     @State private var selectedDate = Date()
@@ -118,6 +119,23 @@ struct MainView: View {
         }
         .task(id: store.pendingTrophy?.days) { await presentPendingTrophy() }
         .task {
+            focus.onStepDone = { step, task, minutes in
+                store.addFocus(minutes: minutes)
+                guard let task = store.task(withId: task), let sub = task.subtasks.first(where: { $0.id == step }),
+                      !store.isSubtaskDone(sub, of: task, on: Date()) else { return }
+                store.toggleSubtask(sub, of: task, on: Date())
+                Haptics.success()
+            }
+            // Tasks that start their own timer.
+            while !Task.isCancelled {
+                if scenePhase == .active, AutoStart.check(store, focus) {
+                    Haptics.medium()
+                    withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+        .task {
             // Screenshot check that switching tabs redraws the main view.
             guard Demo.name == "tab-switch" else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -125,7 +143,7 @@ struct MainView: View {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { tab = .focus }
         }
         .onChange(of: focus.finishCount) { _ in
-            store.addFocus(minutes: focus.sessionMinutes)
+            store.addFocus(minutes: focus.finishedMinutes)
             Haptics.success()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = .focus }
         }
@@ -145,6 +163,11 @@ struct MainView: View {
                         focus.attach(task)
                         if start && focus.phase == .paused { focus.resume() }
                         if start && focus.phase != .running { focus.start() }
+                        withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
+                    },
+                    onRunSteps: { task, steps in
+                        if focus.phase == .running || focus.phase == .paused { store.addFocus(minutes: focus.stop()) }
+                        focus.startSteps(task, steps: steps)
                         withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
                     },
                     onGoToTab: { t in withAnimation(.easeInOut(duration: 0.25)) { tab = t } })
@@ -182,6 +205,28 @@ struct MainView: View {
                 withAnimation(.easeInOut(duration: 0.35)) { toast = nil }
             }
         }
+    }
+}
+
+/// Starts the timer of a task that's due, once a day. One that's already under way when Orbit opens gets the time it has left.
+enum AutoStart {
+    private static let key = "autoStarted"
+
+    @MainActor
+    static func check(_ store: AppStore, _ focus: FocusTimer, now: Date = Date()) -> Bool {
+        // Something else has the timer: this one waits for it.
+        guard !Demo.isActive, focus.phase == .idle || focus.phase == .finished else { return false }
+        let today = Day.key(now), minute = Day.minuteOfDay(now)
+        let done = (UserDefaults.standard.stringArray(forKey: key) ?? []).filter { $0.hasSuffix(today) }
+        for task in store.tasks(on: now).sorted(by: PlanTask.ordering) {
+            guard task.autoStart == true, let start = task.startMinute, start <= minute, minute < start + task.minutes,
+                  store.status(of: task, on: now) == nil, !done.contains("\(task.id.uuidString)@\(today)") else { continue }
+            UserDefaults.standard.set(done + ["\(task.id.uuidString)@\(today)"], forKey: key)
+            focus.reset()
+            focus.start(task, until: Day.date(now, minute: start).addingTimeInterval(TimeInterval(task.minutes * 60)))
+            return true
+        }
+        return false
     }
 }
 

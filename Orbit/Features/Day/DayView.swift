@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 struct DetailContext: Identifiable {
@@ -15,6 +16,7 @@ struct DayView: View {
     var onPlanner: () -> Void
     /// Points the timer at a task, and starts it if asked to.
     var onFocus: (PlanTask, Bool) -> Void
+    var onRunSteps: (PlanTask, [Subtask]) -> Void
     var onGoToTab: (MainTab) -> Void
 
     @State private var collapsed: Set<TimeOfDay> = []
@@ -25,6 +27,18 @@ struct DayView: View {
     @State private var showDatePicker = false
     @State private var showMood = false
     @State private var confetti = 0
+    @State private var reviewing = false
+    /// Shows only the tasks with this tag.
+    @State private var tagFilter: String?
+    /// A routine task dropped on another time: just today, or every time?
+    @State private var retime: Retime?
+    @StateObject private var drag = PlanDrag()
+
+    private struct Retime {
+        let task: PlanTask
+        let spot: Arrange.Spot
+        let date: Date
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -33,10 +47,14 @@ struct DayView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         titleRow.padding(.top, 14)
-                        WeekStrip(selected: $selectedDate)
+                        WeekStrip(selected: $selectedDate, drag: drag) { task, day in
+                            Haptics.success()
+                            withAnimation(.easeInOut(duration: 0.25)) { store.move(task, from: selectedDate, to: day) }
+                        }
                             .padding(.top, 13)
                             .padding(.horizontal, -8)
                         progressRow.padding(.top, 10)
+                        leftovers
                         tips.padding(.top, 12)
                         sections.padding(.top, 28)
                         Color.clear.frame(height: 120)
@@ -57,7 +75,8 @@ struct DayView: View {
             TaskDetailSheet(taskId: ctx.taskId,
                             date: ctx.date,
                             onCelebrate: { confetti += 1 },
-                            onStart: { onFocus($0, true) })
+                            onStart: { onFocus($0, true) },
+                            onRunSteps: onRunSteps)
                 .environmentObject(store)
         }
         .sheet(item: $editor) { ctx in
@@ -78,6 +97,15 @@ struct DayView: View {
         }
         .sheet(isPresented: $showDatePicker) {
             DatePickerSheet(date: $selectedDate)
+        }
+        .sheet(isPresented: $reviewing) {
+            LeftoversSheet { confetti += 1 }
+                .environmentObject(store)
+        }
+        .confirmationDialog(retimeTitle, isPresented: Binding(get: { retime != nil }, set: { if !$0 { retime = nil } }), titleVisibility: .visible) {
+            Button("Just this day") { finishRetime(onlyThis: true) }
+            Button("Every time it repeats") { finishRetime(onlyThis: false) }
+            Button("Cancel", role: .cancel) { retime = nil }
         }
         .sheet(isPresented: $showMood) {
             MoodSheet(date: Date(), existing: store.mood(on: Date()))
@@ -115,6 +143,16 @@ struct DayView: View {
                 } label: {
                     Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
                           systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
+                }
+                if !store.tags.isEmpty {
+                    Menu {
+                        if tagFilter != nil { Button("Everything") { setFilter(nil) } }
+                        ForEach(store.tags.prefix(20), id: \.self) { tag in
+                            Button { setFilter(tag) } label: {
+                                if tagFilter == tag { Label("#\(tag)", systemImage: "checkmark") } else { Text("#\(tag)") }
+                            }
+                        }
+                    } label: { Label("Show only a tag", systemImage: "number") }
                 }
                 if !Day.isToday(selectedDate) {
                     Button {
@@ -205,6 +243,24 @@ struct DayView: View {
         return "\(done) of \(total) done"
     }
 
+    // MARK: Left from earlier
+
+    @ViewBuilder private var leftovers: some View {
+        let items = store.leftovers
+        if Day.isToday(selectedDate), !items.isEmpty, store.settings.leftoversLater != Day.key(Date()) {
+            LeftoversCard(items: items, onReview: { reviewing = true }, onLater: {
+                withAnimation(.easeInOut(duration: 0.25)) { store.updateSettings { $0.leftoversLater = Day.key(Date()) } }
+            })
+            .padding(.top, 16)
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+        }
+    }
+
+    private func setFilter(_ tag: String?) {
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.25)) { tagFilter = tag }
+    }
+
     // MARK: Tips
 
     private struct Tip: Identifiable {
@@ -268,6 +324,14 @@ struct DayView: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let tag = tagFilter {
+                HStack(spacing: 10) {
+                    Text("Only")
+                        .font(.system(size: 14))
+                        .foregroundColor(Theme.secondaryText)
+                    TagChip(name: tag) { setFilter(nil) }
+                }
+            }
             ForEach(TimeOfDay.allCases) { tod in
                 section(tod).id(tod)
             }
@@ -275,11 +339,13 @@ struct DayView: View {
     }
 
     private func section(_ tod: TimeOfDay) -> some View {
-        let all = store.tasks(on: selectedDate, in: tod)
+        let all = store.tasks(on: selectedDate, in: tod).filter { task in
+            tagFilter.map { tag in (task.tags ?? []).contains { $0.lowercased() == tag.lowercased() } } ?? true
+        }
         let visible = store.settings.showCompleted ? all : all.filter { store.status(of: $0, on: selectedDate) == nil }
         let isCollapsed = collapsed.contains(tod)
         let upNext = store.upNextTaskId(on: selectedDate)
-        let routine = store.settings.groupRoutines ? Routines.split(all).routine : []
+        let routine = store.settings.groupRoutines && tagFilter == nil ? Routines.split(all).routine : []
         let folded = Set(routine.map { $0.id })
         let rest = visible.filter { !folded.contains($0.id) }
         return VStack(alignment: .leading, spacing: 10) {
@@ -292,10 +358,12 @@ struct DayView: View {
                 Pill(tod: tod, count: all.count, expanded: !isCollapsed, large: true)
             }
             .buttonStyle(PressableStyle())
+            .gapLine(drag.gap, anchor: "top-\(tod.rawValue)")
+            .onDrop(of: [.text], delegate: gapDrop("top-\(tod.rawValue)", tod, height: 0) { _ in ([], all) })
             if !isCollapsed {
                 routineGroup(tod, routine, visible: visible.filter { folded.contains($0.id) }, upNext: upNext)
                 ForEach(rest) { task in
-                    row(task, upNext: upNext == task.id)
+                    row(task, upNext: upNext == task.id, in: all)
                         .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
                                                 removal: .opacity))
                 }
@@ -303,6 +371,8 @@ struct DayView: View {
                     Haptics.light()
                     quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: tod))
                 }
+                .gapLine(drag.gap, anchor: "end-\(tod.rawValue)")
+                .onDrop(of: [.text], delegate: gapDrop("end-\(tod.rawValue)", tod, height: 1000) { _ in (all, []) })
             }
         }
     }
@@ -323,7 +393,7 @@ struct DayView: View {
             if open {
                 VStack(spacing: 10) {
                     ForEach(visible) { task in
-                        row(task, upNext: upNext == task.id)
+                        row(task, upNext: upNext == task.id, in: tasks)
                     }
                 }
                 .padding(.leading, 16)
@@ -335,7 +405,52 @@ struct DayView: View {
         }
     }
 
-    private func row(_ task: PlanTask, upNext: Bool) -> some View {
+    /// `section` is the list the row belongs to, in order, so a drop knows its neighbours.
+    private func row(_ task: PlanTask, upNext: Bool, in section: [PlanTask]) -> some View {
+        PlanRow(drag: drag, task: task, section: section, grouping: store.settings.groupRoutines, onDrop: drop) {
+            card(task, upNext: upNext)
+        }
+        .contextMenu { contextMenu(for: task) }
+        .accessibilityAction(named: "Move up") { nudge(task, in: section, by: -1) }
+        .accessibilityAction(named: "Move down") { nudge(task, in: section, by: 1) }
+    }
+
+    private func gapDrop(_ anchor: String, _ tod: TimeOfDay, height: CGFloat, _ gap: @escaping (Bool) -> ([PlanTask], [PlanTask])) -> PlanGapDrop {
+        PlanGapDrop(drag: drag, anchor: anchor, section: tod, gap: { let g = gap($0); return (before: g.0, after: g.1) }, height: height,
+                    grouping: store.settings.groupRoutines, onDrop: drop)
+    }
+
+    /// Puts a task where it was dropped. A routine that would change its time asks first whether that's for good.
+    private func drop(_ task: PlanTask, _ spot: Arrange.Spot) {
+        guard let now = store.task(withId: task.id) else { return }
+        if now.isRepeating && Arrange.changesTime(now, spot) {
+            retime = Retime(task: now, spot: spot, date: selectedDate)
+            return
+        }
+        Haptics.success()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { store.place(now, on: selectedDate, at: spot) }
+    }
+
+    private func nudge(_ task: PlanTask, in section: [PlanTask], by step: Int) {
+        let others = section.filter { $0.id != task.id }
+        guard let i = section.firstIndex(where: { $0.id == task.id }), i + step >= 0, i + step <= others.count else { return }
+        drop(task, Arrange.spot(for: task, in: task.timeOfDay, before: Array(others.prefix(i + step)), after: Array(others.dropFirst(i + step)),
+                                grouping: store.settings.groupRoutines))
+    }
+
+    private var retimeTitle: String {
+        guard let r = retime else { return "" }
+        return "Move \(r.task.title) to \(r.spot.startMinute.map { Day.timeString($0) } ?? r.spot.timeOfDay.label.lowercased())?"
+    }
+
+    private func finishRetime(onlyThis: Bool) {
+        guard let r = retime else { return }
+        retime = nil
+        Haptics.success()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { store.place(r.task, on: r.date, at: r.spot, onlyThis: onlyThis) }
+    }
+
+    private func card(_ task: PlanTask, upNext: Bool) -> some View {
         TaskCard(emoji: task.emoji,
                  title: task.title,
                  meta: meta(for: task),
@@ -348,7 +463,6 @@ struct DayView: View {
                      Haptics.medium()
                      store.toggleSkip(task, on: selectedDate)
                  })
-            .contextMenu { contextMenu(for: task) }
     }
 
     @ViewBuilder private func contextMenu(for task: PlanTask) -> some View {
@@ -385,6 +499,7 @@ struct DayView: View {
             let done = task.subtasks.filter { store.isSubtaskDone($0, of: task, on: selectedDate) }.count
             parts.append("\(done)/\(task.subtasks.count) steps")
         }
+        if let tags = task.tags, !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
     }
 
@@ -406,6 +521,14 @@ struct DayView: View {
                 if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)
                 }
+            case "leftovers":
+                reviewing = true
+            case "day-tags":
+                tagFilter = "money"
+            case "detail-tags":
+                if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) { detail = DetailContext(taskId: t.id, date: selectedDate) }
+            case "editor-tags":
+                if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) { editor = EditorContext(task: t, isNew: false, date: selectedDate) }
             case "detail-gemini":
                 if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)
@@ -431,8 +554,36 @@ struct DayView: View {
 
 // MARK: - Week strip
 
+/// A task in the day that can be picked up, and dropped above or below another one.
+struct PlanRow<Card: View>: View {
+    @ObservedObject var drag: PlanDrag
+    let task: PlanTask
+    let section: [PlanTask]
+    let grouping: Bool
+    let onDrop: (PlanTask, Arrange.Spot) -> Void
+    @ViewBuilder let card: () -> Card
+
+    @State private var height: CGFloat = 50
+
+    var body: some View {
+        card()
+            .modifier(MeasuredHeight(height: $height))
+            .gapLine(drag.gap, anchor: task.id.uuidString)
+            .onDrag {
+                drag.task = task
+                return NSItemProvider(object: task.title as NSString)
+            }
+            .onDrop(of: [.text], delegate: PlanGapDrop(drag: drag, anchor: task.id.uuidString, section: task.timeOfDay, gap: { lower in
+                let i = (section.firstIndex { $0.id == task.id } ?? 0) + (lower ? 1 : 0)
+                return (before: Array(section.prefix(i)), after: Array(section.dropFirst(i)))
+            }, height: height, grouping: grouping, onDrop: onDrop))
+    }
+}
+
 struct WeekStrip: View {
     @Binding var selected: Date
+    @ObservedObject var drag: PlanDrag
+    var onDrop: (PlanTask, Date) -> Void
     @State private var dragX: CGFloat = 0
     @Namespace private var selection
 
@@ -464,6 +615,7 @@ struct WeekStrip: View {
     private func dayCell(_ day: Date) -> some View {
         let isSelected = Day.same(day, selected)
         let isToday = Day.isToday(day)
+        let hovering = drag.overDay == Day.key(day)
         return Button {
             Haptics.selection()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selected = day }
@@ -492,9 +644,11 @@ struct WeekStrip: View {
                         .matchedGeometryEffect(id: "selected-day", in: selection)
                 }
             }
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(hovering ? Theme.chipSelected : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onDrop(of: [.text], delegate: PlanDayDrop(drag: drag, day: day, onDrop: onDrop))
     }
 
     private func shift(_ days: Int) {

@@ -244,6 +244,7 @@ struct ListsView: View {
         var parts: [String] = []
         if let minutes = item.minutes { parts.append(Day.duration(minutes)) }
         if let steps = item.subtasks, !steps.isEmpty { parts.append(steps.count == 1 ? "1 step" : "\(steps.count) steps") }
+        if let tags = item.tags, !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
     }
 

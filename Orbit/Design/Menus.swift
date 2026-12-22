@@ -183,6 +183,41 @@ struct LightCapsule: View {
     }
 }
 
+/// How long a step gets on the timer.
+struct StepTimeMenu: View {
+    let step: Subtask
+    var onPick: (Int?) -> Void
+    private static let choices = [1, 2, 3, 5, 10, 15, 20, 30]
+
+    var body: some View {
+        Menu {
+            Button { onPick(nil) } label: {
+                if step.minutes == nil { Label("No timer", systemImage: "checkmark") } else { Text("No timer") }
+            }
+            ForEach(StepTimeMenu.choices, id: \.self) { m in
+                Button {
+                    Haptics.selection()
+                    onPick(m)
+                } label: {
+                    if step.minutes == m { Label("\(m) min", systemImage: "checkmark") } else { Text("\(m) min") }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "clock").font(.system(size: 11.5, weight: .medium))
+                if let minutes = step.minutes { Text(Day.duration(minutes)).font(.system(size: 13, weight: .medium)) }
+            }
+            .foregroundColor(step.minutes == nil ? Theme.tertiaryText : .white)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(Capsule().fill(step.minutes == nil ? Color.clear : Theme.menuPill))
+            .frame(minWidth: 40, minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(step.minutes.map { "\($0) minutes for \(step.title)" } ?? "Time \(step.title)")
+    }
+}
+
 /// The steps of a task while it's being written: each can be removed, and one more can be typed.
 struct StepsField: View {
     @Binding var steps: [Subtask]
@@ -201,6 +236,9 @@ struct StepsField: View {
                         .font(.system(size: 15.5))
                         .foregroundColor(.white)
                     Spacer()
+                    StepTimeMenu(step: step) { minutes in
+                        if let i = steps.firstIndex(where: { $0.id == step.id }) { steps[i].minutes = minutes }
+                    }
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) { steps.removeAll { $0.id == step.id } }
                     } label: {

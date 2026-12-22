@@ -22,7 +22,7 @@ definitions:
         xcodebuild -version
         mkdir -p build-tests
         xcrun swiftc -O -o build-tests/logictests \
-          Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
+          Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
           Tests/LogicTests/main.swift
         ./build-tests/logictests
 
