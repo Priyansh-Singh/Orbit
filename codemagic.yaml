@@ -22,7 +22,7 @@ definitions:
         xcodebuild -version
         mkdir -p build-tests
         xcrun swiftc -O -o build-tests/logictests \
-          Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/CalendarEvents.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
+          Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/CalendarEvents.swift Shared/PlanSnapshot.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
           Tests/LogicTests/main.swift
         ./build-tests/logictests
 
@@ -46,11 +46,15 @@ definitions:
       script: |
         #!/bin/bash
         set -euo pipefail
-        rm -rf Payload Orbit-unsigned.ipa
+        rm -rf Payload Orbit-unsigned*.ipa
         mkdir -p Payload
         cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
         zip -qry Orbit-unsigned.ipa Payload
-        ls -lh Orbit-unsigned.ipa
+        test -d Payload/Orbit.app/PlugIns/OrbitWidgets.appex
+        # The same app without its widgets, for a certificate that can't sign them.
+        rm -r Payload/Orbit.app/PlugIns
+        zip -qry Orbit-unsigned-no-widgets.ipa Payload
+        ls -lh Orbit-unsigned*.ipa
 
 workflows:
   orbit-quick:
@@ -70,6 +74,7 @@ workflows:
       - *package-ipa
     artifacts:
       - Orbit-unsigned.ipa
+      - Orbit-unsigned-no-widgets.ipa
 
   orbit-full:
     name: Orbit full test (about 10 minutes)
@@ -98,4 +103,5 @@ workflows:
         script: bash tools/sim_synctest.sh shots
     artifacts:
       - Orbit-unsigned.ipa
+      - Orbit-unsigned-no-widgets.ipa
       - Orbit-test-pictures.zip

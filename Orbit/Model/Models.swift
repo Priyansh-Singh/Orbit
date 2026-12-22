@@ -104,11 +104,30 @@ enum Pastel: Int, CaseIterable, Identifiable {
     case lavender = 0, lime, cream, rose, periwinkle, steel, mint, sky, peach, sage
     var id: Int { rawValue }
     static func of(_ raw: Int) -> Pastel { Pastel(rawValue: raw) ?? .lavender }
+
+    /// 0xRRGGBB
+    var rgb: Int {
+        switch self {
+        case .lavender: return 0xBCB2E6
+        case .lime: return 0xEDF5A9
+        case .cream: return 0xF3EED3
+        case .rose: return 0xC86E80
+        case .periwinkle: return 0x9A8CF2
+        case .steel: return 0x5D8AAC
+        case .mint: return 0xA8D8CD
+        case .sky: return 0xD3E2F4
+        case .peach: return 0xF2C5A6
+        case .sage: return 0xD2DDB3
+        }
+    }
 }
 
 /// A task's colour is one of the pastels (0 to 9), or any other colour as `custom` + its RGB value.
 enum TaskColor {
     static let custom = 0x1000000
+
+    /// Either kind as 0xRRGGBB.
+    static func rgb(_ raw: Int) -> Int { raw >= custom ? raw & 0xFFFFFF : Pastel.of(raw).rgb }
 }
 
 // MARK: - Plan tasks (the day plan)

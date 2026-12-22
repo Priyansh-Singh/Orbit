@@ -3,7 +3,10 @@ import AVFoundation
 
 /// Visual countdown that keeps running while you switch tabs.
 final class FocusTimer: ObservableObject {
-    enum Phase { case idle, running, paused, finished }
+    enum Phase: String, Codable { case idle, running, paused, finished }
+
+    /// The timer the app uses. The Lock Screen's buttons and Siri reach it here.
+    static let live = FocusTimer()
 
     @Published var phase: Phase = .idle
     @Published var minutes: Int = 15
@@ -29,10 +32,12 @@ final class FocusTimer: ObservableObject {
     @Published private(set) var steps: [Subtask] = []
     /// Called when a timed step is over, so it can be ticked off, with the whole minutes it took.
     var onStepDone: ((_ step: UUID, _ task: UUID, _ minutes: Int) -> Void)?
-    /// Whole minutes to count when a session ends by itself.
-    private(set) var finishedMinutes = 0
+    /// Called when a session ends by itself, with the whole minutes to count.
+    var onFinished: ((_ minutes: Int) -> Void)?
 
     private var timer: Timer?
+
+    init() { restore() }
 
     var sessionMinutes: Int { max(1, Int((sessionTotal / 60).rounded())) }
 
@@ -75,6 +80,7 @@ final class FocusTimer: ObservableObject {
         phase = .running
         scheduleEnd()
         startTicking()
+        changed()
     }
 
     /// A task that starts its own timer: what's left of its time runs.
@@ -88,6 +94,7 @@ final class FocusTimer: ObservableObject {
         phase = .running
         scheduleEnd()
         startTicking()
+        changed()
     }
 
     /// Runs a task's timed steps one after the other.
@@ -121,11 +128,12 @@ final class FocusTimer: ObservableObject {
     }
 
     private func finish(minutes: Int) {
-        finishedMinutes = minutes
         phase = .finished
         stopTicking()
         NotificationManager.shared.cancelFocusEnd()
         finishCount += 1
+        changed()
+        onFinished?(minutes)
     }
 
     func pause() {
@@ -134,6 +142,7 @@ final class FocusTimer: ObservableObject {
         phase = .paused
         stopTicking()
         NotificationManager.shared.cancelFocusEnd()
+        changed()
     }
 
     func resume() {
@@ -143,6 +152,7 @@ final class FocusTimer: ObservableObject {
         phase = .running
         scheduleEnd()
         startTicking()
+        changed()
     }
 
     /// Gives the running or paused session a little longer.
@@ -159,6 +169,7 @@ final class FocusTimer: ObservableObject {
         case .idle, .finished:
             break
         }
+        changed()
     }
 
     private func scheduleEnd() {
@@ -186,6 +197,7 @@ final class FocusTimer: ObservableObject {
         endDate = nil
         pausedRemaining = 0
         steps = []
+        changed()
     }
 
     func attach(_ task: PlanTask) {
@@ -203,6 +215,72 @@ final class FocusTimer: ObservableObject {
         taskId = nil
         label = ""
         emoji = ""
+    }
+
+    // MARK: Outside the app
+
+    /// A running timer survives Orbit being closed: it's written down, and picked up again when Orbit opens.
+    private struct Saved: Codable {
+        var phase: Phase
+        var minutes: Int
+        var start: Date?
+        var end: Date?
+        var pausedRemaining: TimeInterval
+        var sessionTotal: TimeInterval
+        var taskId: UUID?
+        var label: String
+        var emoji: String
+        var color: Int
+        var steps: [Subtask]
+    }
+
+    private static let savedKey = "focus.session"
+
+    /// Saves the timer and shows it on the Lock Screen.
+    private func changed() {
+        guard !Demo.isActive else { return }
+        if phase == .running || phase == .paused {
+            let saved = Saved(phase: phase, minutes: minutes, start: startDate, end: endDate, pausedRemaining: pausedRemaining,
+                              sessionTotal: sessionTotal, taskId: taskId, label: label, emoji: emoji, color: color, steps: steps)
+            UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedKey)
+        }
+        FocusLive.show(liveState)
+    }
+
+    private func restore() {
+        guard !Demo.isActive, let data = UserDefaults.standard.data(forKey: Self.savedKey),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
+            FocusLive.show(nil)
+            return
+        }
+        minutes = saved.minutes
+        startDate = saved.start
+        endDate = saved.end
+        pausedRemaining = saved.pausedRemaining
+        sessionTotal = saved.sessionTotal
+        taskId = saved.taskId
+        label = saved.label
+        emoji = saved.emoji
+        color = saved.color
+        steps = saved.steps
+        phase = saved.phase
+        // One that ran out in the meantime ends with the first tick, once the app is listening.
+        if phase == .running { startTicking() }
+    }
+
+    private var liveState: FocusAttributes.ContentState? {
+        guard phase != .idle, let start = startDate, let end = endDate else { return nil }
+        return FocusAttributes.ContentState(title: label.isEmpty ? "Focus time" : label,
+                                            emoji: emoji.isEmpty ? "✨" : emoji,
+                                            color: TaskColor.rgb(color),
+                                            step: steps.first?.title,
+                                            next: steps.dropFirst().first?.title,
+                                            start: start,
+                                            end: end,
+                                            pausedLeft: phase == .paused ? pausedRemaining : nil,
+                                            finished: phase == .finished)
     }
 
     private func startTicking() {

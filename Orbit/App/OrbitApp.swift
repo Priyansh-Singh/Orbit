@@ -4,7 +4,7 @@ import UIKit
 @main
 struct OrbitApp: App {
     @StateObject private var store = AppStore.live
-    @StateObject private var focus = FocusTimer()
+    @StateObject private var focus = FocusTimer.live
     @StateObject private var noise = NoisePlayer()
     @StateObject private var cloud = SyncEngine.live
     @StateObject private var look = Look.shared
@@ -14,6 +14,27 @@ struct OrbitApp: App {
         NotificationManager.shared.configure()
         UITextView.appearance().backgroundColor = .clear
         Look.shared.apply(AppStore.live.settings)
+        // Set here and not in a view: iOS also starts the app without one, for a button on the Lock Screen.
+        let store = AppStore.live, focus = FocusTimer.live
+        focus.onFinished = { store.addFocus(minutes: $0) }
+        focus.onStepDone = { step, task, minutes in
+            store.addFocus(minutes: minutes)
+            guard let task = store.task(withId: task), let sub = task.subtasks.first(where: { $0.id == step }),
+                  !store.isSubtaskDone(sub, of: task, on: Date()) else { return }
+            store.toggleSubtask(sub, of: task, on: Date())
+            Haptics.success()
+        }
+        FocusRemote.run = { action in
+            switch action {
+            case "pause": focus.pause()
+            case "resume": focus.resume()
+            case "minute": focus.addMinute()
+            case "stop": store.addFocus(minutes: focus.stop())
+            default: break
+            }
+            store.saveNow()
+            await FocusLive.settle()
+        }
     }
 
     var body: some Scene {
@@ -26,6 +47,7 @@ struct OrbitApp: App {
                 .preferredColorScheme(look.scheme)
                 .tint(Theme.hint)
                 .onChange(of: store.settings) { look.apply($0) }
+                .onOpenURL { Router.shared.link = OrbitLink($0) ?? Router.shared.link }
                 .onAppear {
                     cloud.attach(store, restore: !Demo.isActive)
                     if Demo.name == "settings" || Demo.name == "day" { cloud.showDemoState() }
@@ -38,12 +60,14 @@ struct OrbitApp: App {
             switch phase {
             case .active:
                 look.apply(store.settings)
+                WidgetBridge.collect(into: store)
                 store.refreshNotificationStatus()
                 store.rescheduleNotifications()
                 store.checkMilestones()
                 cloud.sync()
             case .background:
                 store.saveNow()
+                WidgetBridge.publish(store)
                 cloud.flush()
                 if cloud.isOn { SyncEngine.scheduleBackgroundRefresh() }
             default:
@@ -51,7 +75,9 @@ struct OrbitApp: App {
             }
         }
         .backgroundTask(.appRefresh(SyncEngine.refreshTaskId)) {
+            await WidgetBridge.collect(into: .live)
             await SyncEngine.runBackgroundRefresh()
+            await WidgetBridge.publish(.live)
         }
     }
 }
@@ -125,14 +151,8 @@ struct MainView: View {
             if Demo.isActive { print("TOAST main view appeared, pending: \(store.pendingTrophy?.name ?? "none")") }
         }
         .task(id: store.pendingTrophy?.days) { await presentPendingTrophy() }
+        .onReceive(Router.shared.$link) { follow($0) }
         .task {
-            focus.onStepDone = { step, task, minutes in
-                store.addFocus(minutes: minutes)
-                guard let task = store.task(withId: task), let sub = task.subtasks.first(where: { $0.id == step }),
-                      !store.isSubtaskDone(sub, of: task, on: Date()) else { return }
-                store.toggleSubtask(sub, of: task, on: Date())
-                Haptics.success()
-            }
             // Tasks that start their own timer.
             while !Task.isCancelled {
                 if scenePhase == .active, AutoStart.check(store, focus) {
@@ -150,9 +170,31 @@ struct MainView: View {
             withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { tab = .focus }
         }
         .onChange(of: focus.finishCount) { _ in
-            store.addFocus(minutes: focus.finishedMinutes)
             Haptics.success()
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = .focus }
+        }
+    }
+
+    /// Opens what a widget, the Lock Screen or Siri asked for. The day view opens a task or the add bar itself.
+    private func follow(_ link: OrbitLink?) {
+        guard let link = link else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            switch link {
+            case .today, .add:
+                selectedDate = Date()
+                tab = .day
+            case .task(_, let day):
+                selectedDate = Day.date(fromKey: day) ?? Date()
+                tab = .day
+            case .focus: tab = .focus
+            case .progress: tab = .progress
+            case .brainDump: showPlanner = true
+            }
+        }
+        switch link {
+        case .task, .add: break
+        // Not while the publisher is still telling everyone.
+        default: DispatchQueue.main.async { Router.shared.link = nil }
         }
     }
 

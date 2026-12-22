@@ -47,7 +47,7 @@ def main():
     os.makedirs(obj_dir)
     os.makedirs(app)
 
-    sources = sorted(glob.glob(os.path.join(ROOT, "Orbit", "**", "*.swift"), recursive=True))
+    sources = sorted(f for folder in ("Orbit", "Shared") for f in glob.glob(os.path.join(ROOT, folder, "**", "*.swift"), recursive=True))
     obj = os.path.join(obj_dir, APP_NAME + ".o")
     target = f"arm64-apple-ios{DEPLOY}"
 

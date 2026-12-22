@@ -90,6 +90,20 @@ struct DayView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
+        .onReceive(Router.shared.$link) { link in
+            switch link {
+            case .some(.task(let id, let day)):
+                if let task = UUID(uuidString: id).flatMap({ store.task(withId: $0) }) {
+                    detail = DetailContext(taskId: task.id, date: Day.date(fromKey: day) ?? Date())
+                }
+            case .some(.add):
+                quickAdd = QuickAddContext(draft: EntryDraft(day: Date()))
+            default:
+                return
+            }
+            mode = .day
+            DispatchQueue.main.async { Router.shared.link = nil }
+        }
         .sheet(item: $detail) { ctx in
             TaskDetailSheet(taskId: ctx.taskId,
                             date: ctx.date,
@@ -638,7 +652,7 @@ struct DayView: View {
                 quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "mood":
                 showMood = true
-            case "settings", "settings-off", "cal-settings", "cal-reminders", "settings-gemini", "settings-gemini-setup", "github-sync":
+            case "settings", "settings-off", "cal-settings", "cal-reminders", "widgets", "settings-gemini", "settings-gemini-setup", "github-sync":
                 showSettings = true
             default:
                 break

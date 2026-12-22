@@ -35,7 +35,10 @@ final class PhoneCalendars: ObservableObject {
         broughtIn = Set(defaults.stringArray(forKey: "reminders.broughtIn") ?? [])
         isOn = Demo.isActive ? Demo.name.hasPrefix("cal") : defaults.bool(forKey: "calendars.on")
         NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in
+                self?.reload()
+                WidgetBridge.publishSoon()
+            }
         }
         if isOn { reload() }
     }
@@ -70,6 +73,7 @@ final class PhoneCalendars: ObservableObject {
         // A new store sees nothing until it's refreshed after access is granted.
         store.reset()
         reload()
+        WidgetBridge.publishSoon()
         return granted
     }
 
@@ -77,18 +81,21 @@ final class PhoneCalendars: ObservableObject {
         isOn = false
         defaults.set(false, forKey: "calendars.on")
         reload()
+        WidgetBridge.publishSoon()
     }
 
     func show(_ calendar: Calendar, _ on: Bool) {
         if on { hidden.remove(calendar.id) } else { hidden.insert(calendar.id) }
         defaults.set(Array(hidden), forKey: "calendars.hidden")
         months = [:]
+        WidgetBridge.publishSoon()
     }
 
     func hide(_ event: CalendarEvent) {
         hiddenEvents = Array((hiddenEvents + [event.id]).suffix(500))
         defaults.set(hiddenEvents, forKey: "calendars.hiddenEvents")
         objectWillChange.send()
+        WidgetBridge.publishSoon()
     }
 
     /// Back to how it was before the first use.

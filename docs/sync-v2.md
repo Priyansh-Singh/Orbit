@@ -52,11 +52,11 @@ Apps ignore any other file in the folder, and any file whose `format` is newer t
 | --- | --- | --- |
 | `profile/name` | string | the person's name |
 | `profile/onboarded` | `true` | |
-| `task/<task id>` | a task, as in `PlanTask` | the whole task, sub-steps included |
+| `task/<task id>` | a task, as in `PlanTask` | the whole task, sub-steps included. See the optional fields below |
 | `status/<day>\|<task id>` | `"done"` or `"skipped"` | unticking deletes the record |
 | `subtask/<day>\|<task id>\|<sub-step id>` | `true` | a sub-step ticked on that day. Unticking deletes it |
 | `list/<list id>` | `{ "id", "name", "emoji", "templateId", "isDefault", "order" }` | the list without its items. The built-in To-do list always uses the key `list/default`, whatever its id, so two fresh installs share one To-do list |
-| `item/<list key>/<item id>` | a to-do item, as in `TodoItem`, plus `"order"` | `<list key>` is the list id, or `default`. `minutes`, `notes` and `subtasks` are optional: leave them out when they're empty |
+| `item/<list key>/<item id>` | a to-do item, as in `TodoItem`, plus `"order"` | `<list key>` is the list id, or `default`. `minutes`, `notes`, `subtasks` and `tags` are optional: leave them out when they're empty |
 | `mood/<day>` | a mood entry, as in `MoodEntry` | |
 | `active/<day>` | `true` | a day on which the person did something (for streaks) |
 | `milestone/<days>` | `true` | an unlocked streak milestone |
@@ -67,6 +67,20 @@ Apps ignore any other file in the folder, and any file whose `format` is newer t
 `<day>` is a local calendar date, `YYYY-MM-DD`. Ids are UUIDs as the apps make them, upper case.
 
 `order` is a number: lists and items are shown sorted by it, then by `createdAt`.
+
+### Fields added later
+
+These were added without a new format version. An app leaves them out until they're used, and an app that doesn't know them ignores them. When such an older app edits that task, its copy is saved without them.
+
+| Where | Field | Meaning |
+| --- | --- | --- |
+| task, to-do item | `tags` | a list of strings, without `#`. Two tags that differ only in capitals are the same tag |
+| task | `order` | where an untimed task sits in its part of the day, on the same scale as minutes after midnight. Without it, the task comes after everything timed, oldest first |
+| task | `autoStart` | `true` if its focus timer starts by itself at its start time |
+| sub-step | `minutes` | how long the step gets on the focus timer, 1 to 60 |
+| task | `color` | 0 to 9 is one of the pastels. From `0x1000000` (16777216) it's any colour: that number plus its `0xRRGGBB` value |
+
+Calendar events, calendar addresses, imported-reminder ids, theme, font, sound and app icon stay on each device.
 
 ### Counters
 

@@ -743,6 +743,35 @@ do {
     check(!late.isPlanned && late.task(today: today) == nil && late.item.priority == .high && late.item.notes == "IBAN in mail", "reminders: one without a day goes onto a list")
 }
 
+// MARK: Widgets
+
+do {
+    typealias Item = PlanSnapshot.Item
+    func item(_ id: String, _ start: Int?, _ minutes: Int = 30, status: String? = nil, event: Bool? = nil) -> Item {
+        Item(id: id, title: id, emoji: "a", color: 0, start: start, minutes: minutes, status: status, isEvent: event)
+    }
+    let items = [item("birthday", nil, 0, event: true), item("dentist", nil, 10), item("wake", 420, status: "done"), item("shower", 460), item("lecture", 570, 75, event: true), item("lunch", 750), item("read", 1260)]
+    let morning = PlanMoment(items: items, minute: 455)
+    check(morning.next?.id == "shower" && morning.total == 5 && morning.finished == 1 && !morning.isWrapped, "widget: what's next is the task that comes up")
+    check(morning.rows(10).map { $0.id } == ["birthday", "shower", "lecture", "lunch", "read", "dentist", "wake"], "widget: rows go from now on, with what's done last")
+    let noon = PlanMoment(items: items, minute: 760)
+    check(noon.next?.id == "lunch" && noon.rows(4).map { $0.id } == ["birthday", "lunch", "read", "dentist"], "widget: a task that's under way is still next")
+    check(noon.rows(10).map { $0.id } == ["birthday", "lunch", "read", "dentist", "shower", "wake"], "widget: missed tasks sink, events that are over go")
+    check(PlanMoment(items: items, minute: 1430).next?.id == "dentist", "widget: with no times left, the first open thing is next")
+    check(PlanMoment.changes(in: items, after: 740) == [750, 781, 1260, 1291], "widget: it changes when something begins or is over")
+
+    let snapshot = PlanSnapshot(days: [.init(key: "2026-12-22", items: items)], streak: 4, milestone: 3, theme: "dark")
+    let tapped = snapshot.applying([WidgetTap(id: "shower", day: "2026-12-22", done: true), WidgetTap(id: "wake", day: "2026-12-22", done: false), WidgetTap(id: "gone", day: "2026-12-22", done: true)])
+    check(tapped.items(on: "2026-12-22").filter { $0.status == "done" }.map { $0.id } == ["shower"], "widget: ticking off shows at once")
+    check((try? JSONDecoder().decode(PlanSnapshot.self, from: JSONEncoder().encode(tapped))) == tapped, "widget: the copy of the plan survives saving")
+    check(PlanMoment(items: [], minute: 0).next == nil && !PlanMoment(items: [], minute: 0).isWrapped, "widget: an empty day isn't all done")
+
+    for link in [OrbitLink.today, .task(id: "A-1", day: "2026-12-22"), .focus, .add, .brainDump, .progress] {
+        check(OrbitLink(link.url) == link, "links: \(link.url.absoluteString)")
+    }
+    check(OrbitLink(URL(string: "https://example.com/today")!) == nil && OrbitLink(URL(string: "orbitplanner://other")!) == nil, "links: anything else is ignored")
+}
+
 // MARK: Dragging, leftovers and tags (the same cases as tests/arrange.test.ts in the Windows app)
 
 do {

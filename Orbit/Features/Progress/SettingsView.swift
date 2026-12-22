@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State private var confirmStopSync = false
     @State private var showGitHub = false
     @State private var showGemini = false
+    @State private var showWidgets = false
     @ObservedObject private var gemini = Gemini.shared
 
     private let leadOptions = [0, 5, 10, 15, 30]
@@ -57,6 +58,15 @@ struct SettingsView: View {
                     }
 
                     group(title: "Look and sound") { LookSettings() }
+
+                    group(title: "Outside Orbit") {
+                        Button {
+                            Haptics.light()
+                            showWidgets = true
+                        } label: {
+                            rowLabel("Widgets and Siri", icon: "square.grid.2x2", color: Theme.text)
+                        }
+                    }
 
                     syncGroup
 
@@ -184,6 +194,9 @@ struct SettingsView: View {
             if Demo.name == "github-sync" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showGitHub = true }
             }
+            if Demo.name == "widgets" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showWidgets = true }
+            }
             if Demo.name == "settings-gemini-setup" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showGemini = true }
             }
@@ -212,6 +225,7 @@ struct SettingsView: View {
                 .environmentObject(cloud)
         }
         .sheet(isPresented: $showGemini) { GeminiView() }
+        .sheet(isPresented: $showWidgets) { WidgetsView().environmentObject(store) }
     }
 
     // MARK: Gemini

@@ -32,7 +32,7 @@ extension Color {
 
     /// A task's colour: one of the pastels, or the one someone picked themselves.
     static func task(_ raw: Int) -> Color {
-        raw >= TaskColor.custom ? Color(hex: UInt32(raw & 0xFFFFFF)) : Pastel.of(raw).color
+        Color(hex: UInt32(TaskColor.rgb(raw)))
     }
 
     /// The other way round, for the colour picker.
@@ -216,20 +216,7 @@ extension Priority {
 }
 
 extension Pastel {
-    var color: Color {
-        switch self {
-        case .lavender: return Color(hex: 0xBCB2E6)
-        case .lime: return Color(hex: 0xEDF5A9)
-        case .cream: return Color(hex: 0xF3EED3)
-        case .rose: return Color(hex: 0xC86E80)
-        case .periwinkle: return Color(hex: 0x9A8CF2)
-        case .steel: return Color(hex: 0x5D8AAC)
-        case .mint: return Color(hex: 0xA8D8CD)
-        case .sky: return Color(hex: 0xD3E2F4)
-        case .peach: return Color(hex: 0xF2C5A6)
-        case .sage: return Color(hex: 0xD2DDB3)
-        }
-    }
+    var color: Color { Color(hex: UInt32(rgb)) }
 
     var uiColor: UIColor { UIColor(color) }
 }

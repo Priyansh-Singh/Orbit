@@ -14,6 +14,8 @@ final class AppStore: ObservableObject {
     private let fileURL: URL
     private let isDemo: Bool
     private var saveScheduled = false
+    /// One at a time, so an older copy never lands on top of a newer one.
+    private static let saving = DispatchQueue(label: "app.orbit.save", qos: .utility)
     private var rescheduleWork: DispatchWorkItem?
 
     /// Counts local edits; sync uses it to tell its own updates from the user's.
@@ -73,15 +75,18 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func saveNow() {
+    /// `wait` is for when the app may be put to sleep right after.
+    func saveNow(wait: Bool = false) {
         guard !isDemo else { return }
+        WidgetBridge.publishSoon()
         let snapshot = data
         let url = fileURL
-        DispatchQueue.global(qos: .utility).async {
+        let write = {
             if let encoded = try? JSONEncoder().encode(snapshot) {
                 try? encoded.write(to: url, options: .atomic)
             }
         }
+        if wait { Self.saving.sync(execute: write) } else { Self.saving.async(execute: write) }
     }
 
     // MARK: Derived values
