@@ -172,9 +172,12 @@ struct JourneyView: View {
                             .id(m.days)
                         }
                     }
-                    .padding(.horizontal, 143)
+                    .padding(.horizontal, 135)
                     .frame(height: 124)
+                    // Room for the shadow under the icons, taken back below.
+                    .padding(.bottom, 24)
                 }
+                .padding(.bottom, -24)
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
                 }
@@ -188,7 +191,7 @@ struct JourneyView: View {
         let here = Milestone.all.firstIndex { $0.days == currentMilestoneDays } ?? 0
         let away = abs((Milestone.all.firstIndex(of: m) ?? 0) - here)
         return MilestoneIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
-            .frame(width: selected ? 104 : 68, height: 124)
+            .frame(width: selected ? 120 : 71, height: 124)
             .contentShape(Rectangle())
             .accessibilityElement()
             .accessibilityLabel("\(m.name), \(store.isUnlocked(m) ? "unlocked" : "locked")")
