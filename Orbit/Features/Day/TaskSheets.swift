@@ -120,7 +120,7 @@ struct TaskDetailSheet: View {
                     .contentShape(Capsule())
                     .liquidGlass(in: Capsule())
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(GlassPressStyle())
             Spacer()
             CircleIconButton(systemName: "chevron.down", size: 46) { dismiss() }
                 .accessibilityLabel("Close")

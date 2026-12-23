@@ -41,7 +41,7 @@ echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
 mkdir -p "$OUT/logs"
-SCREENS="day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner-photo planner-photo-gemini week month cal-day cal-week cal-month cal-settings cal-reminders widgets detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:lists light:focus light:focus-running light:progress light:settings light:planner-results light:cal-day light:cal-week light:cal-month light:widgets lexend:day dyslexic:day dyslexic:detail"
+SCREENS="${SCREENS:-day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner-photo planner-photo-gemini week month cal-day cal-week cal-month cal-settings cal-reminders widgets detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:lists light:focus light:focus-running light:progress light:progress-0 light:progress-6 light:progress-8 light:progress-scroll light:focus-paused light:settings light:day-routine light:mood light:planner light:planner-results light:cal-day light:cal-week light:cal-month light:widgets lexend:day dyslexic:day dyslexic:detail}"
 # The first start in a new simulator takes longer than the pictures wait for.
 xcrun simctl launch "$UDID" "$BID" -demoScreen day >/dev/null 2>&1
 sleep 20
@@ -66,6 +66,7 @@ FAILED=0
 CYCLES=$(cat "$OUT"/logs/*.txt | grep -a -c "cycle detected")
 echo "layout cycles across all screens: $CYCLES"
 [ "$CYCLES" -eq 0 ] || FAILED=1
+if [ ! -f "$OUT/logs/tab-switch.txt" ]; then echo "quick look: not every check ran"; exit "$FAILED"; fi
 if grep -a -q "TAB main body, tab: focus" "$OUT/logs/tab-switch.txt"; then echo "tab switch: ok"; else echo "tab switch: FAILED"; FAILED=1; fi
 if grep -a -q "TOAST visible" "$OUT/logs/day-toast.txt"; then echo "trophy toast: ok"; else echo "trophy toast: FAILED"; FAILED=1; fi
 

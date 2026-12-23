@@ -25,7 +25,9 @@ struct DayView: View {
     @State private var editor: EditorContext?
     @State private var quickAdd: QuickAddContext?
     @State private var detail: DetailContext?
-    @State private var showSettings = false
+    @ObservedObject private var nav = Navigator.shared
+    /// This page is on the screen, so a sheet can open from it.
+    @State private var shown = false
     @State private var showDatePicker = false
     @State private var showMood = false
     @State private var confetti = 0
@@ -43,6 +45,18 @@ struct DayView: View {
     }
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
             ScrollViewReader { proxy in
@@ -69,7 +83,7 @@ struct DayView: View {
                                 .padding(.top, 14)
                                 .modifier(SideSwipe(onSwipe: step))
                         }
-                        Color.clear.frame(height: 120)
+                        Color.clear.frame(height: NativeBar.room(120))
                     }
                     .padding(.horizontal, 20)
                 }
@@ -90,20 +104,12 @@ struct DayView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
-        .onReceive(Router.shared.$link) { link in
-            switch link {
-            case .some(.task(let id, let day)):
-                if let task = UUID(uuidString: id).flatMap({ store.task(withId: $0) }) {
-                    detail = DetailContext(taskId: task.id, date: Day.date(fromKey: day) ?? Date())
-                }
-            case .some(.add):
-                quickAdd = QuickAddContext(draft: EntryDraft(day: Date()))
-            default:
-                return
-            }
-            mode = .day
-            DispatchQueue.main.async { Router.shared.link = nil }
+        .onReceive(Router.shared.$link) { if shown { open($0) } }
+        .onAppear {
+            shown = true
+            open(Router.shared.link)
         }
+        .onDisappear { shown = false }
         .sheet(item: $detail) { ctx in
             TaskDetailSheet(taskId: ctx.taskId,
                             date: ctx.date,
@@ -123,11 +129,7 @@ struct DayView: View {
             }
             .environmentObject(store)
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-                .environmentObject(store)
-                .environmentObject(cloud)
-        }
+        .modifier(SettingsDoor(tab: .day))
         .sheet(isPresented: $showDatePicker) {
             DatePickerSheet(date: $selectedDate)
         }
@@ -146,59 +148,99 @@ struct DayView: View {
         }
     }
 
+    /// Opens the task or the add bar that a widget, the Lock Screen or Siri asked for.
+    private func open(_ link: OrbitLink?) {
+        switch link {
+        case .some(.task(let id, let day)):
+            if let task = UUID(uuidString: id).flatMap({ store.task(withId: $0) }) {
+                detail = DetailContext(taskId: task.id, date: Day.date(fromKey: day) ?? Date())
+            }
+        case .some(.add):
+            quickAdd = QuickAddContext(draft: EntryDraft(day: Date()))
+        default:
+            return
+        }
+        mode = .day
+        DispatchQueue.main.async { Router.shared.link = nil }
+    }
+
     // MARK: Header
+
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { badges.fixedSize() }
+            .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu { menu } label: { Image(systemName: "ellipsis") }
+                .tint(Theme.text)
+                .accessibilityLabel("More")
+            Button(action: addTask) { Image(systemName: "plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("Add")
+        }
+    }
 
     private var header: some View {
         HStack {
+            badges
+            Spacer()
+            MenuPlusCapsule(menu: { menu }, onPlus: addTask)
+        }
+        .frame(height: 44)
+    }
+
+    private var badges: some View {
+        HStack(spacing: 12) {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
             if cloud.isOn || cloud.isFailed {
                 Button {
-                    showSettings = true
+                    nav.settings = .day
                 } label: {
                     SyncBadge(state: cloud.state)
                 }
-                .padding(.leading, 4)
-            }
-            Spacer()
-            MenuPlusCapsule {
-                Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
-                Button { showMood = true } label: { Label("Daily reflection", systemImage: "face.smiling") }
-                Button {
-                    store.updateSettings { $0.showCompleted.toggle() }
-                } label: {
-                    Label(store.settings.showCompleted ? "Hide finished tasks" : "Show finished tasks",
-                          systemImage: store.settings.showCompleted ? "eye.slash" : "eye")
-                }
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        store.updateSettings { $0.groupRoutines.toggle() }
-                    }
-                } label: {
-                    Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
-                          systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
-                }
-                if !store.tags.isEmpty {
-                    Menu {
-                        if tagFilter != nil { Button("Everything") { setFilter(nil) } }
-                        ForEach(store.tags.prefix(20), id: \.self) { tag in
-                            Button { setFilter(tag) } label: {
-                                if tagFilter == tag { Label("#\(tag)", systemImage: "checkmark") } else { Text("#\(tag)") }
-                            }
-                        }
-                    } label: { Label("Show only a tag", systemImage: "number") }
-                }
-                if !Day.isToday(selectedDate) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
-                    } label: { Label("Go to today", systemImage: "arrow.uturn.backward") }
-                }
-                Divider()
-                Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
-            } onPlus: {
-                quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate))
             }
         }
-        .frame(height: 44)
+    }
+
+    private func addTask() {
+        Haptics.light()
+        quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate))
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
+        Button { showMood = true } label: { Label("Daily reflection", systemImage: "face.smiling") }
+        Button {
+            store.updateSettings { $0.showCompleted.toggle() }
+        } label: {
+            Label(store.settings.showCompleted ? "Hide finished tasks" : "Show finished tasks",
+                  systemImage: store.settings.showCompleted ? "eye.slash" : "eye")
+        }
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                store.updateSettings { $0.groupRoutines.toggle() }
+            }
+        } label: {
+            Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
+                  systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
+        }
+        if !store.tags.isEmpty {
+            Menu {
+                if tagFilter != nil { Button("Everything") { setFilter(nil) } }
+                ForEach(store.tags.prefix(20), id: \.self) { tag in
+                    Button { setFilter(tag) } label: {
+                        if tagFilter == tag { Label("#\(tag)", systemImage: "checkmark") } else { Text("#\(tag)") }
+                    }
+                }
+            } label: { Label("Show only a tag", systemImage: "number") }
+        }
+        if !Day.isToday(selectedDate) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
+            } label: { Label("Go to today", systemImage: "arrow.uturn.backward") }
+        }
+        Divider()
+        Button { nav.settings = .day } label: { Label("Settings", systemImage: "gearshape") }
     }
 
     private var titleRow: some View {
@@ -654,7 +696,7 @@ struct DayView: View {
             case "mood":
                 showMood = true
             case "settings", "settings-off", "cal-settings", "cal-reminders", "widgets", "settings-gemini", "settings-gemini-setup", "github-sync":
-                showSettings = true
+                nav.settings = .day
             default:
                 break
             }

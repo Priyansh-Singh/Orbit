@@ -75,7 +75,7 @@ struct GitHubSyncView: View {
                     SetupStepDivider()
                     SetupStepRow(number: 3, title: "Paste both here", detail: "The token stays on this iPhone. Orbit only uses it for that repository.", link: nil)
                 }
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 9) {

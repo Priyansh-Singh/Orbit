@@ -38,14 +38,18 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        Text("Settings")
-                            .font(AppFont.display(28))
-                            .foregroundColor(Theme.text)
-                        Spacer()
-                        CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
+                    if NativeBar.isOn {
+                        Color.clear.frame(height: 0)
+                    } else {
+                        HStack {
+                            Text("Settings")
+                                .font(AppFont.display(28))
+                                .foregroundColor(Theme.text)
+                            Spacer()
+                            CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
+                        }
+                        .padding(.top, 24)
                     }
-                    .padding(.top, 24)
 
                     group(title: "You") {
                         TextField("", text: $name, prompt: Text("Your name").foregroundColor(Theme.tertiaryText))
@@ -185,9 +189,7 @@ struct SettingsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.sheet.ignoresSafeArea())
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Theme.sheet)
+        .modifier(SettingsFrame())
         .onAppear {
             name = store.userName
             store.refreshNotificationStatus()
@@ -503,7 +505,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel(text: title)
             content()
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         }
     }
@@ -546,6 +548,31 @@ struct SettingsView: View {
             }
         } else {
             store.updateSettings { $0.notifications = false }
+        }
+    }
+}
+
+/// A page with its name beside the back button, or a sheet.
+private struct SettingsFrame: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            content
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Text("Settings")
+                            .font(AppFont.display(23))
+                            .foregroundColor(Theme.text)
+                            .fixedSize()
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+        } else {
+            content
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.sheet)
         }
     }
 }

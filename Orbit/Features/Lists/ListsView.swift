@@ -20,6 +20,18 @@ struct ListsView: View {
     }
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
@@ -34,7 +46,7 @@ struct ListsView: View {
                         .padding(.top, 34)
                         suggestions(for: list).padding(.top, 28)
                     }
-                    Color.clear.frame(height: 130)
+                    Color.clear.frame(height: NativeBar.room(130))
                 }
                 .padding(.horizontal, 20)
             }
@@ -87,34 +99,64 @@ struct ListsView: View {
 
     // MARK: Header & tabs
 
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            StreakBadges(streak: store.currentStreak, gems: store.gems).fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: addList) {
+                Image(systemName: "rectangle.stack.badge.plus")
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(Theme.text, Theme.hint)
+            }
+            .accessibilityLabel("New list")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu { menu } label: { Image(systemName: "ellipsis") }
+                .tint(Theme.text)
+                .accessibilityLabel("More")
+            Button {
+                Haptics.light()
+                startAdding(.none)
+            } label: { Image(systemName: "plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("Add")
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 11) {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
             Spacer()
-            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17, badge: Theme.hint) {
-                Haptics.light()
-                showNewList = true
-            }
-            .accessibilityLabel("New list")
-            MenuPlusCapsule {
-                Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
-                if let list = currentList {
-                    Button {
-                        listNameText = list.name
-                        renamingList = true
-                    } label: { Label("Rename list", systemImage: "pencil") }
-                    Button {
-                        withAnimation { store.clearCompleted(in: list.id) }
-                    } label: { Label("Clear completed", systemImage: "checkmark.circle") }
-                    if !list.isDefault {
-                        Button(role: .destructive) { confirmDeleteList = true } label: { Label("Delete list", systemImage: "trash") }
-                    }
-                }
-            } onPlus: {
-                startAdding(.none)
-            }
+            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17, badge: Theme.hint, action: addList)
+                .accessibilityLabel("New list")
+            MenuPlusCapsule(menu: { menu }, onPlus: { startAdding(.none) })
         }
         .frame(height: 44)
+    }
+
+    private func addList() {
+        Haptics.light()
+        showNewList = true
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
+        if let list = currentList {
+            Button {
+                listNameText = list.name
+                renamingList = true
+            } label: { Label("Rename list", systemImage: "pencil") }
+            Button {
+                withAnimation { store.clearCompleted(in: list.id) }
+            } label: { Label("Clear completed", systemImage: "checkmark.circle") }
+            if !list.isDefault {
+                Button(role: .destructive) { confirmDeleteList = true } label: { Label("Delete list", systemImage: "trash") }
+            }
+        }
     }
 
     private var listTabs: some View {
@@ -207,7 +249,7 @@ struct ListsView: View {
         .padding(.trailing, 2)
         .padding(.vertical, 1.5)
         .frame(minHeight: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture { edit(item, in: list) }

@@ -478,7 +478,7 @@ struct NotificationPrompt: View {
             }
             .padding(14)
             .frame(height: 66)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.elevatedBorder, lineWidth: 1))
         }
     }

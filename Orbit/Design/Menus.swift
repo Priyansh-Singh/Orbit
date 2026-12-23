@@ -26,7 +26,7 @@ struct SheetHeader: View {
                         .contentShape(Circle())
                         .liquidGlass(in: Circle(), interactive: canSave, tint: canSave ? Color(hex: 0x7C68E0) : nil)
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(GlassPressStyle())
                 .disabled(!canSave)
                 .animation(.easeInOut(duration: 0.2), value: canSave)
                 .accessibilityLabel("Save")

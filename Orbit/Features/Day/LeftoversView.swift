@@ -81,7 +81,7 @@ struct LeftoversSheet: View {
                         .contentShape(Capsule())
                         .liquidGlass(in: Capsule())
                 }
-                .buttonStyle(PressableStyle())
+                .buttonStyle(GlassPressStyle())
             }
             .padding(.top, 24)
             Text(items.isEmpty ? "Nothing is waiting from earlier days." : "Things move. Bring along what still matters, and let the rest go.")

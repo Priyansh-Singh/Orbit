@@ -49,7 +49,7 @@ struct PlanModeSwitch: View {
             }
         }
         .padding(3)
-        .background(Capsule().fill(Theme.card))
+        .background(Capsule().fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         .overlay(Capsule().stroke(Theme.cardBorder, lineWidth: 1))
     }
 }
@@ -266,7 +266,7 @@ struct WeekView: View {
         .padding(.leading, 14)
         .padding(.trailing, 8)
         .padding(.vertical, 12)
-        .background(shape.fill(hovering ? Theme.chipSelected : Theme.card))
+        .background(shape.fill(hovering ? Theme.chipSelected : Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         .overlay(shape.stroke(hovering ? Theme.hint : today ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: hovering || today ? 1.5 : 1))
         .onDrop(of: [.text], delegate: PlanDayDrop(drag: drag, day: day, onDrop: actions.move))
         .id(Day.key(day))
@@ -340,7 +340,7 @@ struct MonthView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card))
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         }
     }

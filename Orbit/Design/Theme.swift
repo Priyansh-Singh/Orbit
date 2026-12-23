@@ -45,46 +45,53 @@ extension Color {
 }
 
 enum Theme {
-    static let background = Color(dark: 0x050505, light: 0xF3F0F9)
+    static let background = Color(dark: 0x050505, light: 0xFCFCFC)
     static let card = Color(dark: 0x141414, light: 0xFFFFFF)
-    static let cardBorder = Color(dark: 0x232325, light: 0xE3DDEE)
+    static let cardBorder = Color(dark: 0x232325, light: 0xEFEDF0)
     static let chip = Color(dark: 0x161616, light: 0xFFFFFF)
-    static let chipBorder = Color(dark: 0x262628, light: 0xD9D2E7)
-    static let chipSelected = Color(dark: 0x342A5A, light: 0xDDD4FB)
+    static let chipBorder = Color(dark: 0x262628, light: 0xE6E3E8)
+    static let chipSelected = Color(dark: 0x342A5A, light: 0xE4DCFE)
     static let elevated = Color(dark: 0x1C1C1E, light: 0xFFFFFF)
-    static let elevatedBorder = Color(dark: 0x2C2C2E, light: 0xD6CFE4)
-    static let sheet = Color(dark: 0x0F0F11, light: 0xF4F1F9)
+    static let elevatedBorder = Color(dark: 0x2C2C2E, light: 0xE5E2E7)
+    static let sheet = Color(dark: 0x0F0F11, light: 0xF8F6F7)
     static let bar = Color(dark: 0x1A1A1D, light: 0xFFFFFF)
     static let menuCard = Color(dark: 0x1B1B1E, light: 0xFFFFFF)
-    static let menuPill = Color(dark: 0x2A2A2E, light: 0xEBE6F4)
-    static let pillStrong = Color(dark: 0x3A3A40, light: 0xCFC6E2)
-    static let soft = Color(dark: 0x1A1A1C, light: 0xE2DBF1)
-    static let hover = Color(dark: 0x19191B, light: 0xF1EDF9)
-    static let track = Color(dark: 0x2A2A2D, light: 0xDED7EC)
+    static let menuPill = Color(dark: 0x2A2A2E, light: 0xF1EFF1)
+    static let pillStrong = Color(dark: 0x3A3A40, light: 0xDDD9E0)
+    static let soft = Color(dark: 0x1A1A1C, light: 0xEFECEF)
+    static let hover = Color(dark: 0x19191B, light: 0xF7F5F8)
+    static let track = Color(dark: 0x2A2A2D, light: 0xE9E7E6)
     /// Text on Orbit's own surfaces, and a big button that stands out from them.
-    static let text = Color(dark: 0xFFFFFF, light: 0x1C1829)
-    static let softText = Color(dark: 0xC9C9CF, light: 0x494259)
-    static let secondaryText = Color(dark: 0x9A9AA0, light: 0x6B647C)
-    static let tertiaryText = Color(dark: 0x6C6C72, light: 0x857D98)
-    static let placeholder = Color(dark: 0x86868B, light: 0x857D98)
-    static let inverse = Color(dark: 0xFBF9F7, light: 0x1F1A2E)
-    static let onInverse = Color(dark: 0x000000, light: 0xFFFFFF)
-    static let skipped = Color(dark: 0x5C5C61, light: 0xA49CB6)
+    static let text = Color(dark: 0xFFFFFF, light: 0x131215)
+    static let softText = Color(dark: 0xC9C9CF, light: 0x454249)
+    static let secondaryText = Color(dark: 0x9A9AA0, light: 0x6D6A73)
+    static let tertiaryText = Color(dark: 0x6C6C72, light: 0x88858D)
+    static let placeholder = Color(dark: 0x86868B, light: 0x88858D)
+    static let inverse = Color(dark: 0xFBF9F7, light: 0xE1DBD7)
+    static let onInverse = Color(dark: 0x000000, light: 0x111111)
+    /// A finished tick, and anything else that should be as strong as text.
+    static let ink = Color(dark: 0xFBF9F7, light: 0x17161A)
+    static let onInk = Color(dark: 0x000000, light: 0xFFFFFF)
+    /// Text on a section label: white on dark mode's deep colours, near-black on light mode's pastels.
+    static let pillText = Color(dark: 0xFFFFFF, light: 0x17161A)
+    static let skipped = Color(dark: 0x5C5C61, light: 0xAEABB3)
     static let hint = Color(dark: 0x9D8CF5, light: 0x6A53D8)
     static let accent = Color(dark: 0x8C7BEB, light: 0x7C68E0)
-    static let arc = Color(hex: 0x9B88F6)
+    static let arc = Color(dark: 0x9B88F6, light: 0x9579FD)
     /// White text goes on this one in both modes.
     static let button = Color(dark: 0x3E3658, light: 0x6A53D8)
     static let buttonBorder = Color(dark: 0x5B5182, light: 0x5F49CB)
-    static let disabledButton = Color(dark: 0x8A8680, light: 0xC9C2D8)
-    static let disabledText = Color(dark: 0xB3AFA9, light: 0x8A829D)
-    static let dashed = Color(dark: 0x3A3A3D, light: 0xC5BDD8)
-    static let purpleTop = Color(dark: 0x45335F, light: 0xD5C9F5)
-    static let navyTop = Color(dark: 0x2B3152, light: 0xC9D2F3)
-    static let silverTop = Color(dark: 0x6F6B74, light: 0xD5D0DF)
-    static let plumTop = Color(dark: 0x3B2A52, light: 0xDCCDF1)
+    static let disabledButton = Color(dark: 0x8A8680, light: 0xE3E0E5)
+    static let disabledText = Color(dark: 0xB3AFA9, light: 0x9A96A0)
+    static let dashed = Color(dark: 0x3A3A3D, light: 0xDEDBE0)
+    static let purpleTop = Color(dark: 0x45335F, light: 0xDDD3FF)
+    static let navyTop = Color(dark: 0x2B3152, light: 0xD6DEFB)
+    static let silverTop = Color(dark: 0x6F6B74, light: 0xE6E2E8)
+    static let plumTop = Color(dark: 0x3B2A52, light: 0xE6DAFB)
     static let danger = Color(dark: 0xE5747F, light: 0xBB3344)
-    static let leftover = Color(dark: 0x1D1A28, light: 0xEBE5FB)
+    /// Under a card in light mode, where white on near-white needs a little help. Nothing in dark mode.
+    static let lift = Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? UIColor(red: 0.16, green: 0.13, blue: 0.24, alpha: 0.06) : UIColor.clear })
+    static let leftover = Color(dark: 0x1D1A28, light: 0xF3EFFF)
 }
 
 /// The font for everything you read, picked in Settings. Two are made to be easier to read.
@@ -168,25 +175,21 @@ struct ScreenBackground: View {
     }
 }
 
-/// The Progress screen takes the colour of the furthest milestone reached, and fades to the next one when it unlocks.
+/// Progress glows at the top in the colour of the furthest milestone reached, and fades to the next one when it unlocks.
+/// Like a light behind the milestones: strongest in the middle, gone by a third of the way down.
 struct MilestoneBackground: View {
     let tint: Color
 
-    /// The colour right at the top, behind the status bar.
-    static func top(_ tint: Color) -> Color { tint.mixed(with: Color(dark: 0x121116, light: 0xF1EDF9), amount: 0.34) }
+    private static let fade: [(at: CGFloat, strength: Double)] = [(0, 1), (0.17, 0.88), (0.37, 0.62), (0.67, 0.27), (0.85, 0.11), (1, 0)]
 
     var body: some View {
-        ZStack {
-            tint.mixed(with: Theme.background, amount: 0.91)
-            LinearGradient(stops: [
-                Gradient.Stop(color: MilestoneBackground.top(tint), location: 0),
-                Gradient.Stop(color: tint.mixed(with: Color(dark: 0x0B0A0D, light: 0xF1EDF9), amount: 0.68), location: 0.34),
-                Gradient.Stop(color: tint.mixed(with: Theme.background, amount: 0.91), location: 0.8),
-            ], startPoint: .top, endPoint: .bottom)
-            GeometryReader { geo in
-                RadialGradient(colors: [tint.opacity(0.34), tint.opacity(0)], center: UnitPoint(x: 0.5, y: 0.21),
-                               startRadius: 0, endRadius: max(1, geo.size.width * 0.62))
-            }
+        ZStack(alignment: .top) {
+            Theme.background
+            Rectangle()
+                .fill(RadialGradient(stops: MilestoneBackground.fade.map { Gradient.Stop(color: tint.opacity($0.strength), location: $0.at) },
+                                     center: .top, startRadius: 0, endRadius: 330))
+                .frame(height: 330)
+                .scaleEffect(x: 1.35, y: 1, anchor: .top)
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 1.4), value: tint)
@@ -196,10 +199,10 @@ struct MilestoneBackground: View {
 extension TimeOfDay {
     var pillColor: Color {
         switch self {
-        case .anytime: return Color(dark: 0x1F1F22, light: 0x6F6883)
-        case .morning: return Color(dark: 0x9B936B, light: 0xA48F49)
-        case .afternoon: return Color(dark: 0x553E4F, light: 0x93627F)
-        case .evening: return Color(dark: 0x2C2A44, light: 0x575098)
+        case .anytime: return Color(dark: 0x1F1F22, light: 0xF4F2F3)
+        case .morning: return Color(dark: 0x9B936B, light: 0xFEEEE8)
+        case .afternoon: return Color(dark: 0x553E4F, light: 0xE9EDFE)
+        case .evening: return Color(dark: 0x2C2A44, light: 0xE9E2FF)
         }
     }
 }
@@ -207,10 +210,10 @@ extension TimeOfDay {
 extension Priority {
     var pillColor: Color {
         switch self {
-        case .high: return Color(dark: 0x7D4B56, light: 0xB25567)
-        case .medium: return Color(dark: 0x5F5A37, light: 0x93863F)
-        case .low: return Color(dark: 0x3F505B, light: 0x56788C)
-        case .none: return Color(dark: 0x1C1C1E, light: 0x6F6883)
+        case .high: return Color(dark: 0x7D4B56, light: 0xFBE8E9)
+        case .medium: return Color(dark: 0x5F5A37, light: 0xFAEBDD)
+        case .low: return Color(dark: 0x3F505B, light: 0xE2E6F5)
+        case .none: return Color(dark: 0x1C1C1E, light: 0xF4F2F3)
         }
     }
 }

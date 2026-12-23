@@ -1,0 +1,68 @@
+import SwiftUI
+import UIKit
+
+enum MainTab: String, CaseIterable, Hashable {
+    case lists, day, focus, progress
+}
+
+/// Where you are in the app. It lives outside the views, because the system's tab bar gives every tab a view tree of its own.
+@MainActor
+final class Navigator: ObservableObject {
+    static let shared = Navigator()
+
+    @Published var tab: MainTab = Demo.mainTab
+    @Published var selectedDate = Date()
+    @Published var showPlanner = Demo.name.hasPrefix("planner")
+    /// The tab with Settings open on top of it.
+    @Published var settings: MainTab?
+
+    func go(_ tab: MainTab) {
+        withAnimation(.easeInOut(duration: 0.25)) { self.tab = tab }
+    }
+
+    /// Goes to the top page of the day, for a link that opens something there.
+    func goToDay(_ date: Date) {
+        settings = nil
+        selectedDate = date
+        go(.day)
+    }
+
+    func settingsOpen(on tab: MainTab) -> Binding<Bool> {
+        Binding(get: { self.settings == tab }, set: { on in
+            if on { self.settings = tab } else if self.settings == tab { self.settings = nil }
+        })
+    }
+}
+
+/// iOS 26 has a real Liquid Glass tab bar and top buttons, which bend, stretch and merge as you touch them.
+/// Orbit uses those on iPhones that have them. iPads and older iPhones keep Orbit's own bar.
+@MainActor
+enum NativeBar {
+    static let isOn: Bool = {
+        guard GlassSupport.isLiquid else { return false }
+        return UIDevice.current.userInterfaceIdiom == .phone
+    }()
+
+    /// Empty room at the end of a screen. The system's bar makes its own.
+    static func room(_ ownBar: CGFloat) -> CGFloat { isOn ? 28 : ownBar }
+}
+
+/// Settings opens as a page of its own where the top bar can go back, and as a sheet elsewhere.
+struct SettingsDoor: ViewModifier {
+    let tab: MainTab
+    @ObservedObject private var nav = Navigator.shared
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var cloud: SyncEngine
+
+    func body(content: Content) -> some View {
+        if NativeBar.isOn {
+            content.navigationDestination(isPresented: nav.settingsOpen(on: tab)) { SettingsView() }
+        } else {
+            content.sheet(isPresented: nav.settingsOpen(on: tab)) {
+                SettingsView()
+                    .environmentObject(store)
+                    .environmentObject(cloud)
+            }
+        }
+    }
+}

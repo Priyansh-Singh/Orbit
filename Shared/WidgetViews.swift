@@ -10,11 +10,11 @@ struct WidgetLook {
 
     init(theme: String, system: ColorScheme) { light = theme == "light" || (theme == "auto" && system == .light) }
 
-    var background: Color { light ? Self.hex(0xF7F4FC) : Self.hex(0x0E0D14) }
-    var top: Color { light ? Self.hex(0xE4DAFA) : Self.hex(0x241B3D) }
-    var text: Color { light ? Self.hex(0x1C1829) : .white }
-    var soft: Color { light ? Self.hex(0x6B647C) : Self.hex(0xA6A3B0) }
-    var faint: Color { light ? Self.hex(0xD6CEE8) : Self.hex(0x35323F) }
+    var background: Color { light ? Self.hex(0xFCFCFC) : Self.hex(0x0E0D14) }
+    var top: Color { light ? Self.hex(0xECE5FD) : Self.hex(0x241B3D) }
+    var text: Color { light ? Self.hex(0x131215) : .white }
+    var soft: Color { light ? Self.hex(0x6D6A73) : Self.hex(0xA6A3B0) }
+    var faint: Color { light ? Self.hex(0xE4E1E6) : Self.hex(0x35323F) }
     var accent: Color { light ? Self.hex(0x6A53D8) : Self.hex(0x9D8CF5) }
 
     static func hex(_ rgb: Int) -> Color {

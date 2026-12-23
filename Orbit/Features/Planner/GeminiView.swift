@@ -71,7 +71,7 @@ struct GeminiView: View {
                     SetupStepDivider()
                     SetupStepRow(number: 2, title: "Paste it here", detail: "The key stays on this iPhone. Paste it on your other devices too if you want it there.", link: nil)
                 }
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 9) {
@@ -128,7 +128,7 @@ struct GeminiView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
 
                 Spacer(minLength: 30)
             }

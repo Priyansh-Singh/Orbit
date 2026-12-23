@@ -51,7 +51,7 @@ struct WidgetsView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
 
                 Text("No Orbit in the widget list? Then this copy was installed without its widgets. Some signing certificates leave them out.")
                     .font(.ui(13))

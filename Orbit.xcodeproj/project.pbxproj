@@ -11,6 +11,8 @@
 		DA7CCBA862309DC23EE601C1 /* FakeGemini.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D7A5C7B0D55B8D82C67AEA3 /* FakeGemini.swift */; };
 		461F782986CCC63145F1C487 /* FakeGitHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AD4E5879FA2EF221BEBEE81 /* FakeGitHub.swift */; };
 		7CB5FF60DA4630D9D4A9A36D /* FolderPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD83E1CA7B78E585CE4F2FB /* FolderPicker.swift */; };
+		3D0A0409BB6B82D63C5E4E51 /* NativeTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = D132A01774E549B0669DCF07 /* NativeTabs.swift */; };
+		36FF5D3BC010A87A0D7612D8 /* Navigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A98054708EC8F7A64F1EF26 /* Navigator.swift */; };
 		9CBE6FDA400867ED1AED34D1 /* OrbitApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B85F18FFE0FFC9138E8D090 /* OrbitApp.swift */; };
 		02F8D6D626C00EB463BA89E7 /* SiriIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 680401314E6DC239CCA4653B /* SiriIntents.swift */; };
 		826BF4814D99A502C26A329F /* SyncSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C631CD4CD5E717EF991C5C7 /* SyncSelfTest.swift */; };
@@ -111,6 +113,8 @@
 		9D7A5C7B0D55B8D82C67AEA3 /* FakeGemini.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FakeGemini.swift"; sourceTree = "<group>"; };
 		6AD4E5879FA2EF221BEBEE81 /* FakeGitHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FakeGitHub.swift"; sourceTree = "<group>"; };
 		ACD83E1CA7B78E585CE4F2FB /* FolderPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FolderPicker.swift"; sourceTree = "<group>"; };
+		D132A01774E549B0669DCF07 /* NativeTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeTabs.swift"; sourceTree = "<group>"; };
+		1A98054708EC8F7A64F1EF26 /* Navigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Navigator.swift"; sourceTree = "<group>"; };
 		5B85F18FFE0FFC9138E8D090 /* OrbitApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbitApp.swift"; sourceTree = "<group>"; };
 		680401314E6DC239CCA4653B /* SiriIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SiriIntents.swift"; sourceTree = "<group>"; };
 		2C631CD4CD5E717EF991C5C7 /* SyncSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SyncSelfTest.swift"; sourceTree = "<group>"; };
@@ -236,6 +240,8 @@
 				9D7A5C7B0D55B8D82C67AEA3,
 				6AD4E5879FA2EF221BEBEE81,
 				ACD83E1CA7B78E585CE4F2FB,
+				D132A01774E549B0669DCF07,
+				1A98054708EC8F7A64F1EF26,
 				5B85F18FFE0FFC9138E8D090,
 				680401314E6DC239CCA4653B,
 				2C631CD4CD5E717EF991C5C7,
@@ -523,6 +529,8 @@
 				DA7CCBA862309DC23EE601C1 /* FakeGemini.swift in Sources */,
 				461F782986CCC63145F1C487 /* FakeGitHub.swift in Sources */,
 				7CB5FF60DA4630D9D4A9A36D /* FolderPicker.swift in Sources */,
+				3D0A0409BB6B82D63C5E4E51 /* NativeTabs.swift in Sources */,
+				36FF5D3BC010A87A0D7612D8 /* Navigator.swift in Sources */,
 				9CBE6FDA400867ED1AED34D1 /* OrbitApp.swift in Sources */,
 				02F8D6D626C00EB463BA89E7 /* SiriIntents.swift in Sources */,
 				826BF4814D99A502C26A329F /* SyncSelfTest.swift in Sources */,

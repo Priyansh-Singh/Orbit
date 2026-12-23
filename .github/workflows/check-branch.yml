@@ -61,6 +61,9 @@ jobs:
       - name: Simulator screenshots
         run: bash tools/sim_screenshots.sh shots
 
+      - name: Touch the tab bar and the top buttons
+        run: bash tools/sim_touchtest.sh shots
+
       - name: Sync self-test (two simulated devices)
         run: bash tools/sim_synctest.sh shots
 

@@ -103,11 +103,7 @@ struct RootView: View {
     }
 }
 
-// MARK: - Main shell with floating tab bar
-
-enum MainTab: Hashable {
-    case lists, day, focus, progress
-}
+// MARK: - Main shell with the tab bar
 
 struct MainView: View {
     @EnvironmentObject var store: AppStore
@@ -115,34 +111,35 @@ struct MainView: View {
     @EnvironmentObject var noise: NoisePlayer
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var tab: MainTab = Demo.mainTab
-    @State private var selectedDate = Date()
-    @State private var showPlanner = Demo.name.hasPrefix("planner")
+    @EnvironmentObject var cloud: SyncEngine
+    @ObservedObject private var nav = Navigator.shared
     @State private var toast: Milestone?
 
     var body: some View {
-        let _ = Demo.isActive ? print("TAB main body, tab: \(tab)") : ()
+        let _ = Demo.isActive ? print("TAB main body, tab: \(nav.tab)") : ()
         ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
-            currentTab
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The bar sits 21pt above the screen edge, partly inside the home-indicator area,
-            // the way iOS 26 tab bars do.
-            BottomBar(tab: $tab, onPlanner: { showPlanner = true })
-                .padding(.horizontal, 20)
-                .padding(.bottom, 21)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .ignoresSafeArea(edges: .bottom)
+            if #available(iOS 26.0, *), NativeBar.isOn {
+                NativeTabs(nav: nav, screen: page)
+                    .ignoresSafeArea()
+            } else {
+                TabScreen(tab: nav.tab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The bar sits 21pt above the screen edge, partly inside the home-indicator area,
+                // the way iOS 26 tab bars do.
+                BottomBar(tab: $nav.tab, onPlanner: { nav.showPlanner = true })
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 21)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(edges: .bottom)
+            }
             toastView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .zIndex(10)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .fullScreenCover(isPresented: $showPlanner) {
-            PlannerView(onAdded: {
-                selectedDate = Date()
-                tab = .day
-            })
+        .fullScreenCover(isPresented: $nav.showPlanner) {
+            PlannerView(onAdded: { nav.goToDay(Date()) })
             .environmentObject(store)
             .environmentObject(focus)
             .environmentObject(noise)
@@ -157,7 +154,7 @@ struct MainView: View {
             while !Task.isCancelled {
                 if scenePhase == .active, AutoStart.check(store, focus) {
                     Haptics.medium()
-                    withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
+                    nav.go(.focus)
                 }
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
@@ -167,29 +164,23 @@ struct MainView: View {
             guard Demo.name == "tab-switch" else { return }
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             print("TAB switching to focus")
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) { tab = .focus }
+            nav.go(.focus)
         }
         .onChange(of: focus.finishCount) { _ in
             Haptics.success()
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { tab = .focus }
+            nav.go(.focus)
         }
     }
 
     /// Opens what a widget, the Lock Screen or Siri asked for. The day view opens a task or the add bar itself.
     private func follow(_ link: OrbitLink?) {
         guard let link = link else { return }
-        withAnimation(.easeInOut(duration: 0.25)) {
-            switch link {
-            case .today, .add:
-                selectedDate = Date()
-                tab = .day
-            case .task(_, let day):
-                selectedDate = Day.date(fromKey: day) ?? Date()
-                tab = .day
-            case .focus: tab = .focus
-            case .progress: tab = .progress
-            case .brainDump: showPlanner = true
-            }
+        switch link {
+        case .today, .add: nav.goToDay(Date())
+        case .task(_, let day): nav.goToDay(Day.date(fromKey: day) ?? Date())
+        case .focus: nav.go(.focus)
+        case .progress: nav.go(.progress)
+        case .brainDump: nav.showPlanner = true
         }
         switch link {
         case .task, .add: break
@@ -198,35 +189,14 @@ struct MainView: View {
         }
     }
 
-    @ViewBuilder private var currentTab: some View {
-        switch tab {
-        case .lists:
-            ListsView(onPlanner: { showPlanner = true })
-        case .day:
-            DayView(selectedDate: $selectedDate,
-                    onPlanner: { showPlanner = true },
-                    onFocus: { task, start in
-                        let busy = focus.phase == .running || focus.phase == .paused
-                        // Starting another task ends the one that's running, and its minutes count.
-                        if start && busy && focus.taskId != task.id { store.addFocus(minutes: focus.stop()) }
-                        focus.attach(task)
-                        if start && focus.phase == .paused { focus.resume() }
-                        if start && focus.phase != .running { focus.start() }
-                        withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
-                    },
-                    onRunSteps: { task, steps in
-                        if focus.phase == .running || focus.phase == .paused { store.addFocus(minutes: focus.stop()) }
-                        focus.startSteps(task, steps: steps)
-                        withAnimation(.easeInOut(duration: 0.25)) { tab = .focus }
-                    },
-                    onGoToTab: { t in withAnimation(.easeInOut(duration: 0.25)) { tab = t } })
-        case .focus:
-            FocusView()
-        case .progress:
-            // The milestones are made for a night sky, in light mode too.
-            JourneyView()
-                .environment(\.colorScheme, .dark)
-        }
+    /// A tab for the system's bar, which shows it outside this view tree.
+    private func page(_ tab: MainTab) -> AnyView {
+        AnyView(TabScreen(tab: tab)
+            .environmentObject(store)
+            .environmentObject(focus)
+            .environmentObject(noise)
+            .environmentObject(cloud)
+            .tint(Theme.hint))
     }
 
     @ViewBuilder private var toastView: some View {
@@ -256,6 +226,43 @@ struct MainView: View {
             if toast == milestone {
                 withAnimation(.easeInOut(duration: 0.35)) { toast = nil }
             }
+        }
+    }
+}
+
+/// The screen of one tab.
+struct TabScreen: View {
+    let tab: MainTab
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var focus: FocusTimer
+    @ObservedObject private var nav = Navigator.shared
+
+    var body: some View {
+        switch tab {
+        case .lists:
+            ListsView(onPlanner: { nav.showPlanner = true })
+        case .day:
+            DayView(selectedDate: $nav.selectedDate,
+                    onPlanner: { nav.showPlanner = true },
+                    onFocus: { task, start in
+                        let busy = focus.phase == .running || focus.phase == .paused
+                        // Starting another task ends the one that's running, and its minutes count.
+                        if start && busy && focus.taskId != task.id { store.addFocus(minutes: focus.stop()) }
+                        focus.attach(task)
+                        if start && focus.phase == .paused { focus.resume() }
+                        if start && focus.phase != .running { focus.start() }
+                        nav.go(.focus)
+                    },
+                    onRunSteps: { task, steps in
+                        if focus.phase == .running || focus.phase == .paused { store.addFocus(minutes: focus.stop()) }
+                        focus.startSteps(task, steps: steps)
+                        nav.go(.focus)
+                    },
+                    onGoToTab: { nav.go($0) })
+        case .focus:
+            FocusView()
+        case .progress:
+            JourneyView()
         }
     }
 }
@@ -338,7 +345,7 @@ struct TodoGlyph: View {
     var body: some View {
         Image(systemName: selected ? "checkmark.square.fill" : "checkmark.square")
             .font(.system(size: 24, weight: .regular))
-            .foregroundColor(selected ? Theme.text : Theme.secondaryText)
+            .foregroundColor(selected ? Theme.ink : Theme.secondaryText)
     }
 }
 
@@ -349,19 +356,19 @@ struct CalendarGlyph: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(selected ? Theme.inverse : Color.clear)
+                .fill(selected ? Theme.ink : Color.clear)
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .stroke(selected ? Theme.inverse : Theme.secondaryText, lineWidth: 2.2)
+                .stroke(selected ? Theme.ink : Theme.secondaryText, lineWidth: 2.2)
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(selected ? Theme.onInverse : Theme.secondaryText)
+                    .fill(selected ? Theme.onInk : Theme.secondaryText)
                     .frame(height: 2)
                     .padding(.top, 6.5)
                 Spacer()
             }
             Text("\(day)")
                 .font(.ui(12, .bold))
-                .foregroundColor(selected ? Theme.onInverse : Theme.secondaryText)
+                .foregroundColor(selected ? Theme.onInk : Theme.secondaryText)
                 .offset(y: 3)
         }
         .frame(width: 27, height: 27)
@@ -375,7 +382,7 @@ struct FocusGlyph: View {
             Circle().stroke(Theme.track, lineWidth: 4)
             Circle()
                 .trim(from: 0, to: 0.62)
-                .stroke(selected ? Theme.inverse : Theme.secondaryText, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(selected ? Theme.ink : Theme.secondaryText, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 25, height: 25)
@@ -387,7 +394,7 @@ struct StatsGlyph: View {
     var body: some View {
         Image(systemName: selected ? "chart.bar.fill" : "chart.bar")
             .font(.system(size: 23, weight: .regular))
-            .foregroundColor(selected ? Theme.text : Theme.secondaryText)
+            .foregroundColor(selected ? Theme.ink : Theme.secondaryText)
     }
 }
 

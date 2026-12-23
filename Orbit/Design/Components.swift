@@ -12,6 +12,17 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
+/// For a button made of glass. Liquid Glass swells and lights up under the finger by itself.
+struct GlassPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        let shrink = configuration.isPressed && !GlassSupport.isLiquid
+        return configuration.label
+            .scaleEffect(shrink ? 0.96 : 1)
+            .opacity(shrink ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 /// Full-width muted purple capsule ("Suggest for me", "Continue").
 struct PrimaryButton: View {
     let title: String
@@ -59,7 +70,7 @@ struct GlassButton: View {
                 .contentShape(Capsule())
                 .liquidGlass(in: Capsule(), tint: Theme.button.opacity(0.6))
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(GlassPressStyle())
     }
 }
 
@@ -78,7 +89,7 @@ struct CircleIconButton: View {
                 .contentShape(Circle())
                 .liquidGlass(in: Circle())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(GlassPressStyle())
     }
 }
 
@@ -138,7 +149,7 @@ struct Pill: View {
                     .padding(.leading, 7)
             }
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.pillText)
         .padding(.leading, large ? 13 : 10)
         .padding(.trailing, large ? (expanded == nil ? 11 : 15) : 8)
         .frame(height: large ? 31 : 24)
@@ -230,10 +241,10 @@ struct CheckCircle: View {
             switch status {
             case .some(.done):
                 ZStack {
-                    Circle().fill(Theme.inverse)
+                    Circle().fill(Theme.ink)
                     Image(systemName: "checkmark")
                         .font(.system(size: size * 0.5, weight: .heavy))
-                        .foregroundColor(Theme.onInverse)
+                        .foregroundColor(Theme.onInk)
                 }
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
             case .some(.skipped):
@@ -303,7 +314,7 @@ struct TaskCard: View {
         .padding(.trailing, 2)
         .padding(.vertical, 1.5)
         .frame(minHeight: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(upNext && status == nil ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && status == nil ? 1.5 : 1)
@@ -370,7 +381,7 @@ struct RoutineCard: View {
             .padding(.leading, 10)
             .padding(.trailing, 15)
             .frame(minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(upNext && !progress.finished ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && !progress.finished ? 1.5 : 1)
@@ -385,10 +396,10 @@ struct RoutineCard: View {
     private var ring: some View {
         let fraction = Double(progress.done + progress.skipped) / Double(max(1, progress.total))
         return ZStack {
-            Circle().fill(tod == .evening ? Color(dark: 0x37346A, light: 0x575098) : (tod == .morning ? Color(dark: 0x6D6747, light: 0xA48F49) : tod.pillColor)).frame(width: 29, height: 29)
+            Circle().fill(tod == .evening ? Color(dark: 0x37346A, light: 0xD9CEFF) : (tod == .morning ? Color(dark: 0x6D6747, light: 0xFBDCCF) : tod.pillColor)).frame(width: 29, height: 29)
             Image(systemName: progress.finished ? "checkmark" : tod.icon)
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.pillText)
             Circle().stroke(Theme.track, lineWidth: 2.5).frame(width: 36, height: 36)
             Circle()
                 .trim(from: 0, to: CGFloat(fraction))
