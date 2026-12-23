@@ -112,7 +112,7 @@ extension MainTab {
 /// The tab bar's icons as pictures, in the size and weight of the drawn ones in BottomBar.
 @MainActor
 enum TabGlyph {
-    private static let side: CGFloat = 28
+    private nonisolated static let side: CGFloat = 28
 
     static func image(_ tab: MainTab, selected: Bool, style: UIUserInterfaceStyle) -> UIImage {
         let traits = UITraitCollection(userInterfaceStyle: style)
