@@ -59,9 +59,11 @@ jobs:
           path: Orbit-unsigned*.ipa
 
       - name: Simulator screenshots
+        timeout-minutes: 45
         run: bash tools/sim_screenshots.sh shots
 
       - name: Touch the tab bar and the top buttons
+        timeout-minutes: 20
         run: bash tools/sim_touchtest.sh shots
 
       - name: Sync self-test (two simulated devices)

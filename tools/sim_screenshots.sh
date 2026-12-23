@@ -5,6 +5,9 @@ set -uo pipefail
 OUT="${1:-shots}"
 mkdir -p "$OUT"
 
+# GitHub's Macs are sometimes so busy that a simulator command never answers. This one gives up instead of waiting for ever.
+sim() { perl -e 'alarm shift; exec @ARGV' "${LIMIT:-60}" xcrun simctl "$@"; }
+
 # iPhone 16e has the same 390x844pt screen and safe areas as an iPhone 13, on the newest iOS runtime.
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json, re, sys
@@ -36,22 +39,22 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --
 
 APP=build-sim/Build/Products/Debug-iphonesimulator/Orbit.app
 BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
-xcrun simctl install "$UDID" "$APP" || exit 1
+LIMIT=180 sim install "$UDID" "$APP" || exit 1
 echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
 mkdir -p "$OUT/logs"
 SCREENS="${SCREENS:-day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner-photo planner-photo-gemini week month cal-day cal-week cal-month cal-settings cal-reminders widgets detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:lists light:focus light:focus-running light:progress light:progress-0 light:progress-6 light:progress-8 light:progress-scroll light:focus-paused light:settings light:day-routine light:mood light:planner light:planner-results light:cal-day light:cal-week light:cal-month light:widgets lexend:day dyslexic:day dyslexic:detail}"
 # The first start in a new simulator takes longer than the pictures wait for.
-xcrun simctl launch "$UDID" "$BID" -demoScreen day >/dev/null 2>&1
+sim launch "$UDID" "$BID" -demoScreen day >/dev/null 2>&1
 sleep 20
 # So does the first text field: the simulator reads the keyboard's files from a slow disk.
-xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-xcrun simctl launch "$UDID" "$BID" -demoScreen settings >/dev/null 2>&1
+sim terminate "$UDID" "$BID" >/dev/null 2>&1
+sim launch "$UDID" "$BID" -demoScreen settings >/dev/null 2>&1
 sleep 20
 
 for s in $SCREENS; do
-  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+  sim terminate "$UDID" "$BID" >/dev/null 2>&1
   # "light:day" is the day in light mode, "lexend:day" the day in that font.
   look=${s%%:*}; screen=${s##*:}; extra=()
   if [ "$look" = light ]; then extra=(-demoTheme light); elif [ "$look" != "$screen" ]; then extra=(-demoFont "$look"); fi
@@ -59,7 +62,7 @@ for s in $SCREENS; do
   xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" ${extra[@]+"${extra[@]}"} > "$OUT/logs/$s.txt" 2>&1 &
   LP=$!
   sleep 5
-  xcrun simctl io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
+  sim io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
   kill "$LP" 2>/dev/null
   echo "captured $s ($(grep -a -c 'cycle detected' "$OUT/logs/$s.txt") layout cycles)"
 done
@@ -76,8 +79,8 @@ if grep -a -q "TOAST visible" "$OUT/logs/day-toast.txt"; then echo "trophy toast
 
 # Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
 for s in progress day; do
-  xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
-  xcrun simctl launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
+  sim terminate "$UDID" "$BID" >/dev/null 2>&1
+  sim launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
   sleep 4
   xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$s.mp4" >/dev/null 2>&1 &
   REC=$!
