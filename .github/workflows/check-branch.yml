@@ -61,6 +61,11 @@ jobs:
       - name: Simulator screenshots
         run: bash tools/sim_screenshots.sh shots
 
+      - name: The focus timer outside the app
+        continue-on-error: true
+        timeout-minutes: 12
+        run: bash tools/sim_outside.sh shots
+
       - name: Sync self-test (two simulated devices)
         run: bash tools/sim_synctest.sh shots
 

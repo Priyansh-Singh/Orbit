@@ -268,6 +268,7 @@ final class FocusTimer: ObservableObject {
         phase = saved.phase
         // One that ran out in the meantime ends with the first tick, once the app is listening.
         if phase == .running { startTicking() }
+        FocusLive.show(liveState)
     }
 
     private var liveState: FocusAttributes.ContentState? {

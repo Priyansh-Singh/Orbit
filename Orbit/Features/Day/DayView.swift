@@ -211,7 +211,7 @@ struct DayView: View {
                     .minimumScaleFactor(0.6)
                     .id(title)
                     .transition(.opacity.combined(with: .offset(y: 6)))
-                HStack(spacing: 14) {
+                HStack(spacing: 6) {
                     Button {
                         showDatePicker = true
                     } label: {
@@ -219,6 +219,7 @@ struct DayView: View {
                             Text(monthTitle)
                                 .font(.ui(12.5, .medium))
                                 .tracking(0.8)
+                                .fixedSize()
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 10, weight: .semibold))
                         }
@@ -807,7 +808,7 @@ struct TipCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: icon)
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundColor(Theme.onInverse)
+                        .foregroundColor(Color(hex: 0x111111))
                         .padding(.top, 4)
                     Spacer(minLength: 8)
                     Text(title)
@@ -815,13 +816,15 @@ struct TipCard: View {
                         .foregroundColor(Color(hex: 0x111111))
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .minimumScaleFactor(0.75)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 22)
                 .frame(width: 134, height: 134, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(color))
+                // The palest card is almost the colour of the page in light mode.
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.black.opacity(0.07), lineWidth: 1))
             }
             .buttonStyle(PressableStyle())
             Button(action: onClose) {

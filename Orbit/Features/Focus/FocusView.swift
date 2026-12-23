@@ -488,7 +488,7 @@ struct FocusButton: View {
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .bold))
             }
-            .foregroundColor(Theme.text)
+            .foregroundColor(Theme.onInverse)
             .padding(.horizontal, 30)
             .frame(height: 48)
             .background(Capsule().fill(Theme.inverse))

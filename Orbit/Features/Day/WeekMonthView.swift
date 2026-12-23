@@ -193,7 +193,7 @@ struct AgendaList: View {
         return Button { actions.openDay(day) } label: {
             HStack(spacing: 6) {
                 Image(systemName: p.finished ? "checkmark" : routine.tod.icon).font(.system(size: 10.5, weight: .bold))
-                Text("\(routine.tod == .evening ? "Night" : routine.tod.label) \(p.done + p.skipped)/\(p.total)")
+                Text("\(p.done + p.skipped)/\(p.total)")
                     .font(.ui(12, .medium))
             }
             .foregroundColor(p.finished ? Theme.tertiaryText : Theme.softText)

@@ -44,9 +44,9 @@ enum PlannerMode: String, CaseIterable, Identifiable {
 
     var prompt: String {
         switch self {
-        case .organize: return "Dump everything on your mind…"
-        case .prioritize: return "List your to-dos, add 'urgent' or 'no rush'…"
-        case .planDay: return "What do you want to get done today?"
+        case .organize: return "What's on your mind?"
+        case .prioritize: return "List your to-dos…"
+        case .planDay: return "What's on for today?"
         }
     }
 }
