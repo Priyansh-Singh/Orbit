@@ -100,6 +100,10 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.45), value: store.data.onboarded)
+        .onChange(of: store.data.onboarded) { done in
+            // After a reset, the app starts at today again.
+            if !done { Navigator.shared.goToDay(Date()) }
+        }
     }
 }
 

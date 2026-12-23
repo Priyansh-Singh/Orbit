@@ -106,12 +106,9 @@ struct ListsView: View {
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .topBarTrailing) {
-            Button(action: addList) {
-                Image(systemName: "rectangle.stack.badge.plus")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(Theme.text, Theme.hint)
-            }
-            .accessibilityLabel("New list")
+            Button(action: addList) { Image(systemName: "rectangle.stack.badge.plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("New list")
         }
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItemGroup(placement: .topBarTrailing) {
