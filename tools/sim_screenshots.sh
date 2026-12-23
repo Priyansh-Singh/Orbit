@@ -45,6 +45,10 @@ SCREENS="${SCREENS:-day-left leftovers day-tags detail-tags editor-tags focus-st
 # The first start in a new simulator takes longer than the pictures wait for.
 xcrun simctl launch "$UDID" "$BID" -demoScreen day >/dev/null 2>&1
 sleep 20
+# So does the first text field: the simulator reads the keyboard's files from a slow disk.
+xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
+xcrun simctl launch "$UDID" "$BID" -demoScreen settings >/dev/null 2>&1
+sleep 20
 
 for s in $SCREENS; do
   xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1
