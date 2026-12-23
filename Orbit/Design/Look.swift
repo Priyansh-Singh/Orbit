@@ -22,7 +22,7 @@ final class Look: ObservableObject {
     @Published private(set) var scheme: ColorScheme = .dark
 
     func apply(_ settings: AppSettings) {
-        AppFont.choice = FontChoice(rawValue: settings.font) ?? .orbit
+        AppFont.use(settings.font)
         DoneSound.current = DoneSound(rawValue: settings.doneSound) ?? .chime
         let next: ColorScheme
         switch LookTheme(rawValue: settings.theme) ?? .dark {

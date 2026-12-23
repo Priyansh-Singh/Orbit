@@ -130,7 +130,8 @@ extension Font {
 
 enum AppFont {
     /// Set from Settings. The app draws itself again when it changes.
-    static var choice: FontChoice = .orbit
+    private(set) static var choice: FontChoice = .orbit
+    static func use(_ name: String) { choice = FontChoice(rawValue: name) ?? .orbit }
     static let displayName = "OrbitSerifDisplay-Regular"
     static let textName = "OrbitSerifText-Regular"
     static let boldName = "OrbitSerifDisplay-Bold"

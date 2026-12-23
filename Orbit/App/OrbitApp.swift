@@ -86,6 +86,8 @@ struct RootView: View {
     @EnvironmentObject var store: AppStore
 
     var body: some View {
+        // Before anything is drawn: a new font redraws the app below, which reads it right away.
+        let _ = AppFont.use(store.settings.font)
         ZStack {
             Theme.background.ignoresSafeArea()
             if store.data.onboarded {
