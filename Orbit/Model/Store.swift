@@ -14,6 +14,8 @@ final class AppStore: ObservableObject {
     private let fileURL: URL
     private let isDemo: Bool
     private var saveScheduled = false
+    /// One at a time, so an older copy never lands on top of a newer one.
+    private static let saving = DispatchQueue(label: "app.orbit.save", qos: .utility)
     private var rescheduleWork: DispatchWorkItem?
 
     /// Counts local edits; sync uses it to tell its own updates from the user's.
@@ -73,15 +75,18 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func saveNow() {
+    /// `wait` is for when the app may be put to sleep right after.
+    func saveNow(wait: Bool = false) {
         guard !isDemo else { return }
+        WidgetBridge.publishSoon()
         let snapshot = data
         let url = fileURL
-        DispatchQueue.global(qos: .utility).async {
+        let write = {
             if let encoded = try? JSONEncoder().encode(snapshot) {
                 try? encoded.write(to: url, options: .atomic)
             }
         }
+        if wait { Self.saving.sync(execute: write) } else { Self.saving.async(execute: write) }
     }
 
     // MARK: Derived values
@@ -171,6 +176,7 @@ final class AppStore: ObservableObject {
             d.status[key] = map.isEmpty ? nil : map
         }
         if becomesDone {
+            DoneSound.finished()
             registerActivity(on: date)
         }
         rescheduleNotifications()
@@ -250,6 +256,8 @@ final class AppStore: ObservableObject {
             copy.repeatDays = []
             copy.date = target
             copy.startDate = target
+            copy.endDate = nil
+            copy.order = nil
             copy.excludedDates = []
             copy.createdAt = Date()
             mutate { d in
@@ -262,11 +270,59 @@ final class AppStore: ObservableObject {
             mutate { d in
                 if let i = d.tasks.firstIndex(where: { $0.id == task.id }) {
                     d.tasks[i].date = target
+                    d.tasks[i].order = nil
                 }
             }
         }
         rescheduleNotifications()
     }
+
+    /// Puts a dragged task in its new place, on another day too if `day` says so. A routine can change for good, or only on this day.
+    func place(_ task: PlanTask, on date: Date, at spot: Arrange.Spot, onlyThis: Bool = false) {
+        guard task.isRepeating && onlyThis && Arrange.changesTime(task, spot) else {
+            update(Arrange.placed(task, at: spot))
+            return
+        }
+        let key = Day.key(date)
+        var copy = Arrange.placed(task, at: spot)
+        copy.id = UUID()
+        copy.repeatDays = []
+        copy.date = key
+        copy.startDate = key
+        copy.endDate = nil
+        copy.excludedDates = []
+        copy.createdAt = Date()
+        mutate { d in
+            if let i = d.tasks.firstIndex(where: { $0.id == task.id }) { d.tasks[i].excludedDates.append(key) }
+            d.tasks.append(copy)
+            // What was already ticked today comes along.
+            if let status = d.status[key]?[task.id.uuidString] {
+                d.status[key]?[task.id.uuidString] = nil
+                d.status[key]?[copy.id.uuidString] = status
+            }
+            if let steps = d.subtaskDone["\(key)|\(task.id.uuidString)"] {
+                d.subtaskDone["\(key)|\(task.id.uuidString)"] = nil
+                d.subtaskDone["\(key)|\(copy.id.uuidString)"] = steps
+            }
+        }
+        rescheduleNotifications()
+    }
+
+    // MARK: Leftovers and tags
+
+    var leftovers: [Leftovers.Item] { Leftovers.find(data) }
+
+    /// Moves unfinished tasks from earlier days to `date`.
+    func carryOver(_ items: [Leftovers.Item], to date: Date) {
+        guard !items.isEmpty else { return }
+        let ids = Set(items.map { $0.id }), key = Day.key(date)
+        mutate { d in
+            d.tasks = d.tasks.map { ids.contains($0.id) ? Leftovers.carried($0, to: key) : $0 }
+        }
+        rescheduleNotifications()
+    }
+
+    var tags: [String] { Tags.all(in: data) }
 
     /// Takes a task off this day and puts it on a list. A routine only leaves this day.
     func moveToList(_ task: PlanTask, from date: Date, list listId: UUID) {
@@ -348,7 +404,10 @@ final class AppStore: ObservableObject {
         mutate { d in
             d.totalCompleted = max(0, d.totalCompleted + (becameDone ? 1 : -1))
         }
-        if becameDone { registerActivity(on: Date()) }
+        if becameDone {
+            DoneSound.finished()
+            registerActivity(on: Date())
+        }
         return becameDone
     }
 

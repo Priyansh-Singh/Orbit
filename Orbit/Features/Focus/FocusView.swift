@@ -11,13 +11,27 @@ struct FocusView: View {
     private var inSession: Bool { focus.phase == .running || focus.phase == .paused }
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             ScreenBackground(top: Theme.purpleTop, reach: 0.5)
             VStack(spacing: 0) {
-                topButtons
-                    .padding(.horizontal, 16)
+                if !NativeBar.isOn {
+                    topButtons
+                        .padding(.horizontal, 16)
+                }
                 titleBlock
-                    .padding(.top, 44)
+                    .padding(.top, NativeBar.isOn ? 36 : 44)
                 if focus.phase == .idle {
                     FocusDial(fraction: focus.dialFraction, minutes: $focus.minutes)
                         .frame(width: 242, height: 242)
@@ -26,7 +40,7 @@ struct FocusView: View {
                 } else {
                     FocusRing(fraction: focus.elapsedFraction,
                               emoji: focus.taskId == nil ? "🪐" : focus.emoji,
-                              color: focus.taskId == nil ? Pastel.lavender.color : Pastel.of(focus.color).color,
+                              color: focus.taskId == nil ? Pastel.lavender.color : Color.task(focus.color),
                               resting: focus.phase == .paused)
                         .frame(width: 242, height: 242)
                         .padding(.top, 38)
@@ -36,7 +50,7 @@ struct FocusView: View {
                     Text(clock)
                         .font(AppFont.display(44))
                         .monospacedDigit()
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.spring(response: 0.35, dampingFraction: 0.9), value: clock)
                         .padding(.top, 30)
@@ -46,11 +60,11 @@ struct FocusView: View {
                     .padding(.top, inSession ? 16 : 20)
                 if !inSession {
                     Text(todayLine)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.ui(13, .medium))
                         .foregroundColor(Theme.tertiaryText)
                         .padding(.top, 16)
                 }
-                Spacer(minLength: 100)
+                Spacer(minLength: NativeBar.isOn ? 8 : 100)
             }
             .animation(.easeInOut(duration: 0.3), value: focus.phase)
             ConfettiView(trigger: confetti)
@@ -59,6 +73,10 @@ struct FocusView: View {
         }
         .onChange(of: focus.finishCount) { _ in confetti += 1 }
         .onAppear {
+            if Demo.name == "focus-steps", focus.phase == .idle, let task = store.data.tasks.first(where: { !$0.subtasks.isEmpty }) {
+                focus.startSteps(task, steps: task.subtasks.enumerated().map { Subtask(id: $1.id, title: $1.title, minutes: 2 + $0 * 3) })
+                return
+            }
             guard ["focus-running", "focus-paused", "focus-plain"].contains(Demo.name), focus.phase == .idle else { return }
             if Demo.name != "focus-plain",
                let task = store.tasks(on: Date()).first(where: { store.status(of: $0, on: Date()) == nil && $0.minutes >= 20 }) {
@@ -74,59 +92,87 @@ struct FocusView: View {
 
     // MARK: Top
 
-    private var topButtons: some View {
-        HStack {
-            Menu {
-                ForEach(NoisePlayer.Kind.allCases) { kind in
-                    Button {
-                        Haptics.selection()
-                        noise.play(kind)
-                    } label: {
-                        if noise.kind == kind {
-                            Label("\(kind.title) · \(kind.subtitle)", systemImage: "checkmark")
-                        } else {
-                            Text("\(kind.title) · \(kind.subtitle)")
-                        }
-                    }
-                }
-            } label: {
-                TopCapsule(icon: "music.note", title: noise.kind == .off ? "Tune in" : noise.kind.title, active: noise.kind != .off)
-            }
-            Spacer()
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Menu { sounds } label: { topLabel(tuneIcon, tuneTitle, active: noise.kind != .off) }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             if inSession {
-                Button {
-                    Haptics.selection()
-                    focus.alarm.toggle()
-                } label: {
-                    TopCapsule(icon: focus.alarm ? "alarm.fill" : "alarm", title: focus.alarm ? "On" : "Off", active: false)
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel("Sound when time is up")
-                .accessibilityValue(focus.alarm ? "On" : "Off")
+                Button(action: switchAlarm) { topLabel(alarmIcon, alarmTitle, active: false) }
+                    .accessibilityLabel("Sound when time is up")
+                    .accessibilityValue(alarmTitle)
             } else {
-                taskMenu
+                Menu { tasks } label: { topLabel("timer", taskTitle, active: focus.taskId != nil) }
             }
         }
     }
 
-    private var taskMenu: some View {
-        Menu {
-            let tasks = store.tasks(on: Date()).filter { store.status(of: $0, on: Date()) == nil }.sorted(by: PlanTask.ordering)
-            if tasks.isEmpty {
-                Text("No open tasks today")
+    private func topLabel(_ icon: String, _ title: String, active: Bool) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.ui(17, .medium)).lineLimit(1)
+        }
+        .foregroundStyle(active ? Theme.hint : Theme.text)
+        .padding(.horizontal, 6)
+        .fixedSize()
+    }
+
+    private var topButtons: some View {
+        HStack {
+            Menu { sounds } label: { TopCapsule(icon: tuneIcon, title: tuneTitle, active: noise.kind != .off) }
+            Spacer()
+            if inSession {
+                Button(action: switchAlarm) { TopCapsule(icon: alarmIcon, title: alarmTitle, active: false) }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Sound when time is up")
+                    .accessibilityValue(alarmTitle)
+            } else {
+                Menu { tasks } label: { TopCapsule(icon: "timer", title: taskTitle, active: focus.taskId != nil) }
             }
-            ForEach(tasks) { task in
-                Button("\(task.emoji) \(task.title)") {
-                    Haptics.selection()
-                    focus.attach(task)
+        }
+    }
+
+    private let tuneIcon = "music.note"
+    private var tuneTitle: String { noise.kind == .off ? "Tune in" : noise.kind.title }
+    private var alarmIcon: String { focus.alarm ? "alarm.fill" : "alarm" }
+    private var alarmTitle: String { focus.alarm ? "On" : "Off" }
+    private var taskTitle: String { focus.taskId == nil ? "Pick a task" : "Change task" }
+
+    private func switchAlarm() {
+        Haptics.selection()
+        focus.alarm.toggle()
+    }
+
+    private var sounds: some View {
+        ForEach(NoisePlayer.Kind.allCases) { kind in
+            Button {
+                Haptics.selection()
+                noise.play(kind)
+            } label: {
+                if noise.kind == kind {
+                    Label("\(kind.title) · \(kind.subtitle)", systemImage: "checkmark")
+                } else {
+                    Text("\(kind.title) · \(kind.subtitle)")
                 }
             }
-            if focus.taskId != nil {
-                Divider()
-                Button("Just focus, no task") { focus.detach() }
+        }
+    }
+
+    @ViewBuilder private var tasks: some View {
+        let tasks = store.tasks(on: Date()).filter { store.status(of: $0, on: Date()) == nil }.sorted(by: PlanTask.ordering)
+        if tasks.isEmpty {
+            Text("No open tasks today")
+        }
+        ForEach(tasks) { task in
+            Button("\(task.emoji) \(task.title)") {
+                Haptics.selection()
+                focus.attach(task)
             }
-        } label: {
-            TopCapsule(icon: "timer", title: focus.taskId == nil ? "Pick a task" : "Change task", active: focus.taskId != nil)
+        }
+        if focus.taskId != nil {
+            Divider()
+            Button("Just focus, no task") { focus.detach() }
         }
     }
 
@@ -138,15 +184,22 @@ struct FocusView: View {
             }
             Text(title)
                 .font(AppFont.display(focus.taskId == nil ? 36 : 29))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, 30)
+            if inSession, let step = focus.stepTitle {
+                (Text(step).fontWeight(.semibold).foregroundColor(Theme.text)
+                    + Text(focus.steps.count > 1 ? " · \(focus.steps.count - 1) more after this" : " · last step").foregroundColor(Theme.text.opacity(0.7)))
+                    .font(.ui(16))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+            }
             if inSession {
                 Text(span)
-                    .font(.system(size: 15.5, weight: .medium))
-                    .foregroundColor(.white.opacity(0.78))
+                    .font(.ui(15.5, .medium))
+                    .foregroundColor(Theme.text.opacity(0.78))
             }
         }
         .transition(.opacity)
@@ -198,9 +251,16 @@ struct FocusView: View {
         case .running, .paused:
             let paused = focus.phase == .paused
             HStack(spacing: 0) {
-                sideButton("+ 1 min", alignment: .trailing) {
-                    Haptics.light()
-                    focus.addMinute()
+                if focus.stepTitle != nil {
+                    sideButton("Next step", alignment: .trailing) {
+                        Haptics.success()
+                        focus.nextStep()
+                    }
+                } else {
+                    sideButton("+ 1 min", alignment: .trailing) {
+                        Haptics.light()
+                        focus.addMinute()
+                    }
                 }
                 Button {
                     Haptics.medium()
@@ -208,9 +268,9 @@ struct FocusView: View {
                 } label: {
                     Image(systemName: paused ? "play.fill" : "pause.fill")
                         .font(.system(size: 21, weight: .bold))
-                        .foregroundColor(.black)
+                        .foregroundColor(Theme.onInverse)
                         .frame(width: 84, height: 50)
-                        .background(Capsule().fill(Color.white))
+                        .background(Capsule().fill(Theme.inverse))
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel(paused ? "Resume" : "Pause")
@@ -233,8 +293,8 @@ struct FocusView: View {
                     focus.reset()
                 } label: {
                     Text("Start another")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
+                        .font(.ui(15, .semibold))
+                        .foregroundColor(Theme.text.opacity(0.85))
                         .padding(10)
                 }
             }
@@ -245,8 +305,8 @@ struct FocusView: View {
     private func sideButton(_ title: String, alignment: Alignment, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.ui(16, .semibold))
+                .foregroundColor(Theme.text)
                 .frame(width: 100, height: 50, alignment: alignment)
                 .padding(alignment == .trailing ? .trailing : .leading, 18)
                 .contentShape(Rectangle())
@@ -274,9 +334,9 @@ struct FocusDial: View {
             let ring = size * 0.149
             ZStack {
                 Circle()
-                    .fill(LinearGradient(colors: [Color(hex: 0x3A2E5E), Color(hex: 0x2A2246)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [Color(dark: 0x3A2E5E, light: 0xDAD2FD), Color(dark: 0x2A2246, light: 0xDFD8FD)], startPoint: .top, endPoint: .bottom))
                 Circle()
-                    .fill(Color(hex: 0x0E0C14))
+                    .fill(Color(dark: 0x0E0C14, light: 0xFBFAFF))
                     .padding(ring)
                 Circle()
                     .trim(from: 0, to: CGFloat(max(0.002, min(1, fraction))))
@@ -284,20 +344,20 @@ struct FocusDial: View {
                     .rotationEffect(.degrees(-90))
                     .padding(ring / 2)
                 TickMarks(fraction: fraction, inner: 0.78, outer: 0.92)
-                    .stroke(Color(hex: 0x6E5BD0).opacity(0.75), lineWidth: 1.2)
+                    .stroke(Color(dark: 0x6E5BD0, light: 0x9E8CE6).opacity(0.75), lineWidth: 1.2)
                 handle(size: size, ring: ring)
                 labels(size: size, ring: ring)
                 VStack(spacing: 0) {
                     Text("\(minutes)")
                         .font(AppFont.display(size * 0.215))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: minutes)
                     Text("MINS")
-                        .font(.system(size: size * 0.074, weight: .medium))
+                        .font(.ui(size * 0.074, .medium))
                         .tracking(0.6)
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                 }
             }
             .frame(width: size, height: size)
@@ -329,11 +389,11 @@ struct FocusDial: View {
             dialLabel("30").offset(y: r)
             dialLabel("45").offset(x: -r)
         }
-        .font(.system(size: size * 0.07, weight: .medium))
+        .font(.ui(size * 0.07, .medium))
     }
 
     private func dialLabel(_ text: String) -> some View {
-        Text(text).foregroundColor(Color(hex: 0x6B6B72))
+        Text(text).foregroundColor(Theme.tertiaryText)
     }
 
     private func update(at point: CGPoint, size: CGFloat) {
@@ -371,7 +431,7 @@ struct FocusRing: View {
             let done = min(1, max(0, fraction))
             ZStack {
                 Circle()
-                    .strokeBorder(Color(hex: 0x33294F), lineWidth: ring)
+                    .strokeBorder(Color(dark: 0x33294F, light: 0xDCD4FC), lineWidth: ring)
                 Circle()
                     .fill(color)
                     .padding(ring)
@@ -445,9 +505,9 @@ struct TopCapsule: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-            Text(title).font(.system(size: 17, weight: .medium)).lineLimit(1)
+            Text(title).font(.ui(17, .medium)).lineLimit(1)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .padding(.leading, 17)
         .padding(.trailing, 19)
         .frame(height: 44)
@@ -465,15 +525,15 @@ struct FocusButton: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Text(title)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.ui(17, .bold))
                     .lineLimit(1)
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .bold))
             }
-            .foregroundColor(.white)
+            .foregroundColor(Theme.onInverse)
             .padding(.horizontal, 30)
             .frame(height: 48)
-            .background(Capsule().fill(Color(hex: 0x2F2929)))
+            .background(Capsule().fill(Theme.inverse))
         }
         .buttonStyle(PressableStyle())
     }

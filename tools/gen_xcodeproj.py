@@ -1,12 +1,23 @@
 #!/usr/bin/env python3
-"""Generates Orbit.xcodeproj from the files under Orbit/. Run from the repo root: python3 tools/gen_xcodeproj.py"""
+"""Generates Orbit.xcodeproj from the files on disk. Run from the repo root: python3 tools/gen_xcodeproj.py
+
+Two targets: the app (Orbit/ and Shared/) and its widgets (OrbitWidgets/ and Shared/).
+With --touch-tests there's a third, Tests/TouchTests/, which touches the app in a simulator. That project isn't committed.
+"""
 import hashlib
 import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, "Orbit")
 BUNDLE_ID = "com.orbitplanner.app"
 DEPLOY = "16.4"
+TOUCH = "--touch-tests" in sys.argv
+TESTS = "Tests/TouchTests"
+FOLDERS = ["Orbit", "OrbitWidgets", "Shared"] + ([TESTS] if TOUCH else [])
+SKIP_DIRS = {"Icons"}
+RESOURCES = (".xcassets", ".ttf", ".otf")
+# Files of the app that the widgets carry a copy of.
+WIDGET_EXTRAS = ["Orbit/Resources/Fonts/OrbitSerifDisplay-Regular.ttf"]
 
 
 def uid(name):
@@ -17,173 +28,185 @@ def q(s):
     return '"' + s.replace('"', '\\"') + '"'
 
 
-file_refs = {}   # relpath -> (id, filetype)
-build_files = {}  # relpath -> id
-groups = {}      # relpath(dir) -> (id, [child ids])
-
-SKIP_DIRS = {"Icons"}
-
-
 def file_type(name):
-    if name.endswith(".swift"):
-        return "sourcecode.swift"
-    if name.endswith(".xcassets"):
-        return "folder.assetcatalog"
-    if name.endswith(".plist"):
-        return "text.plist.xml"
-    if name.endswith(".ttf"):
-        return "file"
-    if name.endswith(".txt"):
-        return "text"
+    for end, kind in [(".swift", "sourcecode.swift"), (".xcassets", "folder.assetcatalog"), (".plist", "text.plist.xml"), (".txt", "text")]:
+        if name.endswith(end):
+            return kind
     return "file"
 
 
+file_refs = {}  # path from the root -> id
+groups = {}     # folder from the root -> (id, [child ids])
+
+
 def walk(rel):
-    gid = uid("group:" + rel)
     children = []
-    full = os.path.join(SRC, rel) if rel else SRC
-    for name in sorted(os.listdir(full), key=lambda n: (not os.path.isdir(os.path.join(full, n)) or n.endswith(".xcassets"), n.lower())):
-        path = os.path.join(full, name)
-        child_rel = os.path.join(rel, name) if rel else name
+    full = os.path.join(ROOT, rel)
+
+    def order(name):
+        return (not os.path.isdir(os.path.join(full, name)) or name.endswith(".xcassets"), name.lower())
+
+    for name in sorted(os.listdir(full), key=order):
+        path = os.path.join(rel, name)
         if name.startswith("."):
             continue
-        if os.path.isdir(path) and not name.endswith(".xcassets"):
-            if name in SKIP_DIRS:
-                continue
-            children.append(walk(child_rel))
+        if os.path.isdir(os.path.join(ROOT, path)) and not name.endswith(".xcassets"):
+            if name not in SKIP_DIRS:
+                children.append(walk(path))
         else:
-            fid = uid("file:" + child_rel)
-            file_refs[child_rel] = (fid, file_type(name))
-            children.append(fid)
-            if name.endswith(".swift") or name.endswith(".xcassets") or name.endswith(".ttf"):
-                build_files[child_rel] = uid("build:" + child_rel)
-    groups[rel] = (gid, children)
-    return gid
+            file_refs[path] = uid("file:" + path)
+            children.append(file_refs[path])
+    groups[rel] = (uid("group:" + rel), children)
+    return groups[rel][0]
 
 
-walk("")
+for folder in FOLDERS:
+    walk(folder)
 
-APP = uid("product:Orbit.app")
-MAIN = uid("group:main")
-PRODUCTS = uid("group:products")
-TARGET = uid("target:Orbit")
-PROJECT = uid("project")
-SOURCES = uid("phase:sources")
-FRAMEWORKS = uid("phase:frameworks")
-RESOURCES = uid("phase:resources")
-P_DEBUG, P_RELEASE = uid("cfg:proj:debug"), uid("cfg:proj:release")
-T_DEBUG, T_RELEASE = uid("cfg:tgt:debug"), uid("cfg:tgt:release")
-P_LIST, T_LIST = uid("cfglist:proj"), uid("cfglist:tgt")
+
+class Target:
+    def __init__(self, name, product, kind, folders, settings, extras=()):
+        self.name, self.product, self.kind, self.settings = name, product, kind, settings
+        self.id, self.product_id = uid("target:" + name), uid("product:" + product)
+        self.sources_id, self.frameworks_id, self.resources_id = (uid(f"phase:{name}:{p}") for p in ("sources", "frameworks", "resources"))
+        self.debug_id, self.release_id, self.list_id = (uid(f"cfg:{name}:{c}") for c in ("debug", "release", "list"))
+        mine = [p for p in sorted(file_refs) if any(p.startswith(f + "/") for f in folders)] + list(extras)
+        self.sources = [p for p in mine if p.endswith(".swift")]
+        self.resources = [p for p in mine if p.endswith(RESOURCES)]
+
+    def build_id(self, path):
+        return uid(f"build:{self.name}:{path}")
+
+
+def alternates():
+    catalog = os.path.join(ROOT, "Orbit/Resources/Assets.xcassets")
+    return " ".join(sorted(d[:-len(".appiconset")] for d in os.listdir(catalog) if d.startswith("AppIcon-")))
+
+
+SHARED_SETTINGS = {
+    "CODE_SIGN_STYLE": "Automatic",
+    "CURRENT_PROJECT_VERSION": "1",
+    "DEVELOPMENT_TEAM": q(""),
+    "ENABLE_PREVIEWS": "NO",
+    "GENERATE_INFOPLIST_FILE": "NO",
+    "IPHONEOS_DEPLOYMENT_TARGET": DEPLOY,
+    "MARKETING_VERSION": "1.0",
+    "PRODUCT_NAME": q("$(TARGET_NAME)"),
+    "SUPPORTS_MACCATALYST": "NO",
+    "SWIFT_EMIT_LOC_STRINGS": "NO",
+    "SWIFT_VERSION": "5.0",
+    "TARGETED_DEVICE_FAMILY": q("1,2"),
+}
+
+
+def run_paths(*paths):
+    return "(\n" + "".join(f"\t\t\t\t\t{q(p)},\n" for p in ("$(inherited)",) + paths) + "\t\t\t\t)"
+
+
+app = Target("Orbit", "Orbit.app", "com.apple.product-type.application", ["Orbit", "Shared"], dict(SHARED_SETTINGS, **{
+    "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+    "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES": q(alternates()),
+    "INFOPLIST_FILE": "Orbit/Info.plist",
+    "LD_RUNPATH_SEARCH_PATHS": run_paths("@executable_path/Frameworks"),
+    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
+}))
+widgets = Target("OrbitWidgets", "OrbitWidgets.appex", "com.apple.product-type.app-extension", ["OrbitWidgets", "Shared"], dict(SHARED_SETTINGS, **{
+    "APPLICATION_EXTENSION_API_ONLY": "YES",
+    "INFOPLIST_FILE": "OrbitWidgets/Info.plist",
+    "LD_RUNPATH_SEARCH_PATHS": run_paths("@executable_path/Frameworks", "@executable_path/../../Frameworks"),
+    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID + ".widgets",
+    "SKIP_INSTALL": "YES",
+}), WIDGET_EXTRAS)
+TARGETS = [app, widgets]
+if TOUCH:
+    tests = Target("OrbitTouchTests", "OrbitTouchTests.xctest", "com.apple.product-type.bundle.ui-testing", [TESTS], dict(SHARED_SETTINGS, **{
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+        "LD_RUNPATH_SEARCH_PATHS": run_paths("@executable_path/Frameworks", "@loader_path/Frameworks"),
+        "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID + ".touchtests",
+        "TEST_TARGET_NAME": "Orbit",
+    }))
+    TARGETS.append(tests)
+
+MAIN, PRODUCTS, PROJECT = uid("group:main"), uid("group:products"), uid("project")
+P_DEBUG, P_RELEASE, P_LIST = uid("cfg:proj:debug"), uid("cfg:proj:release"), uid("cfglist:proj")
+EMBED, EMBED_FILE, DEPENDENCY, PROXY = uid("phase:embed"), uid("build:embed"), uid("dependency:widgets"), uid("proxy:widgets")
+# What a target waits for: (target, dependency, proxy).
+NEEDS = {app.name: [(widgets, DEPENDENCY, PROXY)]}
+if TOUCH:
+    NEEDS[tests.name] = [(app, uid("dependency:app"), uid("proxy:app"))]
 
 out = []
 w = out.append
-w("// !$*UTF8*$!")
-w("{")
-w("\tarchiveVersion = 1;")
-w("\tclasses = {\n\t};")
-w("\tobjectVersion = 56;")
-w("\tobjects = {")
-w("")
-w("/* Begin PBXBuildFile section */")
-for rel, bid in sorted(build_files.items()):
-    name = os.path.basename(rel)
-    phase = "Sources" if name.endswith(".swift") else "Resources"
-    w(f"\t\t{bid} /* {name} in {phase} */ = {{isa = PBXBuildFile; fileRef = {file_refs[rel][0]} /* {name} */; }};")
-w("/* End PBXBuildFile section */")
-w("")
-w("/* Begin PBXFileReference section */")
-w(f"\t\t{APP} /* Orbit.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; }};")
-for rel, (fid, ftype) in sorted(file_refs.items()):
-    name = os.path.basename(rel)
-    w(f"\t\t{fid} /* {name} */ = {{isa = PBXFileReference; lastKnownFileType = {ftype}; path = {q(name)}; sourceTree = \"<group>\"; }};")
-w("/* End PBXFileReference section */")
-w("")
-w("/* Begin PBXFrameworksBuildPhase section */")
-w(f"\t\t{FRAMEWORKS} /* Frameworks */ = {{\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};")
-w("/* End PBXFrameworksBuildPhase section */")
-w("")
-w("/* Begin PBXGroup section */")
-w(f"\t\t{MAIN} = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{groups[''][0]} /* Orbit */,\n\t\t\t\t{PRODUCTS} /* Products */,\n\t\t\t);\n\t\t\tsourceTree = \"<group>\";\n\t\t}};")
-w(f"\t\t{PRODUCTS} /* Products */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n\t\t\t\t{APP} /* Orbit.app */,\n\t\t\t);\n\t\t\tname = Products;\n\t\t\tsourceTree = \"<group>\";\n\t\t}};")
-for rel, (gid, children) in sorted(groups.items()):
-    name = os.path.basename(rel) if rel else "Orbit"
-    path = name
-    kids = "\n".join(f"\t\t\t\t{c}," for c in children)
-    w(f"\t\t{gid} /* {name} */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n{kids}\n\t\t\t);\n\t\t\tpath = {q(path)};\n\t\t\tsourceTree = \"<group>\";\n\t\t}};")
-w("/* End PBXGroup section */")
-w("")
-w("/* Begin PBXNativeTarget section */")
-w(f"""\t\t{TARGET} /* Orbit */ = {{
-\t\t\tisa = PBXNativeTarget;
-\t\t\tbuildConfigurationList = {T_LIST} /* Build configuration list for PBXNativeTarget "Orbit" */;
-\t\t\tbuildPhases = (
-\t\t\t\t{SOURCES} /* Sources */,
-\t\t\t\t{FRAMEWORKS} /* Frameworks */,
-\t\t\t\t{RESOURCES} /* Resources */,
-\t\t\t);
-\t\t\tbuildRules = (
-\t\t\t);
-\t\t\tdependencies = (
-\t\t\t);
-\t\t\tname = Orbit;
-\t\t\tproductName = Orbit;
-\t\t\tproductReference = {APP} /* Orbit.app */;
-\t\t\tproductType = "com.apple.product-type.application";
-\t\t}};""")
-w("/* End PBXNativeTarget section */")
-w("")
-w("/* Begin PBXProject section */")
-w(f"""\t\t{PROJECT} /* Project object */ = {{
-\t\t\tisa = PBXProject;
-\t\t\tattributes = {{
-\t\t\t\tBuildIndependentTargetsInParallel = 1;
-\t\t\t\tLastSwiftUpdateCheck = 1500;
-\t\t\t\tLastUpgradeCheck = 1500;
-\t\t\t\tTargetAttributes = {{
-\t\t\t\t\t{TARGET} = {{
-\t\t\t\t\t\tCreatedOnToolsVersion = 15.0;
-\t\t\t\t\t}};
-\t\t\t\t}};
-\t\t\t}};
-\t\t\tbuildConfigurationList = {P_LIST} /* Build configuration list for PBXProject "Orbit" */;
-\t\t\tcompatibilityVersion = "Xcode 14.0";
-\t\t\tdevelopmentRegion = en;
-\t\t\thasScannedForEncodings = 0;
-\t\t\tknownRegions = (
-\t\t\t\ten,
-\t\t\t\tBase,
-\t\t\t);
-\t\t\tmainGroup = {MAIN};
-\t\t\tproductRefGroup = {PRODUCTS} /* Products */;
-\t\t\tprojectDirPath = "";
-\t\t\tprojectRoot = "";
-\t\t\ttargets = (
-\t\t\t\t{TARGET} /* Orbit */,
-\t\t\t);
-\t\t}};""")
-w("/* End PBXProject section */")
-w("")
 
 
-def phase(pid, isa, label, kinds):
-    files = "\n".join(
-        f"\t\t\t\t{bid} /* {os.path.basename(rel)} in {label} */,"
-        for rel, bid in sorted(build_files.items())
-        if any(rel.endswith(k) for k in kinds)
-    )
-    w(f"\t\t{pid} /* {label} */ = {{\n\t\t\tisa = {isa};\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n{files}\n\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};")
+def section(name, objects):
+    w(f"/* Begin {name} section */")
+    for o in objects:
+        w("\t\t" + o)
+    w(f"/* End {name} section */\n")
 
 
-w("/* Begin PBXResourcesBuildPhase section */")
-phase(RESOURCES, "PBXResourcesBuildPhase", "Resources", [".xcassets", ".ttf"])
-w("/* End PBXResourcesBuildPhase section */")
-w("")
-w("/* Begin PBXSourcesBuildPhase section */")
-phase(SOURCES, "PBXSourcesBuildPhase", "Sources", [".swift"])
-w("/* End PBXSourcesBuildPhase section */")
-w("")
+def listing(ids):
+    return "".join(f"\t\t\t\t{i},\n" for i in ids)
 
-common_proj = {
+
+def phase(pid, isa, label, target, paths):
+    files = listing(f"{target.build_id(p)} /* {os.path.basename(p)} in {label} */" for p in paths)
+    return f"{pid} /* {label} */ = {{\n\t\t\tisa = {isa};\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n{files}\t\t\t);\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};"
+
+
+def config(cid, name, settings):
+    body = "".join(f"\t\t\t\t{k} = {v};\n" for k, v in sorted(settings.items()))
+    return f"{cid} /* {name} */ = {{\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {{\n{body}\t\t\t}};\n\t\t\tname = {name};\n\t\t}};"
+
+
+def config_list(lid, label, debug, release):
+    return (f"{lid} /* Build configuration list for {label} */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n"
+            + listing([f"{debug} /* Debug */", f"{release} /* Release */"])
+            + "\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t};")
+
+
+w("// !$*UTF8*$!\n{\n\tarchiveVersion = 1;\n\tclasses = {\n\t};\n\tobjectVersion = 56;\n\tobjects = {\n")
+
+build_files = [f"{t.build_id(p)} /* {os.path.basename(p)} in {label} */ = {{isa = PBXBuildFile; fileRef = {file_refs[p]} /* {os.path.basename(p)} */; }};"
+               for t in TARGETS for label, paths in (("Sources", t.sources), ("Resources", t.resources)) for p in paths]
+build_files.append(f"{EMBED_FILE} /* {widgets.product} in Embed Foundation Extensions */ = {{isa = PBXBuildFile; fileRef = {widgets.product_id} /* {widgets.product} */; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};")
+section("PBXBuildFile", build_files)
+
+section("PBXContainerItemProxy", [f"{proxy} /* PBXContainerItemProxy */ = {{\n\t\t\tisa = PBXContainerItemProxy;\n\t\t\tcontainerPortal = {PROJECT} /* Project object */;\n\t\t\tproxyType = 1;\n\t\t\tremoteGlobalIDString = {t.id};\n\t\t\tremoteInfo = {t.name};\n\t\t}};" for wants in NEEDS.values() for t, _, proxy in wants])
+
+section("PBXCopyFilesBuildPhase", [f"{EMBED} /* Embed Foundation Extensions */ = {{\n\t\t\tisa = PBXCopyFilesBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tdstPath = \"\";\n\t\t\tdstSubfolderSpec = 13;\n\t\t\tfiles = (\n\t\t\t\t{EMBED_FILE} /* {widgets.product} in Embed Foundation Extensions */,\n\t\t\t);\n\t\t\tname = \"Embed Foundation Extensions\";\n\t\t\trunOnlyForDeploymentPostprocessing = 0;\n\t\t}};"])
+
+section("PBXFileReference", [
+    f"{app.product_id} /* {app.product} */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = {app.product}; sourceTree = BUILT_PRODUCTS_DIR; }};",
+    f"{widgets.product_id} /* {widgets.product} */ = {{isa = PBXFileReference; explicitFileType = \"wrapper.app-extension\"; includeInIndex = 0; path = {widgets.product}; sourceTree = BUILT_PRODUCTS_DIR; }};",
+] + ([f"{tests.product_id} /* {tests.product} */ = {{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = {tests.product}; sourceTree = BUILT_PRODUCTS_DIR; }};"] if TOUCH else []) + [f"{fid} /* {os.path.basename(p)} */ = {{isa = PBXFileReference; lastKnownFileType = {file_type(p)}; path = {q(os.path.basename(p))}; sourceTree = \"<group>\"; }};" for p, fid in sorted(file_refs.items())])
+
+section("PBXFrameworksBuildPhase", [phase(t.frameworks_id, "PBXFrameworksBuildPhase", "Frameworks", t, []) for t in TARGETS])
+
+section("PBXGroup", [
+    f"{MAIN} = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n{listing([f'{groups[f][0]} /* {f} */' for f in FOLDERS] + [f'{PRODUCTS} /* Products */'])}\t\t\t);\n\t\t\tsourceTree = \"<group>\";\n\t\t}};",
+    f"{PRODUCTS} /* Products */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n{listing(f'{t.product_id} /* {t.product} */' for t in TARGETS)}\t\t\t);\n\t\t\tname = Products;\n\t\t\tsourceTree = \"<group>\";\n\t\t}};",
+] + [f"{gid} /* {os.path.basename(rel)} */ = {{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = (\n{listing(children)}\t\t\t);\n\t\t\tpath = {q(rel if rel in FOLDERS else os.path.basename(rel))};\n\t\t\tsourceTree = \"<group>\";\n\t\t}};" for rel, (gid, children) in sorted(groups.items())])
+
+natives = []
+for t in TARGETS:
+    phases = [f"{t.sources_id} /* Sources */", f"{t.frameworks_id} /* Frameworks */", f"{t.resources_id} /* Resources */"]
+    needs = [f"{dependency} /* PBXTargetDependency */" for _, dependency, _ in NEEDS.get(t.name, [])]
+    if t is app:
+        phases.append(f"{EMBED} /* Embed Foundation Extensions */")
+    natives.append(f"{t.id} /* {t.name} */ = {{\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = {t.list_id} /* Build configuration list for PBXNativeTarget \"{t.name}\" */;\n\t\t\tbuildPhases = (\n{listing(phases)}\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n{listing(needs)}\t\t\t);\n\t\t\tname = {t.name};\n\t\t\tproductName = {t.name};\n\t\t\tproductReference = {t.product_id} /* {t.product} */;\n\t\t\tproductType = \"{t.kind}\";\n\t\t}};")
+section("PBXNativeTarget", natives)
+
+made_with = "".join(f"\t\t\t\t\t{t.id} = {{\n\t\t\t\t\t\tCreatedOnToolsVersion = 15.0;\n" + (f"\t\t\t\t\t\tTestTargetID = {app.id};\n" if t.kind.endswith("ui-testing") else "") + "\t\t\t\t\t};\n" for t in TARGETS)
+section("PBXProject", [f"{PROJECT} /* Project object */ = {{\n\t\t\tisa = PBXProject;\n\t\t\tattributes = {{\n\t\t\t\tBuildIndependentTargetsInParallel = 1;\n\t\t\t\tLastSwiftUpdateCheck = 1500;\n\t\t\t\tLastUpgradeCheck = 1500;\n\t\t\t\tTargetAttributes = {{\n{made_with}\t\t\t\t}};\n\t\t\t}};\n\t\t\tbuildConfigurationList = {P_LIST} /* Build configuration list for PBXProject \"Orbit\" */;\n\t\t\tcompatibilityVersion = \"Xcode 14.0\";\n\t\t\tdevelopmentRegion = en;\n\t\t\thasScannedForEncodings = 0;\n\t\t\tknownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t);\n\t\t\tmainGroup = {MAIN};\n\t\t\tproductRefGroup = {PRODUCTS} /* Products */;\n\t\t\tprojectDirPath = \"\";\n\t\t\tprojectRoot = \"\";\n\t\t\ttargets = (\n{listing(f'{t.id} /* {t.name} */' for t in TARGETS)}\t\t\t);\n\t\t}};"])
+
+section("PBXResourcesBuildPhase", [phase(t.resources_id, "PBXResourcesBuildPhase", "Resources", t, t.resources) for t in TARGETS])
+section("PBXSourcesBuildPhase", [phase(t.sources_id, "PBXSourcesBuildPhase", "Sources", t, t.sources) for t in TARGETS])
+section("PBXTargetDependency", [f"{dependency} /* PBXTargetDependency */ = {{\n\t\t\tisa = PBXTargetDependency;\n\t\t\ttarget = {t.id} /* {t.name} */;\n\t\t\ttargetProxy = {proxy} /* PBXContainerItemProxy */;\n\t\t}};" for wants in NEEDS.values() for t, dependency, proxy in wants])
+
+common = {
     "ALWAYS_SEARCH_USER_PATHS": "NO",
     "CLANG_ANALYZER_NONNULL": "YES",
     "CLANG_CXX_LANGUAGE_STANDARD": q("gnu++20"),
@@ -196,7 +219,7 @@ common_proj = {
     "IPHONEOS_DEPLOYMENT_TARGET": DEPLOY,
     "SDKROOT": "iphoneos",
 }
-proj_debug = dict(common_proj, **{
+debug = dict(common, **{
     "DEBUG_INFORMATION_FORMAT": "dwarf",
     "ENABLE_TESTABILITY": "YES",
     "GCC_DYNAMIC_NO_PIC": "NO",
@@ -206,49 +229,20 @@ proj_debug = dict(common_proj, **{
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "DEBUG",
     "SWIFT_OPTIMIZATION_LEVEL": q("-Onone"),
 })
-proj_release = dict(common_proj, **{
+release = dict(common, **{
     "DEBUG_INFORMATION_FORMAT": q("dwarf-with-dsym"),
     "ENABLE_NS_ASSERTIONS": "NO",
     "SWIFT_COMPILATION_MODE": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL": q("-O"),
     "VALIDATE_PRODUCT": "YES",
 })
-target_common = {
-    "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
-    "CODE_SIGN_STYLE": "Automatic",
-    "CURRENT_PROJECT_VERSION": "1",
-    "DEVELOPMENT_TEAM": q(""),
-    "ENABLE_PREVIEWS": "NO",
-    "GENERATE_INFOPLIST_FILE": "NO",
-    "INFOPLIST_FILE": "Orbit/Info.plist",
-    "IPHONEOS_DEPLOYMENT_TARGET": DEPLOY,
-    "LD_RUNPATH_SEARCH_PATHS": '(\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t\t"@executable_path/Frameworks",\n\t\t\t\t)',
-    "MARKETING_VERSION": "1.0",
-    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
-    "PRODUCT_NAME": q("$(TARGET_NAME)"),
-    "SUPPORTS_MACCATALYST": "NO",
-    "SWIFT_EMIT_LOC_STRINGS": "NO",
-    "SWIFT_VERSION": "5.0",
-    "TARGETED_DEVICE_FAMILY": q("1,2"),
-}
-
-
-def config(cid, name, settings, comment):
-    body = "\n".join(f"\t\t\t\t{k} = {v};" for k, v in sorted(settings.items()))
-    w(f"\t\t{cid} /* {name} */ = {{\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {{\n{body}\n\t\t\t}};\n\t\t\tname = {name};\n\t\t}};")
-
-
-w("/* Begin XCBuildConfiguration section */")
-config(P_DEBUG, "Debug", proj_debug, "")
-config(P_RELEASE, "Release", proj_release, "")
-config(T_DEBUG, "Debug", target_common, "")
-config(T_RELEASE, "Release", target_common, "")
-w("/* End XCBuildConfiguration section */")
-w("")
-w("/* Begin XCConfigurationList section */")
-for lid, label, d, r in [(P_LIST, 'PBXProject "Orbit"', P_DEBUG, P_RELEASE), (T_LIST, 'PBXNativeTarget "Orbit"', T_DEBUG, T_RELEASE)]:
-    w(f"\t\t{lid} /* Build configuration list for {label} */ = {{\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t{d} /* Debug */,\n\t\t\t\t{r} /* Release */,\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t}};")
-w("/* End XCConfigurationList section */")
+configs = [config(P_DEBUG, "Debug", debug), config(P_RELEASE, "Release", release)]
+lists = [config_list(P_LIST, 'PBXProject "Orbit"', P_DEBUG, P_RELEASE)]
+for t in TARGETS:
+    configs += [config(t.debug_id, "Debug", t.settings), config(t.release_id, "Release", t.settings)]
+    lists.append(config_list(t.list_id, f'PBXNativeTarget "{t.name}"', t.debug_id, t.release_id))
+section("XCBuildConfiguration", configs)
+section("XCConfigurationList", lists)
 w("\t};")
 w(f"\trootObject = {PROJECT} /* Project object */;")
 w("}")
@@ -258,22 +252,29 @@ os.makedirs(os.path.join(proj_dir, "xcshareddata", "xcschemes"), exist_ok=True)
 with open(os.path.join(proj_dir, "project.pbxproj"), "w") as f:
     f.write("\n".join(out) + "\n")
 
+# Building the app builds the widgets along with it.
+reference = f'<BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{app.id}" BuildableName = "Orbit.app" BlueprintName = "Orbit" ReferencedContainer = "container:Orbit.xcodeproj">\n            </BuildableReference>'
+testable = f"""
+      <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{tests.id}" BuildableName = "{tests.product}" BlueprintName = "{tests.name}" ReferencedContainer = "container:Orbit.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>""" if TOUCH else ""
 scheme = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion = "1500" version = "1.7">
    <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
       <BuildActionEntries>
          <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
-            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{TARGET}" BuildableName = "Orbit.app" BlueprintName = "Orbit" ReferencedContainer = "container:Orbit.xcodeproj">
-            </BuildableReference>
+            {reference}
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
+   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">{testable}
    </TestAction>
    <LaunchAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
-         <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "{TARGET}" BuildableName = "Orbit.app" BlueprintName = "Orbit" ReferencedContainer = "container:Orbit.xcodeproj">
-         </BuildableReference>
+         {reference}
       </BuildableProductRunnable>
    </LaunchAction>
    <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
@@ -287,4 +288,4 @@ scheme = f"""<?xml version="1.0" encoding="UTF-8"?>
 with open(os.path.join(proj_dir, "xcshareddata", "xcschemes", "Orbit.xcscheme"), "w") as f:
     f.write(scheme)
 
-print(f"wrote {proj_dir}: {sum(1 for r in build_files if r.endswith('.swift'))} swift files, {len(build_files)} build files")
+print(f"wrote {proj_dir}: " + ", ".join(f"{t.name} with {len(t.sources)} swift files and {len(t.resources)} resources" for t in TARGETS))

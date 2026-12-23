@@ -53,14 +53,14 @@ struct GeminiView: View {
                 HStack {
                     Text("Plan with Gemini")
                         .font(AppFont.display(28))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                     Spacer()
                     CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
                 }
                 .padding(.top, 24)
 
-                Text("Gemini is Google's AI. With your own free key, it turns a messy brain dump into tasks with times and lengths, and breaks a task into tiny steps when you're stuck.")
-                    .font(.system(size: 15))
+                Text("Gemini is Google's AI. With your own free key, it turns a messy brain dump, or a photo of a list or a letter, into tasks with times and lengths, and breaks a task into tiny steps when you're stuck.")
+                    .font(.ui(15))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -71,7 +71,7 @@ struct GeminiView: View {
                     SetupStepDivider()
                     SetupStepRow(number: 2, title: "Paste it here", detail: "The key stays on this iPhone. Paste it on your other devices too if you want it there.", link: nil)
                 }
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 9) {
@@ -90,7 +90,7 @@ struct GeminiView: View {
                             }
                         } label: {
                             Text("Paste")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.ui(14, .semibold))
                                 .foregroundColor(Theme.hint)
                         }
                         .buttonStyle(.plain)
@@ -98,7 +98,7 @@ struct GeminiView: View {
                     .modifier(FieldStyle(focused: focused))
                     if let problem = problem {
                         Text(problem)
-                            .font(.system(size: 13.5))
+                            .font(.ui(13.5))
                             .foregroundColor(Theme.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -106,9 +106,9 @@ struct GeminiView: View {
 
                 if checking {
                     HStack(spacing: 12) {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(Theme.text)
                         Text("Checking the key with Google…")
-                            .font(.system(size: 14.5))
+                            .font(.ui(14.5))
                             .foregroundColor(Theme.secondaryText)
                     }
                     .frame(height: 48)
@@ -118,17 +118,17 @@ struct GeminiView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("What Google gets")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundColor(.white)
-                    Text("Orbit sends only the brain dump you ask it to plan, or the name, length and steps of a task you break down. It never sends the rest of your planner.")
+                        .font(.ui(14.5, .semibold))
+                        .foregroundColor(Theme.text)
+                    Text("Orbit sends only the brain dump or photo you ask it to plan, with the names of your tags, or the name, length and steps of a task you break down. It never sends the rest of your planner.")
                     Text("On the free tier, Google can use what you send to improve its products, and people there may read it. Leave out anything private.")
                 }
-                .font(.system(size: 13.5))
+                .font(.ui(13.5))
                 .foregroundColor(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
 
                 Spacer(minLength: 30)
             }
@@ -190,7 +190,7 @@ struct BreakItDownButton: View {
                             Image(systemName: canUndo ? "arrow.uturn.backward" : "sparkles").font(.system(size: 13, weight: .bold))
                         }
                         Text(work != nil ? "Finding tiny steps…" : canUndo ? "Undo these steps" : steps.isEmpty ? "Break it down for me" : "Suggest more steps")
-                            .font(.system(size: 14.5, weight: .semibold))
+                            .font(.ui(14.5, .semibold))
                     }
                     .foregroundColor(Theme.hint)
                     .padding(.horizontal, 6)
@@ -201,7 +201,7 @@ struct BreakItDownButton: View {
                 .accessibilityHint(canUndo ? "" : "Sends the task's name to Gemini")
                 if let problem = problem {
                     Text(problem)
-                        .font(.system(size: 13))
+                        .font(.ui(13))
                         .foregroundColor(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6)
@@ -223,7 +223,7 @@ struct BreakItDownButton: View {
             do {
                 let found = try await client.steps(for: cleanTitle, minutes: minutes, existing: steps.map { $0.title })
                 guard !Task.isCancelled else { return }
-                let new = found.map { Subtask(title: $0) }
+                let new = found.map { $0.subtask }
                 added = Set(new.map { $0.id })
                 Haptics.success()
                 withAnimation(.easeInOut(duration: 0.25)) { onAdd(new) }

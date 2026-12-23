@@ -15,9 +15,12 @@ extension View {
     }
 
     /// Keeps a header pinned above scrolling content. On iOS 26 the content blurs softly as it slides under it.
+    /// With the system's own top bar there's nothing left to pin.
     @ViewBuilder
     func pinnedHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
-        if #available(iOS 26.0, *) {
+        if NativeBar.isOn {
+            self
+        } else if #available(iOS 26.0, *) {
             self.safeAreaBar(edge: .top, spacing: 0) { header() }
                 .scrollEdgeEffectStyle(.soft, for: .top)
         } else {
@@ -33,9 +36,7 @@ private struct LiquidGlassEffect<S: Shape>: ViewModifier {
     let tint: Color?
 
     func body(content: Content) -> some View {
-        content
-            .background(shape.fill(Color.white.opacity(tint == nil ? 0.07 : 0)))
-            .glassEffect(style, in: shape)
+        content.glassEffect(style, in: shape)
     }
 
     private var style: Glass {
@@ -52,9 +53,9 @@ private struct FrostedGlassEffect<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(shape.fill(tint ?? Color.white.opacity(0.07)))
+            .background(shape.fill(tint ?? Theme.text.opacity(0.07)))
             .background(shape.fill(.ultraThinMaterial))
-            .overlay(shape.stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .overlay(shape.stroke(Theme.text.opacity(0.14), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.35), radius: 10, x: 0, y: 4)
     }
 }

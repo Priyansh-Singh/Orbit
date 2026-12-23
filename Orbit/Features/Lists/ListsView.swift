@@ -20,6 +20,18 @@ struct ListsView: View {
     }
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
@@ -34,7 +46,7 @@ struct ListsView: View {
                         .padding(.top, 34)
                         suggestions(for: list).padding(.top, 28)
                     }
-                    Color.clear.frame(height: 130)
+                    Color.clear.frame(height: NativeBar.room(130))
                 }
                 .padding(.horizontal, 20)
             }
@@ -87,34 +99,61 @@ struct ListsView: View {
 
     // MARK: Header & tabs
 
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            StreakBadges(streak: store.currentStreak, gems: store.gems).fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: addList) { Image(systemName: "rectangle.stack.badge.plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("New list")
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu { menu } label: { Image(systemName: "ellipsis") }
+                .tint(Theme.text)
+                .accessibilityLabel("More")
+            Button {
+                Haptics.light()
+                startAdding(.none)
+            } label: { Image(systemName: "plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("Add")
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 11) {
             StreakBadges(streak: store.currentStreak, gems: store.gems)
             Spacer()
-            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17, badge: Theme.hint) {
-                Haptics.light()
-                showNewList = true
-            }
-            .accessibilityLabel("New list")
-            MenuPlusCapsule {
-                Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
-                if let list = currentList {
-                    Button {
-                        listNameText = list.name
-                        renamingList = true
-                    } label: { Label("Rename list", systemImage: "pencil") }
-                    Button {
-                        withAnimation { store.clearCompleted(in: list.id) }
-                    } label: { Label("Clear completed", systemImage: "checkmark.circle") }
-                    if !list.isDefault {
-                        Button(role: .destructive) { confirmDeleteList = true } label: { Label("Delete list", systemImage: "trash") }
-                    }
-                }
-            } onPlus: {
-                startAdding(.none)
-            }
+            GlassCircleButton(systemName: "rectangle.stack.badge.plus", iconSize: 17, badge: Theme.hint, action: addList)
+                .accessibilityLabel("New list")
+            MenuPlusCapsule(menu: { menu }, onPlus: { startAdding(.none) })
         }
         .frame(height: 44)
+    }
+
+    private func addList() {
+        Haptics.light()
+        showNewList = true
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
+        if let list = currentList {
+            Button {
+                listNameText = list.name
+                renamingList = true
+            } label: { Label("Rename list", systemImage: "pencil") }
+            Button {
+                withAnimation { store.clearCompleted(in: list.id) }
+            } label: { Label("Clear completed", systemImage: "checkmark.circle") }
+            if !list.isDefault {
+                Button(role: .destructive) { confirmDeleteList = true } label: { Label("Delete list", systemImage: "trash") }
+            }
+        }
     }
 
     private var listTabs: some View {
@@ -130,7 +169,7 @@ struct ListsView: View {
                         } label: {
                             Text(list.name)
                                 .font(AppFont.display(31))
-                                .foregroundColor(list.id == currentList?.id ? .white : Color(hex: 0x6E6E73))
+                                .foregroundColor(list.id == currentList?.id ? Theme.text : Theme.tertiaryText)
                                 .lineLimit(1)
                         }
                         .buttonStyle(.plain)
@@ -181,13 +220,13 @@ struct ListsView: View {
             EmojiBadge(emoji: item.emoji, color: color(for: item), size: 30, muted: item.done)
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(item.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.ui(15, .semibold))
                     .strikethrough(item.done, color: Theme.secondaryText)
-                    .foregroundColor(item.done ? Theme.secondaryText : .white)
+                    .foregroundColor(item.done ? Theme.secondaryText : Theme.text)
                     .lineLimit(2)
                 if !item.done && !extras(item).isEmpty {
                     Text(extras(item))
-                        .font(.system(size: 12))
+                        .font(.ui(12))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                 }
@@ -207,7 +246,7 @@ struct ListsView: View {
         .padding(.trailing, 2)
         .padding(.vertical, 1.5)
         .frame(minHeight: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture { edit(item, in: list) }
@@ -244,6 +283,7 @@ struct ListsView: View {
         var parts: [String] = []
         if let minutes = item.minutes { parts.append(Day.duration(minutes)) }
         if let steps = item.subtasks, !steps.isEmpty { parts.append(steps.count == 1 ? "1 step" : "\(steps.count) steps") }
+        if let tags = item.tags, !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
     }
 
@@ -266,10 +306,10 @@ struct ListsView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Suggested tasks")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                        .font(.ui(18, .bold))
+                        .foregroundColor(Theme.text)
                     Text("Based on your list")
-                        .font(.system(size: 13.5))
+                        .font(.ui(13.5))
                         .foregroundColor(Theme.secondaryText)
                 }
                 Spacer()
@@ -279,7 +319,7 @@ struct ListsView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                         .rotationEffect(.degrees(Double(suggestionSeed) * 360))
                         .frame(width: 44, height: 44)
                 }
@@ -306,8 +346,8 @@ struct ListsView: View {
                             HStack(spacing: 7) {
                                 Text(suggestion.emoji).font(.system(size: 14))
                                 Text(suggestion.title)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(.white)
+                                    .font(.ui(14, .medium))
+                                    .foregroundColor(Theme.text)
                                     .lineLimit(1)
                                 Image(systemName: "plus")
                                     .font(.system(size: 10, weight: .bold))
@@ -349,7 +389,7 @@ struct NewListSheet: View {
         VStack(alignment: .leading, spacing: 20) {
             Text("New list")
                 .font(AppFont.display(28))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .padding(.top, 28)
             HStack(spacing: 12) {
                 Text(emoji)
@@ -357,8 +397,8 @@ struct NewListSheet: View {
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(Theme.elevated))
                 TextField("", text: $name, prompt: Text("List name").foregroundColor(Theme.tertiaryText))
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(.white)
+                    .font(.ui(19, .semibold))
+                    .foregroundColor(Theme.text)
                     .focused($focused)
                     .submitLabel(.done)
                     .onSubmit(create)
@@ -370,7 +410,7 @@ struct NewListSheet: View {
                         emoji = e
                     } label: {
                         Text(e)
-                            .font(.system(size: 21))
+                            .font(.ui(21))
                             .frame(width: 34, height: 34)
                             .background(Circle().fill(emoji == e ? Theme.chipSelected : Color.clear))
                     }

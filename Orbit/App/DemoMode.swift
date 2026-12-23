@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// Screenshot mode. Launching with `-demoScreen <name>` opens that screen filled with sample data.
 /// Normal launches never pass this flag, and demo data is never saved, so real data is untouched.
@@ -16,9 +16,54 @@ enum Demo {
     static var mainTab: MainTab {
         switch name {
         case "lists", "lists-add", "lists-item": return .lists
-        case "focus", "focus-running", "focus-paused", "focus-plain": return .focus
+        case "focus", "focus-running", "focus-paused", "focus-plain", "focus-steps": return .focus
         default: return name.hasPrefix("progress") ? .progress : .day
         }
+    }
+
+    /// A handwritten list, for the photo screens.
+    static func photo() -> UIImage {
+        let size = CGSize(width: 900, height: 1200)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 1, green: 0.98, blue: 0.9, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let ink: [NSAttributedString.Key: Any] = [.font: UIFont(name: "Noteworthy-Light", size: 84) ?? UIFont.systemFont(ofSize: 84), .foregroundColor: UIColor(red: 0.16, green: 0.2, blue: 0.42, alpha: 1)]
+            for (i, line) in ["Find passport", "Pack for the trip", "Call mom at 5pm", "Clean garage"].enumerated() {
+                NSAttributedString(string: "- " + line, attributes: ink).draw(at: CGPoint(x: 90, y: 150 + CGFloat(i) * 220))
+            }
+        }
+    }
+
+    /// "week" and "cal-week" open the week, "month" and "cal-month" the month.
+    static var planMode: PlanMode { name.hasSuffix("week") ? .week : name.hasSuffix("month") ? .month : .day }
+
+    static let calendars = [PhoneCalendars.Calendar(id: "1", title: "Family", account: "iCloud", color: 0x34C759),
+                            PhoneCalendars.Calendar(id: "2", title: "University", account: "Google", color: 0x3F8CFF),
+                            PhoneCalendars.Calendar(id: "3", title: "Work", account: "Outlook", color: 0xFF9F0A)]
+
+    static func events() -> [CalendarEvent] {
+        let today = Day.start(Date())
+        func event(_ id: String, _ title: String, day: Int, _ from: Int, _ to: Int, _ color: Int, _ calendar: String, place: String? = nil, allDay: Bool = false) -> CalendarEvent {
+            let date = Day.add(day, to: today)
+            return CalendarEvent(id: id, title: title, place: place, allDay: allDay, start: Day.date(date, minute: from), end: Day.date(date, minute: to), color: color, calendar: calendar)
+        }
+        return [event("1", "Grandma's birthday", day: 0, 0, 1439, 0x34C759, "Family", allDay: true),
+                event("2", "Physics lecture", day: 0, 570, 645, 0x3F8CFF, "University", place: "Hall B"),
+                event("3", "Team call", day: 0, 900, 930, 0xFF9F0A, "Work"),
+                event("4", "Physics lecture", day: 2, 570, 645, 0x3F8CFF, "University", place: "Hall B"),
+                event("5", "Dinner with Jess", day: 1, 1140, 1260, 0x34C759, "Family", place: "Luigi's"),
+                event("6", "Dentist", day: -1, 660, 690, 0x34C759, "Family"),
+                event("7", "Deadline", day: 6, 0, 1439, 0xFF9F0A, "Work", allDay: true)]
+    }
+
+    static var reminders: [PhoneReminder] {
+        let soon = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Day.date(Day.add(1, to: Date()), minute: 1080))
+        return [PhoneReminder(id: "1", title: "Renew library books", list: "Reminders", due: soon, priority: 5),
+                PhoneReminder(id: "2", title: "Take vitamins", list: "Reminders", due: soon, repeatDays: Array(1...7)),
+                PhoneReminder(id: "3", title: "Oat milk", list: "Groceries"),
+                PhoneReminder(id: "4", title: "Rice", notes: "The big bag", list: "Groceries")]
     }
 
     static func sampleData() -> AppData {
@@ -47,6 +92,22 @@ enum Demo {
         d.tasks.append(dentist)
         d.tasks.append(PlanTask(title: "Pay rent", emoji: "💳", color: Pastel.cream.rawValue, minutes: 5,
                                 timeOfDay: .anytime, date: todayKey, startDate: todayKey))
+
+        // Newer details, shown on their own screens so the others keep their look.
+        if ["day-left", "leftovers", "day-tags", "detail-tags", "editor-tags"].contains(name) {
+            let last = d.tasks.count - 1
+            d.tasks[last].tags = ["home", "money"]
+            d.tasks[last].startMinute = 18 * 60
+            d.tasks[last].timeOfDay = .evening
+            d.tasks[last].autoStart = true
+            d.tasks[last].subtasks = [Subtask(title: "Open the bank app", minutes: 1), Subtask(title: "Send it", minutes: 3)]
+        }
+        if ["day-left", "leftovers"].contains(name) {
+            for (i, (title, emoji)) in [("Return the parcel", "📦"), ("Email the landlord", "✉️"), ("Fix the bike light", "🚲")].enumerated() {
+                let key = Day.key(Day.add(-1 - i, to: now))
+                d.tasks.append(PlanTask(title: title, emoji: emoji, color: i * 3, minutes: 10 + i * 10, timeOfDay: .anytime, date: key, startDate: key))
+            }
+        }
 
         var todayStatus: [String: TaskStatus] = [:]
         for task in d.tasks where task.timeOfDay == .morning {
@@ -89,6 +150,8 @@ enum Demo {
         let cleaning = TodoList(name: "Cleaning", emoji: "🧹", templateId: "cleaning")
         d.lists = [todo, groceries, cleaning]
         d.settings.notifications = false
+        d.settings.theme = UserDefaults.standard.string(forKey: "demoTheme") ?? "dark"
+        d.settings.font = UserDefaults.standard.string(forKey: "demoFont") ?? "orbit"
         if name == "day-routine" { d.settings.openRoutines = "morning" }
         if name == "day-flat" { d.settings.groupRoutines = false }
         return d

@@ -53,14 +53,14 @@ struct GitHubSyncView: View {
                 HStack {
                     Text(purpose == .restore ? "Restore from GitHub" : "Sync with GitHub")
                         .font(AppFont.display(28))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                     Spacer()
                     CircleIconButton(systemName: "xmark", size: 36) { dismiss() }
                 }
                 .padding(.top, 24)
 
                 Text("Orbit keeps a small file for each device in a private GitHub repository. It's free, and every save is a commit you can look back at.")
-                    .font(.system(size: 15))
+                    .font(.ui(15))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -75,7 +75,7 @@ struct GitHubSyncView: View {
                     SetupStepDivider()
                     SetupStepRow(number: 3, title: "Paste both here", detail: "The token stays on this iPhone. Orbit only uses it for that repository.", link: nil)
                 }
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
 
                 VStack(alignment: .leading, spacing: 9) {
@@ -90,7 +90,7 @@ struct GitHubSyncView: View {
                         .modifier(FieldStyle(focused: focus == .repo))
                     if !repoText.isEmpty && target == nil {
                         Text("Write it as owner/name, like you/orbit-data.")
-                            .font(.system(size: 12.5))
+                            .font(.ui(12.5))
                             .foregroundColor(Theme.danger)
                     }
                 }
@@ -111,7 +111,7 @@ struct GitHubSyncView: View {
                             }
                         } label: {
                             Text("Paste")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.ui(14, .semibold))
                                 .foregroundColor(Theme.hint)
                         }
                         .buttonStyle(.plain)
@@ -142,9 +142,9 @@ struct GitHubSyncView: View {
             PrimaryButton(title: "Connect", enabled: canConnect) { check() }
         case .checking:
             HStack(spacing: 12) {
-                ProgressView().tint(.white)
+                ProgressView().tint(Theme.text)
                 Text("Checking \(target?.fullName ?? "the repository")…")
-                    .font(.system(size: 14.5))
+                    .font(.ui(14.5))
                     .foregroundColor(Theme.secondaryText)
                 Spacer(minLength: 0)
             }
@@ -152,10 +152,10 @@ struct GitHubSyncView: View {
         case .found(let snapshot, let location):
             VStack(alignment: .leading, spacing: 10) {
                 Text("This repository already has Orbit data")
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundColor(.white)
+                    .font(.ui(15.5, .semibold))
+                    .foregroundColor(Theme.text)
                 Text("Saved from \(snapshot.deviceName) \(relativeDate(snapshot.updatedAt)) with \(snapshot.data.tasks.count) tasks. New device? Use GitHub's copy.")
-                    .font(.system(size: 13))
+                    .font(.ui(13))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 choiceButton("Use GitHub's copy", primary: true) { start(location, .useFolderCopy, snapshot) }
@@ -166,7 +166,7 @@ struct GitHubSyncView: View {
         case .empty(let location):
             VStack(alignment: .leading, spacing: 10) {
                 Text("There's no Orbit data in \(location.name) yet. Turn on GitHub sync on the device that has your tasks first, then restore here.")
-                    .font(.system(size: 13.5))
+                    .font(.ui(13.5))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 choiceButton("Start syncing this device anyway") { start(location, .keepThisDevice, nil) }
@@ -175,7 +175,7 @@ struct GitHubSyncView: View {
         case .failed(let message):
             VStack(alignment: .leading, spacing: 12) {
                 Text(message)
-                    .font(.system(size: 13.5))
+                    .font(.ui(13.5))
                     .foregroundColor(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: "Try again", enabled: canConnect) { check() }
@@ -229,7 +229,7 @@ struct GitHubSyncView: View {
             withAnimation(.easeInOut(duration: 0.2)) { step = .form }
         } label: {
             Text("Cancel")
-                .font(.system(size: 14, weight: .medium))
+                .font(.ui(14, .medium))
                 .foregroundColor(Theme.secondaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
@@ -240,8 +240,8 @@ struct GitHubSyncView: View {
     private func choiceButton(_ title: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(destructive ? Theme.danger : .white)
+                .font(.ui(15, .semibold))
+                .foregroundColor(primary ? .white : destructive ? Theme.danger : Theme.text)
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(primary ? Theme.button : Theme.elevated))
@@ -262,8 +262,8 @@ struct FieldStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 16, weight: .medium))
-            .foregroundColor(.white)
+            .font(.ui(16, .medium))
+            .foregroundColor(Theme.text)
             .padding(.horizontal, 15)
             .frame(height: 46)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.chip))
@@ -281,16 +281,16 @@ struct SetupStepRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(.white)
+                .font(.ui(13, .bold))
+                .foregroundColor(Theme.text)
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(Theme.accent.opacity(0.35)))
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundColor(.white)
+                    .font(.ui(15.5, .semibold))
+                    .foregroundColor(Theme.text)
                 Text(detail)
-                    .font(.system(size: 13))
+                    .font(.ui(13))
                     .foregroundColor(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if let link = link {
@@ -300,7 +300,7 @@ struct SetupStepRow: View {
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 11, weight: .bold))
                         }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.ui(14, .semibold))
                         .foregroundColor(Theme.hint)
                     }
                     .padding(.top, 3)
@@ -315,7 +315,7 @@ struct SetupStepRow: View {
 struct SetupStepDivider: View {
     var body: some View {
         Rectangle()
-            .fill(Color(hex: 0x262628))
+            .fill(Theme.chipBorder)
             .frame(height: 1)
             .padding(.leading, 51)
     }

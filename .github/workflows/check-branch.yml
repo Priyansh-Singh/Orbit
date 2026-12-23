@@ -4,8 +4,11 @@ name: Check a branch
 # sync self-test. Publishes no release; the unsigned IPA is kept as a run artifact.
 on:
   push:
-    branches-ignore: [main, ci-screenshots]
+    branches-ignore: [main, ci-screenshots, 'codemagic/**']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   check:
@@ -24,7 +27,7 @@ jobs:
         run: |
           mkdir -p build-tests
           xcrun swiftc -O -o build-tests/logictests \
-            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
+            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/CalendarEvents.swift Shared/PlanSnapshot.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
             Tests/LogicTests/main.swift
           ./build-tests/logictests
 
@@ -45,14 +48,23 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
           zip -qry Orbit-unsigned.ipa Payload
+          test -d Payload/Orbit.app/PlugIns/OrbitWidgets.appex
+          # The same app without its widgets, for a certificate that can't sign them.
+          rm -r Payload/Orbit.app/PlugIns
+          zip -qry Orbit-unsigned-no-widgets.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-unsigned-ipa
-          path: Orbit-unsigned.ipa
+          path: Orbit-unsigned*.ipa
 
       - name: Simulator screenshots
+        timeout-minutes: 45
         run: bash tools/sim_screenshots.sh shots
+
+      - name: Touch the tab bar and the top buttons
+        timeout-minutes: 20
+        run: bash tools/sim_touchtest.sh shots
 
       - name: Sync self-test (two simulated devices)
         run: bash tools/sim_synctest.sh shots
@@ -62,3 +74,19 @@ jobs:
         with:
           name: screenshots
           path: shots
+
+      # One commit without history, replaced each time, so the pictures and the test builds can be looked at.
+      - name: Put the pictures and the test builds on the ci-screenshots branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shots
+          cp Orbit-unsigned*.ipa shots/ 2>/dev/null || true
+          cd shots
+          git init -q -b ci-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Screenshots for ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:ci-screenshots

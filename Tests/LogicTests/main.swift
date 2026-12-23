@@ -1,7 +1,7 @@
 import Foundation
 
 // Plain logic tests, compiled on the Mac CI runner together with the Model files:
-// swiftc Orbit/Model/{Models,Catalog,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
+// swiftc Orbit/Model/{Models,Catalog,Arrange,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
 
 var passes = 0
 var failures = 0
@@ -619,7 +619,7 @@ do {
 
     FakeGemini.says = """
     {"tasks":[
-    {"title":" Finish   the report ","emoji":"📄","date":"2026-12-22","time":null,"part":"anytime","minutes":60,"priority":"high","steps":["Open the file","open the file","Write one line",""]},
+    {"title":" Finish   the report ","emoji":"📄","date":"2026-12-22","time":null,"part":"anytime","minutes":60,"priority":"high","steps":["Open the file",{"title":"open the file","minutes":3},{"title":"Write one line","minutes":900},{"title":"Send it","minutes":"x"},""],"tags":["work","#Deep  focus","Work","third"]},
     {"title":"Gym","emoji":"not an emoji","date":"2026-12-22","time":"18:00","part":"morning","minutes":45,"priority":"none","steps":[]},
     {"title":"Do laundry","emoji":"🧺","date":"2026-12-22","time":null,"part":"evening","minutes":9000,"priority":"odd","steps":[]},
     {"title":"Pay rent","emoji":"💳","date":"2027-01-02","time":"25:99","part":"anytime","minutes":5,"priority":"medium","steps":[]},
@@ -629,7 +629,7 @@ do {
     """
     let organized = (try? settle { try await gemini.plan("a mess", mode: .organize, now: now, calendar: cal) }.get()) ?? []
     check(organized.map { $0.title } == ["Finish the report", "Gym", "Do laundry", "Pay rent", "Old thing"], "Gemini: titles are tidied and empty ones dropped")
-    check(organized.first?.steps == ["Open the file", "Write one line"] && organized.first?.priority == .high, "Gemini: steps without doubles")
+    check(organized.first?.steps == [PlannedStep(title: "Open the file"), PlannedStep(title: "Write one line", minutes: 60), PlannedStep(title: "Send it")] && organized.first?.priority == .high, "Gemini: steps without doubles")
     check(organized.dropFirst().first.map { $0.startMinute == 1080 && $0.timeOfDay == .evening && $0.emoji == EmojiGuesser.emoji(for: "Gym") } ?? false, "Gemini: a time decides the part of the day, and a bad emoji is replaced")
     check(organized.map { $0.dayOffset } == [0, 0, 0, 11, 0], "Gemini: dates become days from today, never in the past")
     check(organized[2].minutes == 600 && organized[2].priority == Priority.none && organized[3].startMinute == nil, "Gemini: odd values are kept within reason")
@@ -646,6 +646,20 @@ do {
     let config = sent?["generationConfig"] as? [String: Any]
     check(FakeGemini.asked.map { $0.model } == [models[0]] && config?["responseMimeType"] as? String == "application/json" && config?["responseJsonSchema"] != nil, "Gemini: asks the first model for structured JSON")
     check(((sent?["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]])?.first?["text"] as? String == "call mom", "Gemini: only what was written is sent")
+    check(organized.first?.tags == ["work", "deep focus"] && organized.last?.tags == [], "Gemini: tags are cleaned, two at most")
+
+    FakeGemini.reset()
+    let tagged = (try? settle { try await gemini.plan("a trip", mode: .organize, tags: ["Travel", "Work"], now: now, calendar: cal) }.get()) ?? []
+    let told = ((FakeGemini.asked.last?.body["systemInstruction"] as? [String: Any])?["parts"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+    check(told.contains("Use these when you can: \"Travel\", \"Work\".") && instructions.contains("at most one broad one"), "Gemini: it's offered the tags already in use")
+    check(tagged.map { $0.tags } == [["Travel"], ["Travel"], ["family"], []], "Gemini: a tag in use keeps the way it's written")
+
+    FakeGemini.reset()
+    _ = settle { try await gemini.plan("  ", mode: .organize, photo: Data([1, 2, 3]), now: now, calendar: cal) }
+    let shown = (FakeGemini.asked.last?.body["contents"] as? [[String: Any]])?.first?["parts"] as? [[String: Any]] ?? []
+    let picture = shown.last?["inlineData"] as? [String: Any]
+    check(shown.count == 2 && shown[0]["text"] as? String == "Everything is in the photo." && picture?["mimeType"] as? String == "image/jpeg" && picture?["data"] as? String == "AQID", "Gemini: a photo goes along")
+    check(GeminiClient.planInstructions(mode: .organize, now: now, calendar: cal, photo: true).contains("There is a photo too.") && !instructions.contains("photo"), "Gemini: it's told about the photo only when there is one")
 
     FakeGemini.reset()
     FakeGemini.script = [429, 503]
@@ -671,7 +685,172 @@ do {
 
     FakeGemini.reset()
     let steps = (try? settle { try await gemini.steps(for: "Call the dentist", minutes: 10, existing: ["open your notes app"]) }.get()) ?? []
-    check(steps == ["Write down three questions", "Find the clinic's number", "Press call"], "Gemini: suggests steps, without ones the task has")
+    check(steps == [PlannedStep(title: "Write down three questions", minutes: 3), PlannedStep(title: "Find the clinic's number", minutes: 2), PlannedStep(title: "Press call", minutes: 5)], "Gemini: suggests steps, without ones the task has")
+}
+
+check(BrainDumpParser.tidy(photoLines: ["- Buy milk", "□ Call the bank", "O Water plants", "[ ] Post letter", "☑ Old thing", "[x] Done", "✓ Also done", "2. Pay rent", "On time", "-", "  "])
+    == ["Buy milk", "Call the bank", "Water plants", "Post letter", "2. Pay rent", "On time"], "photo: bullets and ticked lines go")
+
+// MARK: Calendars and reminders (the first half as in tests/calendar.test.ts in the Windows app)
+
+do {
+    let cal = Calendar.current
+    func at(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0, year: Int = 2026) -> Date {
+        cal.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+    func event(_ title: String, _ start: Date, _ end: Date, allDay: Bool = false) -> CalendarEvent {
+        CalendarEvent(id: title, title: title, allDay: allDay, start: start, end: end)
+    }
+    let night = event("Party", at(12, 31, 22), at(1, 1, 2, year: 2027))
+    let eve = DayEvent.on(at(12, 31), from: [night]), newYear = DayEvent.on(at(1, 1, year: 2027), from: [night])
+    check(eve.first?.startMinute == 1320 && eve.first?.minutes == 120 && eve.first?.timeOfDay == .evening, "calendar: an event past midnight stops at the end of its first day")
+    check(newYear.first?.startMinute == 0 && newYear.first?.minutes == 120 && newYear.first?.timeOfDay == .morning, "calendar: and goes on the next morning")
+    check(DayEvent.on(at(1, 2, year: 2027), from: [night]).isEmpty, "calendar: and no further")
+    check(DayEvent.on(at(1, 1, year: 2027), from: [event("a", at(12, 31, 22), at(1, 1, year: 2027))]).isEmpty, "calendar: ending at midnight leaves the next day alone")
+    check(DayEvent.on(at(12, 31), from: [event("a", at(12, 31), at(12, 31))]).count == 1, "calendar: an event without a length still shows")
+    // Apple ends an all-day event a second before midnight, others at midnight.
+    let trip = event("Trip", at(12, 24), at(12, 26, 23, 59), allDay: true)
+    check((23...27).map { DayEvent.on(at(12, $0), from: [trip]).count } == [0, 1, 1, 1, 0], "calendar: all-day events cover their own days")
+
+    var nine = PlanTask(title: "Nine", emoji: "a", color: 0, minutes: 10, timeOfDay: .morning, startMinute: 540, startDate: "2026-12-22")
+    nine.date = "2026-12-22"
+    var free = PlanTask(title: "Free", emoji: "a", color: 0, minutes: 10, timeOfDay: .morning, startDate: "2026-12-22")
+    free.date = "2026-12-22"
+    let events = DayEvent.on(at(12, 22), from: [event("Eight", at(12, 22, 8), at(12, 22, 9)), event("Ten", at(12, 22, 10), at(12, 22, 11))])
+    let mixed = PlanEntry.mix([nine, free], events).map { entry -> String in
+        switch entry {
+        case .task(let t): return t.title
+        case .event(let e): return e.event.title
+        }
+    }
+    check(mixed == ["Eight", "Nine", "Ten", "Free"], "calendar: events sit among the tasks by time")
+    var lecture = event("Physics", at(12, 22, 9, 30), at(12, 22, 10, 45))
+    lecture.place = "Hall B"
+    lecture.color = 0x3366FF
+    let task = DayEvent.on(at(12, 22), from: [lecture]).first?.task(on: at(12, 22))
+    check(task?.startMinute == 570 && task?.minutes == 75 && task?.notes == "Hall B" && task?.color == TaskColor.custom + 0x3366FF && task?.date == "2026-12-22", "calendar: an event becomes a task")
+
+    let today = at(12, 22, 15)
+    let rent = PhoneReminder(id: "1", title: "Pay rent", notes: "IBAN in mail", list: "Home", due: DateComponents(year: 2026, month: 12, day: 24, hour: 18, minute: 30), priority: 1)
+    let planned = rent.task(today: today)
+    check(rent.isPlanned && planned?.date == "2026-12-24" && planned?.startMinute == 1110 && planned?.timeOfDay == .evening && planned?.notes == "IBAN in mail", "reminders: one with a day goes into the plan")
+    var late = rent
+    late.due = DateComponents(year: 2026, month: 12, day: 1)
+    check(late.task(today: today)?.date == "2026-12-22" && late.task(today: today)?.startMinute == nil, "reminders: an overdue one lands on today")
+    late.repeatDays = [2, 4]
+    check(late.task(today: today)?.repeatDays == [2, 4] && late.task(today: today)?.date == nil && late.task(today: today)?.startDate == "2026-12-22", "reminders: a repeating one becomes a routine")
+    late.due = nil
+    check(!late.isPlanned && late.task(today: today) == nil && late.item.priority == .high && late.item.notes == "IBAN in mail", "reminders: one without a day goes onto a list")
+}
+
+// MARK: Widgets
+
+do {
+    typealias Item = PlanSnapshot.Item
+    func item(_ id: String, _ start: Int?, _ minutes: Int = 30, status: String? = nil, event: Bool? = nil) -> Item {
+        Item(id: id, title: id, emoji: "a", color: 0, start: start, minutes: minutes, status: status, isEvent: event)
+    }
+    let items = [item("birthday", nil, 0, event: true), item("dentist", nil, 10), item("wake", 420, status: "done"), item("shower", 460), item("lecture", 570, 75, event: true), item("lunch", 750), item("read", 1260)]
+    let morning = PlanMoment(items: items, minute: 455)
+    check(morning.next?.id == "shower" && morning.total == 5 && morning.finished == 1 && !morning.isWrapped, "widget: what's next is the task that comes up")
+    check(morning.rows(10).map { $0.id } == ["birthday", "shower", "lecture", "lunch", "read", "dentist", "wake"], "widget: rows go from now on, with what's done last")
+    let noon = PlanMoment(items: items, minute: 760)
+    check(noon.next?.id == "lunch" && noon.rows(4).map { $0.id } == ["birthday", "lunch", "read", "dentist"], "widget: a task that's under way is still next")
+    check(noon.rows(10).map { $0.id } == ["birthday", "lunch", "read", "dentist", "shower", "wake"], "widget: missed tasks sink, events that are over go")
+    check(PlanMoment(items: items, minute: 1430).next?.id == "dentist", "widget: with no times left, the first open thing is next")
+    check(PlanMoment.changes(in: items, after: 740) == [750, 781, 1260, 1291], "widget: it changes when something begins or is over")
+
+    let snapshot = PlanSnapshot(days: [.init(key: "2026-12-22", items: items)], streak: 4, milestone: 3, theme: "dark")
+    let tapped = snapshot.applying([WidgetTap(id: "shower", day: "2026-12-22", done: true), WidgetTap(id: "wake", day: "2026-12-22", done: false), WidgetTap(id: "gone", day: "2026-12-22", done: true)])
+    check(tapped.items(on: "2026-12-22").filter { $0.status == "done" }.map { $0.id } == ["shower"], "widget: ticking off shows at once")
+    check((try? JSONDecoder().decode(PlanSnapshot.self, from: JSONEncoder().encode(tapped))) == tapped, "widget: the copy of the plan survives saving")
+    check(PlanMoment(items: [], minute: 0).next == nil && !PlanMoment(items: [], minute: 0).isWrapped, "widget: an empty day isn't all done")
+
+    for link in [OrbitLink.today, .task(id: "A-1", day: "2026-12-22"), .focus, .add, .brainDump, .progress] {
+        check(OrbitLink(link.url) == link, "links: \(link.url.absoluteString)")
+    }
+    check(OrbitLink(URL(string: "https://example.com/today")!) == nil && OrbitLink(URL(string: "orbitplanner://other")!) == nil, "links: anything else is ignored")
+}
+
+// MARK: Dragging, leftovers and tags (the same cases as tests/arrange.test.ts in the Windows app)
+
+do {
+    var n = 0
+    func plan(_ title: String, at start: Int? = nil, _ minutes: Int = 30) -> PlanTask {
+        n += 1
+        var t = task(title, .morning)
+        t.startMinute = start
+        t.minutes = minutes
+        t.createdAt = Date(timeIntervalSince1970: 1_796_083_200 + Double(n) * 60)
+        return t
+    }
+    func order(_ tasks: PlanTask...) -> String { tasks.sorted(by: Arrange.ordering).map { $0.title }.joined(separator: " ") }
+    typealias Spot = Arrange.Spot
+
+    let (a, b, c, d) = (plan("a"), plan("b", at: 540), plan("c"), plan("d", at: 480))
+    check(order(a, b, c, d) == "d b a c", "arrange: the old order until something is moved")
+
+    let (nine, ten, free) = (plan("nine", at: 540), plan("ten", at: 600), plan("free"))
+    let gap = Arrange.drop(free, into: .morning, before: [nine], after: [ten])
+    check(gap == Spot(timeOfDay: .morning, order: 570), "arrange: a free task goes between two others")
+    check(order(nine, ten, Arrange.placed(free, at: gap), plan("early", at: 480)) == "early nine free ten", "arrange: and stays there")
+    check(order(a, c, Arrange.placed(free, at: Arrange.drop(free, into: .morning, before: [], after: [a, c]))) == "free a c", "arrange: goes first")
+    check(order(c, free, Arrange.placed(a, at: Arrange.drop(a, into: .morning, before: [c, free], after: []))) == "c free a", "arrange: goes last")
+
+    var list = [plan("p"), plan("q"), plan("r"), plan("s")]
+    var held = true
+    for _ in 0..<24 {
+        let last = list[3]
+        let moved = Arrange.placed(last, at: Arrange.drop(last, into: .morning, before: [list[0]], after: [list[1], list[2]]))
+        list = (Array(list.prefix(3)) + [moved]).sorted(by: Arrange.ordering)
+        held = held && list[1].title == last.title
+    }
+    check(held, "arrange: free tasks can be reordered again and again")
+
+    let (eight, atTen, atNine, eleven) = (plan("8", at: 480), plan("10", at: 600), plan("9", at: 540), plan("11", at: 660))
+    check(Arrange.drop(atNine, into: .morning, before: [eight], after: [atTen]) == Spot(timeOfDay: .morning, startMinute: 540), "arrange: a time that fits is kept")
+    check(Arrange.drop(eleven, into: .morning, before: [eight], after: [atTen]) == Spot(timeOfDay: .morning, startMinute: 510), "arrange: or it's the time after the one above")
+    check(Arrange.drop(plan("c", at: 700), into: .morning, before: [plan("a", at: 480, 90)], after: [plan("b", at: 500)]).startMinute == 490, "arrange: fits into a gap that's too small")
+    check(Arrange.drop(plan("b", at: 600, 20), into: .morning, before: [], after: [eight]).startMinute == 460, "arrange: ends before the first one")
+    check(Arrange.drop(atNine, into: .evening, before: [], after: []) == Spot(timeOfDay: .evening, startMinute: 1140), "arrange: another part of the day has its own time")
+    check(Arrange.drop(atNine, into: .evening, before: [plan("dinner", at: 1140, 60)], after: []).startMinute == 1200, "arrange: after dinner")
+    check(Arrange.drop(atNine, into: .morning, before: [], after: [plan("x", at: 10)]).startMinute == 0, "arrange: never before midnight")
+    check(Arrange.drop(atNine, into: .afternoon, before: [plan("lunch", at: 1000, 60)], after: []).startMinute == 1019, "arrange: never past its part of the day")
+    check(Arrange.drop(atNine, into: .anytime, before: [], after: []) == Spot(timeOfDay: .anytime), "arrange: no time in Anytime")
+
+    var (r1, r2) = (plan("shower", at: 420), plan("breakfast", at: 450))
+    r1.repeatDays = [2, 3]; r2.repeatDays = [2, 3]
+    check(Arrange.spot(for: free, in: .morning, before: [r1, r2], after: [nine], grouping: true).order == 510, "arrange: the folded routine doesn't count")
+    check(Arrange.spot(for: free, in: .morning, before: [r1, r2], after: [nine], grouping: false).order == 495, "arrange: unless routines aren't folded")
+}
+
+do {
+    let now = Day.date(Day.date(fromKey: "2026-12-22")!, minute: 14 * 60)
+    func on(_ title: String, _ date: String, start: Int? = nil) -> PlanTask {
+        var t = task(title); t.date = date; t.startDate = date; t.startMinute = start; return t
+    }
+    var data = AppData()
+    var routine = on("routine", "2026-12-10"); routine.repeatDays = [1, 2]; routine.date = nil
+    let done = on("done", "2026-12-20")
+    data.tasks = [on("two weeks", "2026-12-08"), on("yesterday", "2026-12-21"), done, on("old", "2026-12-01"), on("today", "2026-12-22"), routine]
+    data.status["2026-12-20"] = [done.id.uuidString: .done]
+    check(Leftovers.find(data, now: now).map { "\($0.task.title) \($0.key)" } == ["yesterday 2026-12-21", "two weeks 2026-12-08"], "leftovers: what never got done, newest first, for two weeks")
+    var late = on("t", "2026-12-21", start: 600); late.order = 5
+    let today = Leftovers.carried(late, to: "2026-12-22", now: now)
+    check(today.date == "2026-12-22" && today.startMinute == nil && today.timeOfDay == .anytime && today.order == nil, "leftovers: a time that's gone by is dropped")
+    check(Leftovers.carried(late, to: "2026-12-23", now: now).startMinute == 600, "leftovers: tomorrow it's kept")
+}
+
+do {
+    check(Tags.clean([" #Work ", "work", "", "deep  focus", "##home"]) == ["Work", "deep focus", "home"], "tags: tidied")
+    var plain = task("plain")
+    guard case .object(let old) = SyncCoding.json(plain) else { fatalError() }
+    check(old["tags"] == nil && old["order"] == nil && old["autoStart"] == nil, "tasks: new details aren't written until they're used")
+    plain.tags = ["work"]; plain.order = 570.25; plain.autoStart = true; plain.subtasks = [Subtask(title: "s", minutes: 5)]
+    check(SyncCoding.value(PlanTask.self, from: SyncCoding.json(plain)).map { SyncCoding.json($0) } == SyncCoding.json(plain), "tasks: new details come back the same")
+    let lists = [TodoItem(title: "i", emoji: "📝", tags: ["Work", "home"])]
+    var data = AppData(); data.tasks = [plain]; data.lists[0].items = lists
+    check(Tags.all(in: data) == ["work", "home"], "tags: the most used first, whatever their capitals")
 }
 
 print("\(passes) passed, \(failures) failed")

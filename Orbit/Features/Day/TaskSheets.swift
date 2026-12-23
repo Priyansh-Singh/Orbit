@@ -10,6 +10,8 @@ struct TaskDetailSheet: View {
     let date: Date
     var onCelebrate: () -> Void
     var onStart: (PlanTask) -> Void
+    /// Runs the timed steps that aren't ticked yet.
+    var onRunSteps: (PlanTask, [Subtask]) -> Void
 
     @ObservedObject private var gemini = Gemini.shared
     /// The task as last seen, so the card doesn't go blank while it slides away after a move or delete.
@@ -24,7 +26,7 @@ struct TaskDetailSheet: View {
             if let task = store.task(withId: taskId) ?? last {
                 content(task)
                     .presentationDetents([.height(height(for: task)), .large])
-                    .presentationBackground { TintedSheet(color: Pastel.of(task.color).color) }
+                    .presentationBackground { TintedSheet(color: Color.task(task.color)) }
             } else {
                 Color.clear.onAppear { dismiss() }
             }
@@ -56,7 +58,8 @@ struct TaskDetailSheet: View {
     /// Tall enough for the buttons, plus the steps if there are any.
     private func height(for task: PlanTask) -> CGFloat {
         let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
-        return min(740, 604 + steps + (gemini.isOn ? 44 : 0))
+        let extras: CGFloat = (task.autoStart == true ? 28 : 0) + ((task.tags ?? []).isEmpty ? 0 : 44)
+        return min(740, 604 + steps + extras + (gemini.isOn ? 44 : 0))
     }
 
     private func content(_ task: PlanTask) -> some View {
@@ -68,7 +71,7 @@ struct TaskDetailSheet: View {
                     .padding(.top, 4)
                 Text(task.title)
                     .font(AppFont.display(29))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12)
@@ -89,8 +92,8 @@ struct TaskDetailSheet: View {
                 if !task.notes.isEmpty {
                     MenuCard(padding: 18) {
                         Text(task.notes)
-                            .font(.system(size: 15.5))
-                            .foregroundColor(.white.opacity(0.92))
+                            .font(.ui(15.5))
+                            .foregroundColor(Theme.text.opacity(0.92))
                             .textSelection(.enabled)
                     }
                     .padding(.top, 12)
@@ -110,14 +113,14 @@ struct TaskDetailSheet: View {
                 editing = EditorContext(task: task, isNew: false, date: date)
             } label: {
                 Text("Edit")
-                    .font(.system(size: 16.5, weight: .medium))
-                    .foregroundColor(.white)
+                    .font(.ui(16.5, .medium))
+                    .foregroundColor(Theme.text)
                     .padding(.horizontal, 19)
                     .frame(height: 46)
                     .contentShape(Capsule())
                     .liquidGlass(in: Capsule())
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(GlassPressStyle())
             Spacer()
             CircleIconButton(systemName: "chevron.down", size: 46) { dismiss() }
                 .accessibilityLabel("Close")
@@ -128,7 +131,7 @@ struct TaskDetailSheet: View {
         Text(task.emoji)
             .font(.system(size: 44))
             .frame(width: 112, height: 112)
-            .background(Circle().fill(Pastel.of(task.color).color))
+            .background(Circle().fill(Color.task(task.color)))
             .overlay(alignment: .bottomTrailing) {
                 if status != nil {
                     CheckCircle(status: status, size: 30)
@@ -145,14 +148,24 @@ struct TaskDetailSheet: View {
     private func infoCard(_ task: PlanTask) -> some View {
         MenuCard(padding: 19) {
             Text(Day.fullTitle(date))
-                .font(.system(size: 16.5, weight: .semibold))
-                .foregroundColor(.white)
+                .font(.ui(16.5, .semibold))
+                .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             infoLine(task.timeOfDay.icon, whenLine(task))
                 .padding(.top, 9)
             MenuDivider()
                 .padding(.vertical, 14)
             infoLine("repeat", task.repeatSentence)
+            if task.autoStart == true {
+                infoLine("play.circle", "Starts its own timer")
+                    .padding(.top, 9)
+            }
+            if let tags = task.tags, !tags.isEmpty {
+                FlowLayout(spacing: 7, lineSpacing: 7) {
+                    ForEach(tags, id: \.self) { TagChip(name: $0) }
+                }
+                .padding(.top, 13)
+            }
         }
     }
 
@@ -162,9 +175,9 @@ struct TaskDetailSheet: View {
                 .font(.system(size: 13.5, weight: .medium))
                 .frame(width: 19)
             Text(text)
-                .font(.system(size: 15.5))
+                .font(.ui(15.5))
         }
-        .foregroundColor(Color(hex: 0xC9C9CF))
+        .foregroundColor(Theme.softText)
     }
 
     private func whenLine(_ task: PlanTask) -> String {
@@ -224,12 +237,12 @@ struct TaskDetailSheet: View {
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: status == .done ? "arrow.uturn.backward" : "checkmark").font(.system(size: 15, weight: .bold))
-                    Text(status == .done ? "Not done yet" : "Done").font(.system(size: 16, weight: .semibold))
+                    Text(status == .done ? "Not done yet" : "Done").font(.ui(16, .semibold))
                 }
-                .foregroundColor(.black)
+                .foregroundColor(Theme.onInverse)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(Capsule().fill(Color.white))
+                .background(Capsule().fill(Theme.inverse))
             }
             .buttonStyle(PressableStyle())
         }
@@ -240,11 +253,11 @@ struct TaskDetailSheet: View {
         return MenuCard(padding: 16) {
             HStack {
                 Text("Tiny steps")
-                    .font(.system(size: 16.5, weight: .medium))
-                    .foregroundColor(.white)
+                    .font(.ui(16.5, .medium))
+                    .foregroundColor(Theme.text)
                 Spacer()
                 Text("\(done)/\(task.subtasks.count)")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.ui(14, .semibold))
                     .foregroundColor(Theme.secondaryText)
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: done)
@@ -259,11 +272,16 @@ struct TaskDetailSheet: View {
                     HStack(spacing: 11) {
                         CheckCircle(status: isDone ? .done : nil, size: 20)
                         Text(step.title)
-                            .font(.system(size: 15.5))
+                            .font(.ui(15.5))
                             .strikethrough(isDone, color: Theme.secondaryText)
-                            .foregroundColor(isDone ? Theme.secondaryText : .white)
+                            .foregroundColor(isDone ? Theme.secondaryText : Theme.text)
                             .multilineTextAlignment(.leading)
                         Spacer()
+                        if let minutes = step.minutes {
+                            Text(Day.duration(minutes))
+                                .font(.ui(13))
+                                .foregroundColor(Theme.secondaryText)
+                        }
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -272,6 +290,17 @@ struct TaskDetailSheet: View {
             }
             stepField(task)
                 .padding(.top, 6)
+            let timed = task.subtasks.filter { ($0.minutes ?? 0) > 0 && !store.isSubtaskDone($0, of: task, on: date) }
+            if !timed.isEmpty {
+                Button {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onRunSteps(task, timed) }
+                } label: {
+                    ActionPill(title: "Time the steps · \(Day.duration(timed.reduce(0) { $0 + ($1.minutes ?? 0) }))", icon: "timer")
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.top, 11)
+            }
         }
     }
 
@@ -294,8 +323,8 @@ struct TaskDetailSheet: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(Theme.hint)
             TextField("", text: $newStep, prompt: Text(task.subtasks.isEmpty ? "Feeling stuck? Add a tiny first step" : "Add a tiny step").foregroundColor(Theme.tertiaryText))
-                .font(.system(size: 15.5))
-                .foregroundColor(.white)
+                .font(.ui(15.5))
+                .foregroundColor(Theme.text)
                 .focused($stepFocused)
                 .submitLabel(.next)
                 .onSubmit { addStep(to: task) }
@@ -371,7 +400,7 @@ struct RescheduleSheet: View {
             .padding(.top, 10)
             if repeating {
                 Text("Only this day's one moves. The routine stays.")
-                    .font(.system(size: 13.5))
+                    .font(.ui(13.5))
                     .foregroundColor(Theme.secondaryText)
                     .padding(.top, 12)
             }
@@ -414,6 +443,9 @@ struct EntryDraft {
     var repeatDays: [Int] = []
     // On a list
     var priority: Priority = .none
+    var tags: [String] = []
+    /// Starts the focus timer by itself at the start time.
+    var autoStart = false
 
     init(day: Date, timeOfDay: TimeOfDay = .anytime) {
         self.day = day
@@ -438,6 +470,8 @@ struct EntryDraft {
         timeOfDay = task.timeOfDay
         startMinute = task.startMinute
         repeatDays = task.repeatDays
+        tags = task.tags ?? []
+        autoStart = task.autoStart == true
     }
 
     init(item: TodoItem, in list: UUID) {
@@ -450,6 +484,7 @@ struct EntryDraft {
         notes = item.notes ?? ""
         steps = item.subtasks ?? []
         priority = item.priority
+        tags = item.tags ?? []
     }
 
     var isNew: Bool {
@@ -478,7 +513,13 @@ struct EntryDraft {
         t.notes = notes
         t.subtasks = steps
         t.startMinute = startMinute
+        let was = t.timeOfDay
         t.timeOfDay = startMinute.map { TimeOfDay.from(minute: $0) } ?? timeOfDay
+        // A hand-picked place only means something in the part of the day where it was picked.
+        if startMinute != nil || t.timeOfDay != was { t.order = nil }
+        let clean = Tags.clean(tags)
+        t.tags = clean.isEmpty ? nil : clean
+        t.autoStart = autoStart && startMinute != nil ? true : nil
         t.repeatDays = repeatDays
         if repeatDays.isEmpty {
             t.date = key
@@ -499,6 +540,8 @@ struct EntryDraft {
         i.minutes = minutes
         i.notes = notes.isEmpty ? nil : notes
         i.subtasks = steps.isEmpty ? nil : steps
+        let clean = Tags.clean(tags)
+        i.tags = clean.isEmpty ? nil : clean
         return i
     }
 }
@@ -547,6 +590,7 @@ struct TaskEditor: View {
     @State private var customDays: Set<Int>
     @State private var repeatMode: RepeatMode
     @State private var newStep = ""
+    @State private var newTag = ""
     @State private var confirmDelete = false
     @FocusState private var titleFocused: Bool
 
@@ -591,6 +635,7 @@ struct TaskEditor: View {
                     titleCard
                     detailsCard
                     stepsCard
+                    tagsCard
                     notesCard
                     if !draft.isNew { deleteButton }
                     Color.clear.frame(height: 24)
@@ -626,7 +671,7 @@ struct TaskEditor: View {
             HStack(spacing: 12) {
                 TextField("", text: $draft.title, prompt: Text("What's the task?").foregroundColor(Theme.tertiaryText), axis: .vertical)
                     .font(AppFont.display(21))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.text)
                     .lineLimit(1...3)
                     .focused($titleFocused)
                     .submitLabel(.done)
@@ -641,13 +686,13 @@ struct TaskEditor: View {
                     Haptics.selection()
                     withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { toggle(.look) }
                 } label: {
-                    EmojiBadge(emoji: draft.emoji, color: Pastel.of(draft.color).color, size: 44)
+                    EmojiBadge(emoji: draft.emoji, color: Color.task(draft.color), size: 44)
                         .overlay(alignment: .bottomTrailing) {
                             Image(systemName: "pencil")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(Theme.text)
                                 .frame(width: 21, height: 21)
-                                .background(Circle().fill(open == .look ? Theme.accent : Color(hex: 0x3A3A40)))
+                                .background(Circle().fill(open == .look ? Theme.accent : Theme.pillStrong))
                                 .overlay(Circle().stroke(Theme.menuCard, lineWidth: 2))
                                 .offset(x: 5, y: 4)
                         }
@@ -683,7 +728,7 @@ struct TaskEditor: View {
                         .frame(width: 24, height: 24)
                         .overlay(
                             Circle()
-                                .stroke(Color.white, lineWidth: draft.color == pastel.rawValue ? 2.2 : 0)
+                                .stroke(Theme.text, lineWidth: draft.color == pastel.rawValue ? 2.2 : 0)
                                 .padding(-3.5)
                         )
                         .frame(maxWidth: .infinity)
@@ -692,24 +737,21 @@ struct TaskEditor: View {
                 }
                 .buttonStyle(.plain)
             }
+            ColorPicker("Any colour", selection: anyColor, supportsOpacity: false)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
         }
     }
 
+    private var anyColor: Binding<Color> {
+        Binding(get: { Color.task(draft.color) }, set: { draft.color = $0.taskColor })
+    }
+
     private var emojis: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
-            ForEach(Catalog.emojiChoices, id: \.self) { emoji in
-                Button {
-                    Haptics.selection()
-                    draft.emoji = emoji
-                    draft.emojiTouched = true
-                } label: {
-                    Text(emoji)
-                        .font(.system(size: 22))
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(draft.emoji == emoji ? Theme.chipSelected : Color.clear))
-                }
-                .buttonStyle(.plain)
-            }
+        EmojiPicker(value: draft.emoji) { emoji in
+            draft.emoji = emoji
+            draft.emojiTouched = true
         }
     }
 
@@ -820,8 +862,8 @@ struct TaskEditor: View {
                     }
                 })) {
                     Text("Start at an exact time")
-                        .font(.system(size: 15.5))
-                        .foregroundColor(.white)
+                        .font(.ui(15.5))
+                        .foregroundColor(Theme.text)
                 }
                 .tint(Theme.accent)
                 if draft.startMinute != nil {
@@ -831,6 +873,17 @@ struct TaskEditor: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 150)
                         .clipped()
+                    Toggle(isOn: $draft.autoStart) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Start the timer by itself")
+                                .font(.ui(15.5))
+                                .foregroundColor(Theme.text)
+                            Text("Runs when it's due. If Orbit is closed, a reminder opens it.")
+                                .font(.ui(12.5))
+                                .foregroundColor(Theme.secondaryText)
+                        }
+                    }
+                    .tint(Theme.accent)
                 }
             }
         }
@@ -884,7 +937,7 @@ struct TaskEditor: View {
                 if !onList || draft.minutes != nil {
                     Stepper(value: Binding(get: { draft.taskMinutes }, set: { draft.minutes = $0 }), in: 1...600, step: 5) {
                         Text("Fine-tune")
-                            .font(.system(size: 15.5))
+                            .font(.ui(15.5))
                             .foregroundColor(Theme.secondaryText)
                     }
                 }
@@ -922,8 +975,8 @@ struct TaskEditor: View {
                                 applyRepeat()
                             } label: {
                                 Text(Calendar.current.veryShortWeekdaySymbols[weekday - 1])
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.white)
+                                    .font(.ui(14, .semibold))
+                                    .foregroundColor(Theme.text)
                                     .frame(width: 36, height: 36)
                                     .background(Circle().fill(customDays.contains(weekday) ? Theme.chipSelected : Theme.chip))
                                     .overlay(Circle().stroke(customDays.contains(weekday) ? Theme.hint : Theme.chipBorder, lineWidth: 1))
@@ -960,8 +1013,8 @@ struct TaskEditor: View {
     private var stepsCard: some View {
         MenuCard(padding: 16) {
             Text("Tiny steps")
-                .font(.system(size: 16.5, weight: .medium))
-                .foregroundColor(.white)
+                .font(.ui(16.5, .medium))
+                .foregroundColor(Theme.text)
                 .padding(.leading, 2)
                 .padding(.bottom, 12)
             StepsField(steps: $draft.steps, draft: $newStep)
@@ -972,12 +1025,18 @@ struct TaskEditor: View {
         }
     }
 
+    private var tagsCard: some View {
+        MenuCard(padding: 16) {
+            TagsField(tags: $draft.tags, draft: $newTag, known: store.tags)
+        }
+    }
+
     private var notesCard: some View {
         MenuCard {
             ZStack(alignment: .topLeading) {
                 if draft.notes.isEmpty {
                     Text("Anything to remember?")
-                        .font(.system(size: 16))
+                        .font(.ui(16))
                         .foregroundColor(Theme.tertiaryText)
                         .padding(.horizontal, 19)
                         .padding(.top, 19)
@@ -985,8 +1044,8 @@ struct TaskEditor: View {
                 }
                 TextEditor(text: $draft.notes)
                     .scrollContentBackground(.hidden)
-                    .font(.system(size: 16))
-                    .foregroundColor(.white)
+                    .font(.ui(16))
+                    .foregroundColor(Theme.text)
                     .frame(minHeight: 96)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
@@ -1001,7 +1060,7 @@ struct TaskEditor: View {
             confirmDelete = true
         } label: {
             Text("Delete task")
-                .font(.system(size: 16.5, weight: .medium))
+                .font(.ui(16.5, .medium))
                 .foregroundColor(Theme.danger)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -1033,6 +1092,7 @@ struct TaskEditor: View {
         // A step that was typed but not added yet still counts.
         let step = newStep.trimmingCharacters(in: .whitespacesAndNewlines)
         if !step.isEmpty { draft.steps.append(Subtask(title: step)) }
+        draft.tags.append(newTag)
         store.save(draft)
         Haptics.success()
         dismiss()

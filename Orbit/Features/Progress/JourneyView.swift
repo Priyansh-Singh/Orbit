@@ -9,11 +9,23 @@ struct JourneyView: View {
     @State private var plays = 0
     @State private var weekOffset = 0
     @State private var moodDate: Date?
-    @State private var showSettings = false
+    @ObservedObject private var nav = Navigator.shared
     @State private var editingName = false
     @State private var nameText = ""
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             MilestoneBackground(tint: tint)
             ScrollViewReader { proxy in
@@ -31,7 +43,7 @@ struct JourneyView: View {
                         moodCard
                             .padding(.horizontal, 16)
                             .padding(.top, 16)
-                        Color.clear.frame(height: 130)
+                        Color.clear.frame(height: NativeBar.room(130))
                     }
                 }
                 .pinnedHeader {
@@ -44,13 +56,9 @@ struct JourneyView: View {
                     }
                 }
             }
-            TopFade(color: MilestoneBackground.top(tint), header: 44).zIndex(1)
+            TopFade(color: tint, header: 44).zIndex(1)
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-                .environmentObject(store)
-                .environmentObject(cloud)
-        }
+        .modifier(SettingsDoor(tab: .progress))
         .sheet(item: Binding(get: { moodDate.map { MoodTarget(date: $0) } }, set: { moodDate = $0?.date })) { target in
             MoodSheet(date: target.date, existing: store.mood(on: target.date))
                 .environmentObject(store)
@@ -64,15 +72,38 @@ struct JourneyView: View {
 
     // MARK: Header
 
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(action: editName) {
+                Text(name).font(.ui(16.5, .medium)).lineLimit(1).padding(.horizontal, 6)
+            }
+            .tint(Theme.text)
+            .accessibilityHint("Changes your name")
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
+                .tint(Theme.text)
+                .accessibilityLabel("Share")
+            Button { nav.settings = .progress } label: { Image(systemName: "gearshape") }
+                .tint(Theme.text)
+                .accessibilityLabel("Settings")
+        }
+    }
+
+    private var name: String { store.userName.isEmpty ? "You" : store.userName }
+
+    private func editName() {
+        nameText = store.userName
+        editingName = true
+    }
+
     private var header: some View {
         HStack {
-            Button {
-                nameText = store.userName
-                editingName = true
-            } label: {
-                Text(store.userName.isEmpty ? "You" : store.userName)
-                    .font(.system(size: 16.5, weight: .medium))
-                    .foregroundColor(.white)
+            Button(action: editName) {
+                Text(name)
+                    .font(.ui(16.5, .medium))
+                    .foregroundColor(Theme.text)
                     .lineLimit(1)
                     .padding(.horizontal, 24)
                     .frame(height: 44)
@@ -90,7 +121,7 @@ struct JourneyView: View {
                 }
                 .accessibilityLabel("Share")
                 Button {
-                    showSettings = true
+                    nav.settings = .progress
                 } label: {
                     Image(systemName: "gearshape")
                         .font(.system(size: 19, weight: .regular))
@@ -99,7 +130,7 @@ struct JourneyView: View {
                 }
                 .accessibilityLabel("Settings")
             }
-            .foregroundColor(.white)
+            .foregroundColor(Theme.text)
             .liquidGlass(in: Capsule())
         }
         .frame(height: 44)
@@ -113,7 +144,7 @@ struct JourneyView: View {
     // MARK: Milestones
 
     private var tint: Color {
-        Milestone.reached(store.data.unlockedMilestones).map { StreakArt.tint($0.palette) } ?? Theme.silverTop
+        Milestone.reached(store.data.unlockedMilestones).map { StreakArt.glow($0.palette) } ?? Theme.silverTop
     }
 
     private var currentMilestoneDays: Int {
@@ -141,9 +172,12 @@ struct JourneyView: View {
                             .id(m.days)
                         }
                     }
-                    .padding(.horizontal, 143)
+                    .padding(.horizontal, 135)
                     .frame(height: 124)
+                    // Room for the shadow under the icons, taken back below.
+                    .padding(.bottom, 24)
                 }
+                .padding(.bottom, -24)
                 .onAppear {
                     DispatchQueue.main.async { proxy.scrollTo(currentMilestoneDays, anchor: .center) }
                 }
@@ -156,8 +190,8 @@ struct JourneyView: View {
         // Only the ones that can be on screen move.
         let here = Milestone.all.firstIndex { $0.days == currentMilestoneDays } ?? 0
         let away = abs((Milestone.all.firstIndex(of: m) ?? 0) - here)
-        return StreakIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
-            .frame(width: selected ? 104 : 68, height: 124)
+        return MilestoneIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
+            .frame(width: selected ? 120 : 71, height: 124)
             .contentShape(Rectangle())
             .accessibilityElement()
             .accessibilityLabel("\(m.name), \(store.isUnlocked(m) ? "unlocked" : "locked")")
@@ -169,11 +203,11 @@ struct JourneyView: View {
         return VStack(spacing: 3) {
             Text(m.name)
                 .font(AppFont.serif(16))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
             Text(unlocked ? "\(m.days) day\(m.days == 1 ? "" : "s") · unlocked" : "Reach a \(m.days)-day streak")
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.ui(12.5, .medium))
                 .tracking(1.2)
-                .foregroundColor(.white.opacity(0.75))
+                .foregroundColor(Theme.text.opacity(0.75))
         }
         .frame(maxWidth: .infinity)
         .id(m.days)
@@ -189,7 +223,7 @@ struct JourneyView: View {
         let target = next?.days ?? max(streak, 1)
         let done = store.gems
         let goal = Milestone.nextCompletionGoal(after: done)
-        let cardColor = Color(hex: 0x121213)
+        let cardColor = Theme.card
         return HStack(spacing: 0) {
             statColumn(icon: AnyView(LivingFlame(height: 44, aspect: 0.72, style: .deep, embers: true)),
                        iconLift: 18,
@@ -199,7 +233,7 @@ struct JourneyView: View {
                        caption: next == nil ? "All milestones reached" : "\(streak)/\(target) days",
                        color: Theme.accent)
             Rectangle()
-                .fill(Color(hex: 0x2A2A2D))
+                .fill(Theme.menuPill)
                 .frame(width: 1)
                 .padding(.vertical, 14)
             statColumn(icon: AnyView(LivingOrb(size: 47, tone: .teal, twinkles: false, fade: cardColor)),
@@ -210,8 +244,8 @@ struct JourneyView: View {
                        caption: "\(done)/\(goal) task\(goal == 1 ? "" : "s")",
                        color: Color(hex: 0x4FB3AE))
         }
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardColor))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(cardColor).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
     }
 
     private func statColumn(icon: AnyView, iconLift: CGFloat, value: Int, title: String, fraction: Double, caption: String, color: Color) -> some View {
@@ -221,24 +255,24 @@ struct JourneyView: View {
                     .offset(y: -iconLift)
                 Text("\(value)")
                     .font(AppFont.number(32))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.text)
                     .contentTransition(.numericText())
                     .animation(.spring(response: 0.45, dampingFraction: 0.8), value: value)
-                    .shadow(color: Color.black.opacity(0.55), radius: 5)
+                    .shadow(color: Color(dark: 0x000000, light: 0xFFFFFF).opacity(0.55), radius: 5)
             }
             .frame(height: 62, alignment: .bottom)
             Text(title)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.ui(11.5, .medium))
                 .tracking(0.6)
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .padding(.top, 4)
-            ProgressCapsule(fraction: fraction, color: color, height: 6, track: Color(hex: 0x2A2A2D))
+            ProgressCapsule(fraction: fraction, color: color, height: 6, track: Theme.menuPill)
                 .frame(width: 90)
                 .padding(.top, 20)
             Text(caption)
-                .font(.system(size: 13, weight: .medium))
+                .font(.ui(13, .medium))
                 .tracking(1.2)
-                .foregroundColor(.white.opacity(0.75))
+                .foregroundColor(Theme.text.opacity(0.75))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.top, 8)
@@ -263,24 +297,24 @@ struct JourneyView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Your week")
                     .font(AppFont.display(21))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.text)
                 Spacer()
                 Text("\(counts.reduce(0, +)) done · \(Day.duration(focusTotal)) focus")
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.ui(12.5, .medium))
                     .foregroundColor(Theme.secondaryText)
             }
             HStack(alignment: .bottom, spacing: 9) {
                 ForEach(0..<7, id: \.self) { i in
                     VStack(spacing: 6) {
                         Text(counts[i] > 0 ? "\(counts[i])" : "")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.ui(11, .semibold))
                             .foregroundColor(Theme.secondaryText)
                         WeekBar(height: max(6, CGFloat(counts[i]) / CGFloat(maxCount) * 70),
-                                color: Day.isToday(days[i]) ? Theme.accent : Color(hex: 0x4A4366),
+                                color: Day.isToday(days[i]) ? Theme.accent : Color(dark: 0x4A4366, light: 0xD5CCFB),
                                 delay: Double(i) * 0.05)
                         Text(Day.weekdayLetter(days[i]))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(Day.isToday(days[i]) ? .white : Theme.secondaryText)
+                            .font(.ui(11.5, .semibold))
+                            .foregroundColor(Day.isToday(days[i]) ? Theme.text : Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -288,8 +322,8 @@ struct JourneyView: View {
             .frame(height: 108, alignment: .bottom)
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x121213)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
     }
 
     // MARK: Mood
@@ -299,7 +333,7 @@ struct JourneyView: View {
         return VStack(alignment: .leading, spacing: 18) {
             Text("Mood and Daily Reflection")
                 .font(AppFont.display(21))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
@@ -318,7 +352,7 @@ struct JourneyView: View {
                 }
                 Spacer()
                 Text(weekTitle)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.ui(14.5, .semibold))
                 Spacer()
                 Button {
                     Haptics.selection()
@@ -331,13 +365,13 @@ struct JourneyView: View {
                 .disabled(weekOffset >= 0)
                 .opacity(weekOffset >= 0 ? 0.3 : 1)
             }
-            .foregroundColor(.white)
+            .foregroundColor(Theme.text)
             .padding(.horizontal, 6)
-            .background(Capsule().stroke(Color(hex: 0x2A2A2D), lineWidth: 1))
+            .background(Capsule().stroke(Theme.menuPill, lineWidth: 1))
         }
         .padding(18)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color(hex: 0x121213)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(hex: 0x242426), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
     }
 
     private var weekTitle: String {
@@ -362,14 +396,14 @@ struct JourneyView: View {
             } label: {
                 ZStack {
                     Circle()
-                        .fill(Color(hex: 0x1E1E21))
+                        .fill(Theme.menuPill)
                         .frame(width: 34, height: 34)
                     if let entry = entry {
                         Text(Mood.emoji(entry.mood)).font(.system(size: 18))
                     } else if isToday {
                         Image(systemName: "plus")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.85))
+                            .foregroundColor(Theme.text.opacity(0.85))
                     }
                 }
                 .overlay(Circle().stroke(isToday ? Theme.accent.opacity(0.7) : Color.clear, lineWidth: 1.5))
@@ -377,8 +411,8 @@ struct JourneyView: View {
             .buttonStyle(PressableStyle())
             .disabled(isFuture)
             Text(Day.weekdayLetter(day))
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundColor(isToday ? .white : Theme.secondaryText)
+                .font(.ui(11.5, .medium))
+                .foregroundColor(isToday ? Theme.text : Theme.secondaryText)
         }
     }
 }
@@ -431,9 +465,9 @@ struct MoodSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Day.isToday(date) ? "How are you, really?" : "How was that day?")
                         .font(AppFont.display(28))
-                        .foregroundColor(.white)
+                        .foregroundColor(Theme.text)
                     Text("No right answers. Noticing is the win.")
-                        .font(.system(size: 15.5))
+                        .font(.ui(15.5))
                         .foregroundColor(Theme.secondaryText)
                 }
                 .padding(.top, 30)
@@ -449,13 +483,13 @@ struct MoodSheet: View {
                                     .scaleEffect(mood == i ? 1.15 : 1)
                                 Text(Mood.labels[i])
                                     .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundColor(mood == i ? .white : Theme.secondaryText)
+                                    .foregroundColor(mood == i ? Theme.text : Theme.secondaryText)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mood == i ? Theme.chipSelected : Theme.card))
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mood == i ? Theme.chipSelected : Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(mood == i ? Theme.hint : Theme.cardBorder, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
@@ -483,11 +517,11 @@ struct MoodSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             FieldLabel(text: title)
             TextField("", text: text, prompt: Text(prompt).foregroundColor(Theme.tertiaryText), axis: .vertical)
-                .font(.system(size: 15.5))
-                .foregroundColor(.white)
+                .font(.ui(15.5))
+                .foregroundColor(Theme.text)
                 .lineLimit(2...5)
                 .padding(13)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card))
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
         }
     }
 }

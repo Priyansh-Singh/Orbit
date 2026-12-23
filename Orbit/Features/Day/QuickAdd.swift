@@ -33,7 +33,7 @@ struct QuickAddBar: View {
         VStack(alignment: .leading, spacing: 0) {
             TextField("", text: $draft.title, prompt: Text(prompt).foregroundColor(Theme.tertiaryText))
                 .font(AppFont.display(23))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit(add)
@@ -68,7 +68,7 @@ struct QuickAddBar: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(136)])
         .presentationDragIndicator(.hidden)
-        .presentationBackground(Color(hex: 0x1A1A1D))
+        .presentationBackground(Theme.bar)
         .presentationCornerRadius(GlassSupport.isLiquid ? nil : 32)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }
@@ -101,14 +101,14 @@ struct QuickAddBar: View {
         HStack(spacing: 5) {
             if let icon = icon { Image(systemName: icon).font(.system(size: 9, weight: .semibold)) }
             Text(text)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.ui(13, .semibold))
                 .tracking(0.3)
                 .lineLimit(1)
         }
-        .foregroundColor(.white)
+        .foregroundColor(Theme.text)
         .padding(.horizontal, 12)
         .frame(height: 34)
-        .background(Capsule().fill(Color(hex: 0x303035)))
+        .background(Capsule().fill(Theme.menuPill))
         .contentShape(Capsule())
     }
 

@@ -185,11 +185,14 @@ enum StreakArt {
     /// A good-looking moment of each icon, for when it stands still. By Milestone.palette.
     private static let stills: [Double] = [3.1, 2.2, 10.4, 2.0, 4.0, 5.0, 12.2, 9.3]
     /// The colour the Progress screen takes once a milestone is reached. By Milestone.palette.
-    private static let tints: [UInt32] = [0x7D6FC4, 0xB8432B, 0x5570C4, 0x1F8DB0, 0xA83A98, 0x1F9268, 0xC08428, 0x6A45DC]
+    /// The glow on Progress. In light mode, the night colours are the sky behind the icon.
+    private static let nights: [UInt32] = [0x2F2A80, 0x80261A, 0x24408A, 0x0E5470, 0x701F64, 0x0D5F42, 0x774B10, 0x3E259C]
+    private static let days: [UInt32] = [0xB9B1F3, 0xF5A28F, 0xA9BDF6, 0x97D4EB, 0xEDA8E1, 0x98DFBF, 0xF7D093, 0xBDA8F9]
 
     private static func index(_ i: Int) -> Int { max(0, min(7, i)) }
     static func still(_ icon: Int) -> Double { stills[index(icon)] }
-    static func tint(_ icon: Int) -> Color { Color(hex: tints[index(icon)]) }
+    static func glow(_ icon: Int) -> Color { Color(dark: nights[index(icon)], light: days[index(icon)]) }
+    static func night(_ icon: Int) -> Color { Color(hex: nights[index(icon)]) }
     /// The age of an icon that was unlocked long ago.
     static func settled(_ icon: Int) -> Double { 40 + still(icon) }
 
@@ -1062,5 +1065,46 @@ struct StreakIcon: View {
         .accessibilityHidden(true)
         .onAppear { if play > 0 { born = Date() } }
         .onChange(of: play) { value in born = value > 0 ? Date() : nil }
+    }
+}
+
+/// A milestone's icon on Progress. The icons are lights in a night sky, so on a light page each brings its own round bit of that sky.
+struct MilestoneIcon: View {
+    let icon: Int
+    var size: CGFloat
+    var locked: Bool
+    var moving: Bool
+    var play: Int
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if scheme == .light {
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: sky, center: UnitPoint(x: 0.5, y: 0.24), startRadius: 0, endRadius: size * 0.6))
+                    .overlay(Circle().strokeBorder(locked ? Color(hex: 0xE6E3E9) : Color.white.opacity(0.14), lineWidth: 1))
+                    .shadow(color: locked ? Theme.lift : StreakArt.night(icon).opacity(0.32), radius: locked ? 5 : 9, x: 0, y: locked ? 2 : 5)
+                    .frame(width: size * 0.84, height: size * 0.84)
+                if locked {
+                    StreakIcon(icon: icon, size: size * 0.78, moving: false)
+                        .saturation(0)
+                        .colorInvert()
+                        .contrast(0.7)
+                        .opacity(0.4)
+                } else {
+                    StreakIcon(icon: icon, size: size * 0.78, moving: moving, play: play)
+                }
+            }
+            .frame(width: size, height: size)
+        } else {
+            StreakIcon(icon: icon, size: size, locked: locked, moving: moving, play: play)
+        }
+    }
+
+    private var sky: [Color] {
+        if locked { return [Color.white, Color(hex: 0xEFEDF1)] }
+        let night = StreakArt.night(icon)
+        return [night.mixed(with: .white, amount: 0.18), night.mixed(with: .black, amount: 0.24), night.mixed(with: Color(hex: 0x06050A), amount: 0.6)]
     }
 }

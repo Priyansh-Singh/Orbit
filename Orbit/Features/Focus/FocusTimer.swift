@@ -3,7 +3,10 @@ import AVFoundation
 
 /// Visual countdown that keeps running while you switch tabs.
 final class FocusTimer: ObservableObject {
-    enum Phase { case idle, running, paused, finished }
+    enum Phase: String, Codable { case idle, running, paused, finished }
+
+    /// The timer the app uses. The Lock Screen's buttons and Siri reach it here.
+    static let live = FocusTimer()
 
     @Published var phase: Phase = .idle
     @Published var minutes: Int = 15
@@ -25,7 +28,16 @@ final class FocusTimer: ObservableObject {
         }
     }
 
+    /// Timed steps still to come. The first one is the one that's running.
+    @Published private(set) var steps: [Subtask] = []
+    /// Called when a timed step is over, so it can be ticked off, with the whole minutes it took.
+    var onStepDone: ((_ step: UUID, _ task: UUID, _ minutes: Int) -> Void)?
+    /// Called when a session ends by itself, with the whole minutes to count.
+    var onFinished: ((_ minutes: Int) -> Void)?
+
     private var timer: Timer?
+
+    init() { restore() }
 
     var sessionMinutes: Int { max(1, Int((sessionTotal / 60).rounded())) }
 
@@ -56,14 +68,72 @@ final class FocusTimer: ObservableObject {
         }
     }
 
-    func start() {
+    var stepTitle: String? { steps.first?.title }
+
+    func start() { start(at: Date()) }
+
+    private func start(at date: Date) {
         sessionTotal = TimeInterval(minutes * 60)
-        now = Date()
+        now = date
         startDate = now
         endDate = now.addingTimeInterval(sessionTotal)
         phase = .running
         scheduleEnd()
         startTicking()
+        changed()
+    }
+
+    /// A task that starts its own timer: what's left of its time runs.
+    func start(_ task: PlanTask, until end: Date) {
+        attach(task)
+        guard phase == .idle, end > Date() else { return }
+        now = Date()
+        startDate = now
+        endDate = end
+        sessionTotal = end.timeIntervalSince(now)
+        phase = .running
+        scheduleEnd()
+        startTicking()
+        changed()
+    }
+
+    /// Runs a task's timed steps one after the other.
+    func startSteps(_ task: PlanTask, steps list: [Subtask]) {
+        let timed = list.filter { ($0.minutes ?? 0) > 0 }
+        guard let first = timed.first?.minutes else { return }
+        attach(task)
+        steps = timed
+        minutes = min(60, first)
+        start()
+    }
+
+    /// Ticks off the step that's running and goes on to the next one, or ends with the last.
+    func nextStep() {
+        guard !steps.isEmpty, let start = startDate else { return }
+        let spent = phase == .paused ? sessionTotal - pausedRemaining : Date().timeIntervalSince(start)
+        stepOver(at: Date(), minutes: max(0, Int(spent / 60)))
+    }
+
+    /// The next step begins when this one ended, so a list of steps keeps its pace while the phone is in a pocket.
+    private func stepOver(at end: Date, minutes spent: Int) {
+        guard let step = steps.first, let task = taskId else { return }
+        steps.removeFirst()
+        onStepDone?(step.id, task, steps.isEmpty ? 0 : spent)
+        if let next = steps.first {
+            minutes = min(60, max(1, next.minutes ?? 1))
+            start(at: end)
+        } else {
+            finish(minutes: spent)
+        }
+    }
+
+    private func finish(minutes: Int) {
+        phase = .finished
+        stopTicking()
+        NotificationManager.shared.cancelFocusEnd()
+        finishCount += 1
+        changed()
+        onFinished?(minutes)
     }
 
     func pause() {
@@ -72,6 +142,7 @@ final class FocusTimer: ObservableObject {
         phase = .paused
         stopTicking()
         NotificationManager.shared.cancelFocusEnd()
+        changed()
     }
 
     func resume() {
@@ -81,6 +152,7 @@ final class FocusTimer: ObservableObject {
         phase = .running
         scheduleEnd()
         startTicking()
+        changed()
     }
 
     /// Gives the running or paused session a little longer.
@@ -97,12 +169,13 @@ final class FocusTimer: ObservableObject {
         case .idle, .finished:
             break
         }
+        changed()
     }
 
     private func scheduleEnd() {
         guard phase == .running, let end = endDate else { return }
         if alarm {
-            NotificationManager.shared.scheduleFocusEnd(at: end, title: label)
+            NotificationManager.shared.scheduleFocusEnd(at: end, title: label, steps: steps)
         } else {
             NotificationManager.shared.cancelFocusEnd()
         }
@@ -123,6 +196,8 @@ final class FocusTimer: ObservableObject {
         startDate = nil
         endDate = nil
         pausedRemaining = 0
+        steps = []
+        changed()
     }
 
     func attach(_ task: PlanTask) {
@@ -132,6 +207,7 @@ final class FocusTimer: ObservableObject {
         emoji = task.emoji
         color = task.color
         minutes = min(60, max(1, task.minutes))
+        steps = []
         phase = .idle
     }
 
@@ -139,6 +215,73 @@ final class FocusTimer: ObservableObject {
         taskId = nil
         label = ""
         emoji = ""
+    }
+
+    // MARK: Outside the app
+
+    /// A running timer survives Orbit being closed: it's written down, and picked up again when Orbit opens.
+    private struct Saved: Codable {
+        var phase: Phase
+        var minutes: Int
+        var start: Date?
+        var end: Date?
+        var pausedRemaining: TimeInterval
+        var sessionTotal: TimeInterval
+        var taskId: UUID?
+        var label: String
+        var emoji: String
+        var color: Int
+        var steps: [Subtask]
+    }
+
+    private static let savedKey = "focus.session"
+
+    /// Saves the timer and shows it on the Lock Screen.
+    private func changed() {
+        guard !Demo.isActive else { return }
+        if phase == .running || phase == .paused {
+            let saved = Saved(phase: phase, minutes: minutes, start: startDate, end: endDate, pausedRemaining: pausedRemaining,
+                              sessionTotal: sessionTotal, taskId: taskId, label: label, emoji: emoji, color: color, steps: steps)
+            UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.savedKey)
+        }
+        FocusLive.show(liveState)
+    }
+
+    private func restore() {
+        guard !Demo.isActive, let data = UserDefaults.standard.data(forKey: Self.savedKey),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
+            FocusLive.show(nil)
+            return
+        }
+        minutes = saved.minutes
+        startDate = saved.start
+        endDate = saved.end
+        pausedRemaining = saved.pausedRemaining
+        sessionTotal = saved.sessionTotal
+        taskId = saved.taskId
+        label = saved.label
+        emoji = saved.emoji
+        color = saved.color
+        steps = saved.steps
+        phase = saved.phase
+        // One that ran out in the meantime ends with the first tick, once the app is listening.
+        if phase == .running { startTicking() }
+        FocusLive.show(liveState)
+    }
+
+    private var liveState: FocusAttributes.ContentState? {
+        guard phase != .idle, let start = startDate, let end = endDate else { return nil }
+        return FocusAttributes.ContentState(title: label.isEmpty ? "Focus time" : label,
+                                            emoji: emoji.isEmpty ? "✨" : emoji,
+                                            color: TaskColor.rgb(color),
+                                            step: steps.first?.title,
+                                            next: steps.dropFirst().first?.title,
+                                            start: start,
+                                            end: end,
+                                            pausedLeft: phase == .paused ? pausedRemaining : nil,
+                                            finished: phase == .finished)
     }
 
     private func startTicking() {
@@ -155,11 +298,11 @@ final class FocusTimer: ObservableObject {
 
     private func tick() {
         now = Date()
-        if phase == .running && remaining(at: now) <= 0 {
-            phase = .finished
-            stopTicking()
-            finishCount += 1
+        // More than one step can end while the app is asleep.
+        while phase == .running, let end = endDate, end <= Date() {
+            if steps.isEmpty { finish(minutes: sessionMinutes) } else { stepOver(at: end, minutes: sessionMinutes) }
         }
+        if phase == .running { now = Date() }
     }
 }
 
@@ -203,9 +346,14 @@ final class NoisePlayer: ObservableObject {
         generator.target = 1
         if engine == nil { setUp() }
         kind = engine == nil ? .off : newKind
+        NoisePlayer.isPlaying = kind != .off
     }
 
+    /// Whether focus noise has the phone's audio, so a short sound doesn't take it over.
+    private(set) static var isPlaying = false
+
     func stop() {
+        NoisePlayer.isPlaying = false
         guard let engine = engine else {
             kind = .off
             return

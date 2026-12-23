@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 struct DetailContext: Identifiable {
@@ -15,31 +16,74 @@ struct DayView: View {
     var onPlanner: () -> Void
     /// Points the timer at a task, and starts it if asked to.
     var onFocus: (PlanTask, Bool) -> Void
+    var onRunSteps: (PlanTask, [Subtask]) -> Void
     var onGoToTab: (MainTab) -> Void
 
+    @State private var mode: PlanMode = Demo.planMode
+    @ObservedObject private var phone = PhoneCalendars.shared
     @State private var collapsed: Set<TimeOfDay> = []
     @State private var editor: EditorContext?
     @State private var quickAdd: QuickAddContext?
     @State private var detail: DetailContext?
-    @State private var showSettings = false
+    @ObservedObject private var nav = Navigator.shared
+    /// This page is on the screen, so a sheet can open from it.
+    @State private var shown = false
     @State private var showDatePicker = false
     @State private var showMood = false
     @State private var confetti = 0
+    @State private var reviewing = false
+    /// Shows only the tasks with this tag.
+    @State private var tagFilter: String?
+    /// A routine task dropped on another time: just today, or every time?
+    @State private var retime: Retime?
+    @StateObject private var drag = PlanDrag()
+
+    private struct Retime {
+        let task: PlanTask
+        let spot: Arrange.Spot
+        let date: Date
+    }
 
     var body: some View {
+        if #available(iOS 26.0, *), NativeBar.isOn {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons }
+            }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .top) {
             Theme.background.ignoresSafeArea()
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         titleRow.padding(.top, 14)
-                        WeekStrip(selected: $selectedDate)
-                            .padding(.top, 13)
-                            .padding(.horizontal, -8)
-                        progressRow.padding(.top, 10)
-                        tips.padding(.top, 12)
-                        sections.padding(.top, 28)
-                        Color.clear.frame(height: 120)
+                        switch mode {
+                        case .day:
+                            WeekStrip(selected: $selectedDate, drag: drag, onDrop: move)
+                                .padding(.top, 13)
+                                .padding(.horizontal, -8)
+                            progressRow.padding(.top, 10)
+                            leftovers
+                            tips.padding(.top, 12)
+                            sections.padding(.top, 28)
+                        case .week:
+                            tagLine.padding(.top, 14)
+                            WeekView(date: selectedDate, tag: tagFilter, drag: drag, actions: actions)
+                                .padding(.top, 14)
+                                .modifier(SideSwipe(onSwipe: step))
+                        case .month:
+                            tagLine.padding(.top, 14)
+                            MonthView(selected: $selectedDate, tag: tagFilter, drag: drag, actions: actions)
+                                .padding(.top, 14)
+                                .modifier(SideSwipe(onSwipe: step))
+                        }
+                        Color.clear.frame(height: NativeBar.room(120))
                     }
                     .padding(.horizontal, 20)
                 }
@@ -47,17 +91,31 @@ struct DayView: View {
                     header.padding(.horizontal, 20)
                 }
                 .onAppear { runDemoHook(proxy) }
+                .onChange(of: mode) { mode in
+                    // A week starts at today when that's further down.
+                    guard mode == .week, Day.weekday(Day.startOfWeek(Date())) != Day.weekday(Date()) else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Day.key(Date()), anchor: UnitPoint(x: 0.5, y: 0.16)) }
+                    }
+                }
             }
             TopFade(header: 44)
             ConfettiView(trigger: confetti)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
+        .onReceive(Router.shared.$link) { if shown { open($0) } }
+        .onAppear {
+            shown = true
+            open(Router.shared.link)
+        }
+        .onDisappear { shown = false }
         .sheet(item: $detail) { ctx in
             TaskDetailSheet(taskId: ctx.taskId,
                             date: ctx.date,
                             onCelebrate: { confetti += 1 },
-                            onStart: { onFocus($0, true) })
+                            onStart: { onFocus($0, true) },
+                            onRunSteps: onRunSteps)
                 .environmentObject(store)
         }
         .sheet(item: $editor) { ctx in
@@ -71,13 +129,18 @@ struct DayView: View {
             }
             .environmentObject(store)
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-                .environmentObject(store)
-                .environmentObject(cloud)
-        }
+        .modifier(SettingsDoor(tab: .day))
         .sheet(isPresented: $showDatePicker) {
             DatePickerSheet(date: $selectedDate)
+        }
+        .sheet(isPresented: $reviewing) {
+            LeftoversSheet { confetti += 1 }
+                .environmentObject(store)
+        }
+        .confirmationDialog(retimeTitle, isPresented: Binding(get: { retime != nil }, set: { if !$0 { retime = nil } }), titleVisibility: .visible) {
+            Button("Just this day") { finishRetime(onlyThis: true) }
+            Button("Every time it repeats") { finishRetime(onlyThis: false) }
+            Button("Cancel", role: .cancel) { retime = nil }
         }
         .sheet(isPresented: $showMood) {
             MoodSheet(date: Date(), existing: store.mood(on: Date()))
@@ -85,73 +148,190 @@ struct DayView: View {
         }
     }
 
+    /// Opens the task or the add bar that a widget, the Lock Screen or Siri asked for.
+    private func open(_ link: OrbitLink?) {
+        switch link {
+        case .some(.task(let id, let day)):
+            if let task = UUID(uuidString: id).flatMap({ store.task(withId: $0) }) {
+                detail = DetailContext(taskId: task.id, date: Day.date(fromKey: day) ?? Date())
+            }
+        case .some(.add):
+            quickAdd = QuickAddContext(draft: EntryDraft(day: Date()))
+        default:
+            return
+        }
+        mode = .day
+        DispatchQueue.main.async { Router.shared.link = nil }
+    }
+
     // MARK: Header
+
+    @available(iOS 26.0, *)
+    @ToolbarContentBuilder private var buttons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { badges.fixedSize() }
+            .sharedBackgroundVisibility(.hidden)
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu { menu } label: { Image(systemName: "ellipsis") }
+                .tint(Theme.text)
+                .accessibilityLabel("More")
+            Button(action: addTask) { Image(systemName: "plus") }
+                .tint(Theme.text)
+                .accessibilityLabel("Add")
+        }
+    }
 
     private var header: some View {
         HStack {
-            StreakBadges(streak: store.currentStreak, gems: store.gems)
-            if cloud.isOn || cloud.isFailed {
-                Button {
-                    showSettings = true
-                } label: {
-                    SyncBadge(state: cloud.state)
-                }
-                .padding(.leading, 4)
-            }
+            badges
             Spacer()
-            MenuPlusCapsule {
-                Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
-                Button { showMood = true } label: { Label("Daily reflection", systemImage: "face.smiling") }
-                Button {
-                    store.updateSettings { $0.showCompleted.toggle() }
-                } label: {
-                    Label(store.settings.showCompleted ? "Hide finished tasks" : "Show finished tasks",
-                          systemImage: store.settings.showCompleted ? "eye.slash" : "eye")
-                }
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                        store.updateSettings { $0.groupRoutines.toggle() }
-                    }
-                } label: {
-                    Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
-                          systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
-                }
-                if !Day.isToday(selectedDate) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
-                    } label: { Label("Go to today", systemImage: "arrow.uturn.backward") }
-                }
-                Divider()
-                Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
-            } onPlus: {
-                quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate))
-            }
+            MenuPlusCapsule(menu: { menu }, onPlus: addTask)
         }
         .frame(height: 44)
     }
 
-    private var titleRow: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(weekdayTitle)
-                .font(AppFont.display(31))
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .id(weekdayTitle)
-                .transition(.opacity.combined(with: .offset(y: 6)))
-            Spacer()
-            Button {
-                showDatePicker = true
-            } label: {
-                HStack(spacing: 7) {
-                    Text(monthTitle)
-                        .font(.system(size: 13, weight: .medium))
-                        .tracking(0.8)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+    private var badges: some View {
+        HStack(spacing: 12) {
+            StreakBadges(streak: store.currentStreak, gems: store.gems)
+            if cloud.isOn || cloud.isFailed {
+                Button {
+                    nav.settings = .day
+                } label: {
+                    SyncBadge(state: cloud.state)
                 }
-                .foregroundColor(.white)
             }
+        }
+    }
+
+    private func addTask() {
+        Haptics.light()
+        quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate))
+    }
+
+    @ViewBuilder private var menu: some View {
+        Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
+        Button { showMood = true } label: { Label("Daily reflection", systemImage: "face.smiling") }
+        Button {
+            store.updateSettings { $0.showCompleted.toggle() }
+        } label: {
+            Label(store.settings.showCompleted ? "Hide finished tasks" : "Show finished tasks",
+                  systemImage: store.settings.showCompleted ? "eye.slash" : "eye")
+        }
+        Button {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                store.updateSettings { $0.groupRoutines.toggle() }
+            }
+        } label: {
+            Label(store.settings.groupRoutines ? "Show every repeating task" : "Group into routines",
+                  systemImage: store.settings.groupRoutines ? "list.bullet" : "square.stack.3d.up")
+        }
+        if !store.tags.isEmpty {
+            Menu {
+                if tagFilter != nil { Button("Everything") { setFilter(nil) } }
+                ForEach(store.tags.prefix(20), id: \.self) { tag in
+                    Button { setFilter(tag) } label: {
+                        if tagFilter == tag { Label("#\(tag)", systemImage: "checkmark") } else { Text("#\(tag)") }
+                    }
+                }
+            } label: { Label("Show only a tag", systemImage: "number") }
+        }
+        if !Day.isToday(selectedDate) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
+            } label: { Label("Go to today", systemImage: "arrow.uturn.backward") }
+        }
+        Divider()
+        Button { nav.settings = .day } label: { Label("Settings", systemImage: "gearshape") }
+    }
+
+    private var titleRow: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(AppFont.display(31))
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .id(title)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+                HStack(spacing: 6) {
+                    Button {
+                        showDatePicker = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(monthTitle)
+                                .font(.ui(12.5, .medium))
+                                .tracking(0.8)
+                                .fixedSize()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundColor(Theme.secondaryText)
+                        .frame(height: 26)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityHint("Picks a day")
+                    if mode != .day {
+                        arrow("chevron.left", -1, "Previous \(mode.rawValue)")
+                        arrow("chevron.right", 1, "Next \(mode.rawValue)")
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            PlanModeSwitch(mode: $mode)
+        }
+    }
+
+    private func arrow(_ symbol: String, _ by: Int, _ label: String) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.25)) { step(by) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.softText)
+                .frame(width: 30, height: 26)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private func step(_ by: Int) { selectedDate = mode.step(by, from: selectedDate) }
+
+    private var actions: PlanActions {
+        PlanActions(openDay: { day in
+                        Haptics.light()
+                        selectedDate = day
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { mode = .day }
+                    },
+                    openTask: { detail = DetailContext(taskId: $0.id, date: $1) },
+                    check: { check($0, on: $1) },
+                    move: move,
+                    add: addFromCalendar)
+    }
+
+    /// Drops a task on another day. From the week or the month, it comes from the day it was picked up on.
+    private func move(_ task: PlanTask, to day: Date) {
+        Haptics.success()
+        withAnimation(.easeInOut(duration: 0.25)) { store.move(task, from: drag.day ?? selectedDate, to: day) }
+        drag.day = nil
+    }
+
+    private func addFromCalendar(_ task: PlanTask) {
+        withAnimation(.easeInOut(duration: 0.25)) { store.add(task) }
+    }
+
+    private var title: String {
+        switch mode {
+        case .day: return weekdayTitle
+        case .week:
+            let start = Day.startOfWeek(selectedDate)
+            let f = DateIntervalFormatter()
+            f.dateTemplate = "dMMM"
+            return f.string(from: start, to: Day.add(6, to: start))
+        case .month:
+            let f = DateFormatter()
+            f.dateFormat = "LLLL"
+            return f.string(from: selectedDate)
         }
     }
 
@@ -175,7 +355,7 @@ struct DayView: View {
                     ProgressCapsule(fraction: Double(p.done + p.skipped) / Double(max(1, p.total)), height: 5)
                         .frame(maxWidth: 110)
                     Text(progressText(p.done, p.skipped, p.total))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.ui(12.5, .medium))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
                         .contentTransition(.numericText())
@@ -188,8 +368,8 @@ struct DayView: View {
                         withAnimation(.easeInOut(duration: 0.25)) { selectedDate = Date() }
                     } label: {
                         Text("Today")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
+                            .font(.ui(13, .semibold))
+                            .foregroundColor(Theme.text)
                             .padding(.horizontal, 13)
                             .frame(height: 28)
                             .liquidGlass(in: Capsule())
@@ -203,6 +383,24 @@ struct DayView: View {
         if done + skipped == total && total > 0 { return "All wrapped up ✨" }
         if skipped > 0 { return "\(done) of \(total) done · \(skipped) skipped" }
         return "\(done) of \(total) done"
+    }
+
+    // MARK: Left from earlier
+
+    @ViewBuilder private var leftovers: some View {
+        let items = store.leftovers
+        if Day.isToday(selectedDate), !items.isEmpty, store.settings.leftoversLater != Day.key(Date()) {
+            LeftoversCard(items: items, onReview: { reviewing = true }, onLater: {
+                withAnimation(.easeInOut(duration: 0.25)) { store.updateSettings { $0.leftoversLater = Day.key(Date()) } }
+            })
+            .padding(.top, 16)
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+        }
+    }
+
+    private func setFilter(_ tag: String?) {
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.25)) { tagFilter = tag }
     }
 
     // MARK: Tips
@@ -266,8 +464,20 @@ struct DayView: View {
 
     // MARK: Sections
 
+    @ViewBuilder private var tagLine: some View {
+        if let tag = tagFilter {
+            HStack(spacing: 10) {
+                Text("Only")
+                    .font(.ui(14))
+                    .foregroundColor(Theme.secondaryText)
+                TagChip(name: tag) { setFilter(nil) }
+            }
+        }
+    }
+
     private var sections: some View {
         VStack(alignment: .leading, spacing: 16) {
+            tagLine
             ForEach(TimeOfDay.allCases) { tod in
                 section(tod).id(tod)
             }
@@ -275,13 +485,16 @@ struct DayView: View {
     }
 
     private func section(_ tod: TimeOfDay) -> some View {
-        let all = store.tasks(on: selectedDate, in: tod)
+        let all = store.tasks(on: selectedDate, in: tod).filter { task in
+            tagFilter.map { tag in (task.tags ?? []).contains { $0.lowercased() == tag.lowercased() } } ?? true
+        }
         let visible = store.settings.showCompleted ? all : all.filter { store.status(of: $0, on: selectedDate) == nil }
         let isCollapsed = collapsed.contains(tod)
         let upNext = store.upNextTaskId(on: selectedDate)
-        let routine = store.settings.groupRoutines ? Routines.split(all).routine : []
+        let routine = store.settings.groupRoutines && tagFilter == nil ? Routines.split(all).routine : []
         let folded = Set(routine.map { $0.id })
-        let rest = visible.filter { !folded.contains($0.id) }
+        let events = tagFilter == nil ? phone.events(on: selectedDate).filter { $0.timeOfDay == tod } : []
+        let rest = PlanEntry.mix(visible.filter { !folded.contains($0.id) }, events)
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 Haptics.selection()
@@ -292,17 +505,26 @@ struct DayView: View {
                 Pill(tod: tod, count: all.count, expanded: !isCollapsed, large: true)
             }
             .buttonStyle(PressableStyle())
+            .gapLine(drag.gap, anchor: "top-\(tod.rawValue)")
+            .onDrop(of: [.text], delegate: gapDrop("top-\(tod.rawValue)", tod, height: 0) { _ in ([], all) })
             if !isCollapsed {
                 routineGroup(tod, routine, visible: visible.filter { folded.contains($0.id) }, upNext: upNext)
-                ForEach(rest) { task in
-                    row(task, upNext: upNext == task.id)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
-                                                removal: .opacity))
+                ForEach(rest) { entry in
+                    Group {
+                        switch entry {
+                        case .task(let task): row(task, upNext: upNext == task.id, in: all)
+                        case .event(let event): EventCard(event: event, day: selectedDate, onTask: addFromCalendar)
+                        }
+                    }
+                    .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
+                                            removal: .opacity))
                 }
                 DashedSlot(placeholder: tod.placeholder) {
                     Haptics.light()
                     quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: tod))
                 }
+                .gapLine(drag.gap, anchor: "end-\(tod.rawValue)")
+                .onDrop(of: [.text], delegate: gapDrop("end-\(tod.rawValue)", tod, height: 1000) { _ in (all, []) })
             }
         }
     }
@@ -323,23 +545,68 @@ struct DayView: View {
             if open {
                 VStack(spacing: 10) {
                     ForEach(visible) { task in
-                        row(task, upNext: upNext == task.id)
+                        row(task, upNext: upNext == task.id, in: tasks)
                     }
                 }
                 .padding(.leading, 16)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(Color(hex: 0x2A2A2E)).frame(width: 2).padding(.leading, 4)
+                    Capsule().fill(Theme.menuPill).frame(width: 2).padding(.leading, 4)
                 }
                 .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
     }
 
-    private func row(_ task: PlanTask, upNext: Bool) -> some View {
+    /// `section` is the list the row belongs to, in order, so a drop knows its neighbours.
+    private func row(_ task: PlanTask, upNext: Bool, in section: [PlanTask]) -> some View {
+        PlanRow(drag: drag, task: task, section: section, grouping: store.settings.groupRoutines, onDrop: drop) {
+            card(task, upNext: upNext)
+        }
+        .contextMenu { contextMenu(for: task) }
+        .accessibilityAction(named: "Move up") { nudge(task, in: section, by: -1) }
+        .accessibilityAction(named: "Move down") { nudge(task, in: section, by: 1) }
+    }
+
+    private func gapDrop(_ anchor: String, _ tod: TimeOfDay, height: CGFloat, _ gap: @escaping (Bool) -> ([PlanTask], [PlanTask])) -> PlanGapDrop {
+        PlanGapDrop(drag: drag, anchor: anchor, section: tod, gap: { let g = gap($0); return (before: g.0, after: g.1) }, height: height,
+                    grouping: store.settings.groupRoutines, onDrop: drop)
+    }
+
+    /// Puts a task where it was dropped. A routine that would change its time asks first whether that's for good.
+    private func drop(_ task: PlanTask, _ spot: Arrange.Spot) {
+        guard let now = store.task(withId: task.id) else { return }
+        if now.isRepeating && Arrange.changesTime(now, spot) {
+            retime = Retime(task: now, spot: spot, date: selectedDate)
+            return
+        }
+        Haptics.success()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { store.place(now, on: selectedDate, at: spot) }
+    }
+
+    private func nudge(_ task: PlanTask, in section: [PlanTask], by step: Int) {
+        let others = section.filter { $0.id != task.id }
+        guard let i = section.firstIndex(where: { $0.id == task.id }), i + step >= 0, i + step <= others.count else { return }
+        drop(task, Arrange.spot(for: task, in: task.timeOfDay, before: Array(others.prefix(i + step)), after: Array(others.dropFirst(i + step)),
+                                grouping: store.settings.groupRoutines))
+    }
+
+    private var retimeTitle: String {
+        guard let r = retime else { return "" }
+        return "Move \(r.task.title) to \(r.spot.startMinute.map { Day.timeString($0) } ?? r.spot.timeOfDay.label.lowercased())?"
+    }
+
+    private func finishRetime(onlyThis: Bool) {
+        guard let r = retime else { return }
+        retime = nil
+        Haptics.success()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { store.place(r.task, on: r.date, at: r.spot, onlyThis: onlyThis) }
+    }
+
+    private func card(_ task: PlanTask, upNext: Bool) -> some View {
         TaskCard(emoji: task.emoji,
                  title: task.title,
                  meta: meta(for: task),
-                 color: Pastel.of(task.color).color,
+                 color: Color.task(task.color),
                  status: store.status(of: task, on: selectedDate),
                  upNext: upNext,
                  onTap: { detail = DetailContext(taskId: task.id, date: selectedDate) },
@@ -348,7 +615,6 @@ struct DayView: View {
                      Haptics.medium()
                      store.toggleSkip(task, on: selectedDate)
                  })
-            .contextMenu { contextMenu(for: task) }
     }
 
     @ViewBuilder private func contextMenu(for task: PlanTask) -> some View {
@@ -368,8 +634,8 @@ struct DayView: View {
         }
     }
 
-    private func check(_ task: PlanTask) {
-        if store.toggleDone(task, on: selectedDate) {
+    private func check(_ task: PlanTask, on date: Date? = nil) {
+        if store.toggleDone(task, on: date ?? selectedDate) {
             Haptics.success()
             confetti += 1
         } else {
@@ -385,6 +651,7 @@ struct DayView: View {
             let done = task.subtasks.filter { store.isSubtaskDone($0, of: task, on: selectedDate) }.count
             parts.append("\(done)/\(task.subtasks.count) steps")
         }
+        if let tags = task.tags, !tags.isEmpty { parts.append(tags.map { "#\($0)" }.joined(separator: " ")) }
         return parts.joined(separator: " · ")
     }
 
@@ -406,6 +673,14 @@ struct DayView: View {
                 if let t = store.data.tasks.first(where: { $0.title == "Breakfast" }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)
                 }
+            case "leftovers":
+                reviewing = true
+            case "day-tags":
+                tagFilter = "money"
+            case "detail-tags":
+                if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) { detail = DetailContext(taskId: t.id, date: selectedDate) }
+            case "editor-tags":
+                if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) { editor = EditorContext(task: t, isNew: false, date: selectedDate) }
             case "detail-gemini":
                 if let t = store.data.tasks.first(where: { $0.title == "Pay rent" }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)
@@ -420,8 +695,8 @@ struct DayView: View {
                 quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: .morning))
             case "mood":
                 showMood = true
-            case "settings", "settings-off", "settings-gemini", "settings-gemini-setup", "github-sync":
-                showSettings = true
+            case "settings", "settings-off", "cal-settings", "cal-reminders", "widgets", "settings-gemini", "settings-gemini-setup", "github-sync":
+                nav.settings = .day
             default:
                 break
             }
@@ -431,8 +706,37 @@ struct DayView: View {
 
 // MARK: - Week strip
 
+/// A task in the day that can be picked up, and dropped above or below another one.
+struct PlanRow<Card: View>: View {
+    @ObservedObject var drag: PlanDrag
+    let task: PlanTask
+    let section: [PlanTask]
+    let grouping: Bool
+    let onDrop: (PlanTask, Arrange.Spot) -> Void
+    @ViewBuilder let card: () -> Card
+
+    @State private var height: CGFloat = 50
+
+    var body: some View {
+        card()
+            .modifier(MeasuredHeight(height: $height))
+            .gapLine(drag.gap, anchor: task.id.uuidString)
+            .onDrag {
+                drag.task = task
+                drag.day = nil
+                return NSItemProvider(object: task.title as NSString)
+            }
+            .onDrop(of: [.text], delegate: PlanGapDrop(drag: drag, anchor: task.id.uuidString, section: task.timeOfDay, gap: { lower in
+                let i = (section.firstIndex { $0.id == task.id } ?? 0) + (lower ? 1 : 0)
+                return (before: Array(section.prefix(i)), after: Array(section.dropFirst(i)))
+            }, height: height, grouping: grouping, onDrop: onDrop))
+    }
+}
+
 struct WeekStrip: View {
     @Binding var selected: Date
+    @ObservedObject var drag: PlanDrag
+    var onDrop: (PlanTask, Date) -> Void
     @State private var dragX: CGFloat = 0
     @Namespace private var selection
 
@@ -464,21 +768,22 @@ struct WeekStrip: View {
     private func dayCell(_ day: Date) -> some View {
         let isSelected = Day.same(day, selected)
         let isToday = Day.isToday(day)
+        let hovering = drag.overDay == Day.key(day)
         return Button {
             Haptics.selection()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { selected = day }
         } label: {
             VStack(spacing: 0) {
                 Text(Day.weekdayLetter(day))
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundColor(isSelected ? .white : Theme.secondaryText)
+                    .font(.ui(9.5, .semibold))
+                    .foregroundColor(isSelected ? Theme.text : Theme.secondaryText)
                     .padding(.top, 9)
                 Text("\(Calendar.current.component(.day, from: day))")
                     .font(AppFont.display(20))
-                    .foregroundColor(isSelected ? .white : Color(hex: 0x8C8C91))
+                    .foregroundColor(isSelected ? Theme.text : Theme.secondaryText)
                     .padding(.top, 5)
                 Capsule()
-                    .fill(isToday ? (isSelected ? Color(hex: 0x6B6B70) : Theme.accent) : Color.clear)
+                    .fill(isToday ? (isSelected ? Theme.tertiaryText : Theme.accent) : Color.clear)
                     .frame(width: 28, height: 3)
                     .padding(.top, 7)
                 Spacer(minLength: 0)
@@ -488,13 +793,15 @@ struct WeekStrip: View {
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(hex: 0x1A1A1C))
+                        .fill(Theme.soft)
                         .matchedGeometryEffect(id: "selected-day", in: selection)
                 }
             }
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(hovering ? Theme.chipSelected : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onDrop(of: [.text], delegate: PlanDayDrop(drag: drag, day: day, onDrop: onDrop))
     }
 
     private func shift(_ days: Int) {
@@ -509,7 +816,7 @@ struct ProgressCapsule: View {
     let fraction: Double
     var color: Color = Theme.accent
     var height: CGFloat = 6
-    var track: Color = Color(hex: 0x252528)
+    var track: Color = Theme.track
 
     @State private var shown = false
 
@@ -543,21 +850,23 @@ struct TipCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Image(systemName: icon)
                         .font(.system(size: 28, weight: .regular))
-                        .foregroundColor(.black)
+                        .foregroundColor(Color(hex: 0x111111))
                         .padding(.top, 4)
                     Spacer(minLength: 8)
                     Text(title)
-                        .font(.system(size: 16))
+                        .font(.ui(16))
                         .foregroundColor(Color(hex: 0x111111))
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .minimumScaleFactor(0.75)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
                 .padding(.bottom, 22)
                 .frame(width: 134, height: 134, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(color))
+                // The palest card is almost the colour of the page in light mode.
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.black.opacity(0.07), lineWidth: 1))
             }
             .buttonStyle(PressableStyle())
             Button(action: onClose) {

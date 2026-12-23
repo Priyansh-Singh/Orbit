@@ -104,6 +104,30 @@ enum Pastel: Int, CaseIterable, Identifiable {
     case lavender = 0, lime, cream, rose, periwinkle, steel, mint, sky, peach, sage
     var id: Int { rawValue }
     static func of(_ raw: Int) -> Pastel { Pastel(rawValue: raw) ?? .lavender }
+
+    /// 0xRRGGBB
+    var rgb: Int {
+        switch self {
+        case .lavender: return 0xBCB2E6
+        case .lime: return 0xEDF5A9
+        case .cream: return 0xF3EED3
+        case .rose: return 0xC86E80
+        case .periwinkle: return 0x9A8CF2
+        case .steel: return 0x5D8AAC
+        case .mint: return 0xA8D8CD
+        case .sky: return 0xD3E2F4
+        case .peach: return 0xF2C5A6
+        case .sage: return 0xD2DDB3
+        }
+    }
+}
+
+/// A task's colour is one of the pastels (0 to 9), or any other colour as `custom` + its RGB value.
+enum TaskColor {
+    static let custom = 0x1000000
+
+    /// Either kind as 0xRRGGBB.
+    static func rgb(_ raw: Int) -> Int { raw >= custom ? raw & 0xFFFFFF : Pastel.of(raw).rgb }
 }
 
 // MARK: - Plan tasks (the day plan)
@@ -115,6 +139,8 @@ enum TaskStatus: String, Codable {
 struct Subtask: Identifiable, Codable, Hashable {
     var id: UUID = UUID()
     var title: String
+    /// How long this step gets on the timer. Nothing until it's set.
+    var minutes: Int? = nil
 }
 
 struct PlanTask: Identifiable, Codable, Hashable {
@@ -134,9 +160,16 @@ struct PlanTask: Identifiable, Codable, Hashable {
     var notes: String = ""
     var subtasks: [Subtask] = []
     var createdAt: Date = Date()
+    /// Optional extras. They're only saved once they're used, so tasks from an older Orbit don't look changed.
+    var tags: [String]? = nil
+    /// Where a task without a start time sits among the others, on the same scale as minutes after midnight (Arrange).
+    var order: Double? = nil
+    /// The focus timer starts by itself when the task is due.
+    var autoStart: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, title, emoji, color, minutes, timeOfDay, startMinute, repeatDays, date, startDate, endDate, excludedDates, notes, subtasks, createdAt
+        case tags, order, autoStart
     }
 
     var isRepeating: Bool { !repeatDays.isEmpty }
@@ -171,16 +204,7 @@ struct PlanTask: Identifiable, Codable, Hashable {
     }
 
     static func ordering(_ a: PlanTask, _ b: PlanTask) -> Bool {
-        switch (a.startMinute, b.startMinute) {
-        case let (x?, y?):
-            return x == y ? a.createdAt < b.createdAt : x < y
-        case (.some, .none):
-            return true
-        case (.none, .some):
-            return false
-        case (.none, .none):
-            return a.createdAt < b.createdAt
-        }
+        Arrange.ordering(a, b)
     }
 }
 
@@ -202,6 +226,9 @@ extension PlanTask {
         notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
         subtasks = try c.decodeIfPresent([Subtask].self, forKey: .subtasks) ?? []
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        if let list = try c.decodeIfPresent([String].self, forKey: .tags), !list.isEmpty { tags = list }
+        order = try c.decodeIfPresent(Double.self, forKey: .order)
+        if try c.decodeIfPresent(Bool.self, forKey: .autoStart) == true { autoStart = true }
     }
 }
 
@@ -280,8 +307,9 @@ struct TodoItem: Identifiable, Codable, Hashable {
     var minutes: Int? = nil
     var notes: String? = nil
     var subtasks: [Subtask]? = nil
+    var tags: [String]? = nil
 
-    enum CodingKeys: String, CodingKey { case id, title, emoji, priority, done, doneAt, createdAt, minutes, notes, subtasks }
+    enum CodingKeys: String, CodingKey { case id, title, emoji, priority, done, doneAt, createdAt, minutes, notes, subtasks, tags }
 }
 
 extension TodoItem {
@@ -297,6 +325,7 @@ extension TodoItem {
         minutes = try c.decodeIfPresent(Int.self, forKey: .minutes)
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         subtasks = try c.decodeIfPresent([Subtask].self, forKey: .subtasks)
+        if let list = try c.decodeIfPresent([String].self, forKey: .tags), !list.isEmpty { tags = list }
     }
 
     /// A planned task put onto a list. Its length, steps and notes come along.
@@ -305,7 +334,8 @@ extension TodoItem {
                   emoji: task.emoji,
                   minutes: task.minutes,
                   notes: task.notes.isEmpty ? nil : task.notes,
-                  subtasks: task.subtasks.isEmpty ? nil : task.subtasks)
+                  subtasks: task.subtasks.isEmpty ? nil : task.subtasks,
+                  tags: task.tags)
     }
 
     /// This item as a task for one day.
@@ -318,7 +348,8 @@ extension TodoItem {
                  date: day,
                  startDate: day,
                  notes: notes ?? "",
-                 subtasks: subtasks ?? [])
+                 subtasks: subtasks ?? [],
+                 tags: tags)
     }
 }
 
@@ -379,8 +410,16 @@ struct AppSettings: Codable, Hashable {
     var groupRoutines: Bool = true
     /// The routines left open, like "morning,evening".
     var openRoutines: String = ""
+    /// The day on which "Not now" was pressed on the leftovers card.
+    var leftoversLater: String = ""
+    /// "dark", "light" or "auto", which follows the phone.
+    var theme: String = "dark"
+    /// FontChoice
+    var font: String = "orbit"
+    /// DoneSound, played when something is finished.
+    var doneSound: String = "chime"
 
-    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines }
+    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines, leftoversLater, theme, font, doneSound }
 }
 
 extension AppSettings {
@@ -393,6 +432,10 @@ extension AppSettings {
         showCompleted = try c.decodeIfPresent(Bool.self, forKey: .showCompleted) ?? true
         groupRoutines = try c.decodeIfPresent(Bool.self, forKey: .groupRoutines) ?? true
         openRoutines = try c.decodeIfPresent(String.self, forKey: .openRoutines) ?? ""
+        leftoversLater = try c.decodeIfPresent(String.self, forKey: .leftoversLater) ?? ""
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "dark"
+        font = try c.decodeIfPresent(String.self, forKey: .font) ?? "orbit"
+        doneSound = try c.decodeIfPresent(String.self, forKey: .doneSound) ?? "chime"
     }
 }
 

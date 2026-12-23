@@ -36,7 +36,7 @@ jobs:
         run: |
           mkdir -p build-tests
           xcrun swiftc -O -o build-tests/logictests \
-            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
+            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/CalendarEvents.swift Shared/PlanSnapshot.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
             Tests/LogicTests/main.swift
           ./build-tests/logictests
 
@@ -57,11 +57,15 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
           zip -qry Orbit-unsigned.ipa Payload
+          test -d Payload/Orbit.app/PlugIns/OrbitWidgets.appex
+          # The same app without its widgets, for a certificate that can't sign them.
+          rm -r Payload/Orbit.app/PlugIns
+          zip -qry Orbit-unsigned-no-widgets.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-unsigned-ipa
-          path: Orbit-unsigned.ipa
+          path: Orbit-unsigned*.ipa
 
       - name: Simulator screenshots
         run: bash tools/sim_screenshots.sh shots
@@ -73,9 +77,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" Orbit-unsigned.ipa \
+          gh release create "build-${{ github.run_number }}" Orbit-unsigned.ipa Orbit-unsigned-no-widgets.ipa \
             --title "Orbit build ${{ github.run_number }}" \
-            --notes "Unsigned IPA built from ${GITHUB_SHA::7}. Sign it with your developer certificate (Sideloadly or zsign) before installing."
+            --notes "Unsigned IPA built from ${GITHUB_SHA::7}. Sign it with your developer certificate (Sideloadly or zsign) before installing. If your certificate can't sign the widgets, use Orbit-unsigned-no-widgets.ipa."
 
       - name: Publish screenshots branch
         if: always()

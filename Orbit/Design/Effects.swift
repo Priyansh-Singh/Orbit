@@ -168,7 +168,7 @@ struct SlideToConfirm: View {
                     .padding(.leading, 4)
                     .opacity(done ? 0 : 1)
                 Text(title)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.ui(17, .semibold))
                     .foregroundColor(Color(hex: 0x9384E0))
                     .modifier(Shimmer(active: !done))
                     .frame(maxWidth: .infinity)
@@ -208,7 +208,7 @@ struct SlideToConfirm: View {
             Circle().stroke(Color(hex: 0x7E6CD9), lineWidth: 5)
             Image(systemName: "chevron.right")
                 .font(.system(size: 20, weight: .medium))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.text)
         }
         .frame(width: knob, height: knob)
     }
