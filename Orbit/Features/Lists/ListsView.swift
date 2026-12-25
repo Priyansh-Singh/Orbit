@@ -8,6 +8,9 @@ struct ListsView: View {
     @State private var editor: EditorContext?
     @State private var quickAdd: QuickAddContext?
     @State private var collapsed: Set<Priority> = []
+    @StateObject private var settling = Settling()
+    @State private var doneFolded = false
+    @State private var showEarlier = false
     @State private var suggestionSeed = 0
     @State private var showNewList = false
     @State private var renamingList = false
@@ -38,12 +41,8 @@ struct ListsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     listTabs.padding(.top, 18)
                     if let list = currentList {
-                        VStack(alignment: .leading, spacing: 16) {
-                            ForEach(Priority.allCases) { priority in
-                                prioritySection(priority, list: list)
-                            }
-                        }
-                        .padding(.top, 34)
+                        sections(of: list)
+                            .padding(.top, 34)
                         suggestions(for: list).padding(.top, 28)
                     }
                     Color.clear.frame(height: NativeBar.room(130))
@@ -187,12 +186,65 @@ struct ListsView: View {
 
     // MARK: Sections
 
-    private func prioritySection(_ priority: Priority, list: TodoList) -> some View {
-        let items = list.items
-            .filter { $0.priority == priority }
-            .sorted { a, b in
-                a.done == b.done ? a.createdAt < b.createdAt : !a.done
+    private func sections(of list: TodoList) -> some View {
+        let held = settling.waiting(in: list.id.uuidString, Set(list.items.filter { $0.done }.map { $0.id.uuidString }))
+        let here = list.items.filter { !$0.done || held.contains($0.id.uuidString) }
+        let finished = list.items.filter { $0.done && !held.contains($0.id.uuidString) }
+        return VStack(alignment: .leading, spacing: 16) {
+            ForEach(Priority.allCases) { priority in
+                prioritySection(priority, here.filter { $0.priority == priority }.sorted { $0.createdAt < $1.createdAt }, list: list)
             }
+            if store.settings.showCompleted && !finished.isEmpty {
+                doneSection(finished, list: list)
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    /// What's finished, by the day it was finished. Earlier days stay folded away until you ask for them.
+    private func doneSection(_ items: [TodoItem], list: TodoList) -> some View {
+        let days = TodoList.doneDays(items)
+        let today = Day.key(Date())
+        let earlier = days.filter { $0.key != today }.reduce(0) { $0 + $1.items.count }
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Haptics.selection()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { doneFolded.toggle() }
+            } label: {
+                Pill(done: "Done (\(items.count))", expanded: !doneFolded)
+            }
+            .buttonStyle(PressableStyle())
+            if !doneFolded {
+                ForEach(days.filter { showEarlier || $0.key == today }) { day in
+                    Text(day.title)
+                        .font(.ui(13, .medium))
+                        .foregroundColor(Theme.secondaryText)
+                        .padding(.leading, 2)
+                        .padding(.top, 4)
+                    ForEach(day.items) { item in
+                        itemRow(item, list: list, quiet: true)
+                            .transition(Settling.arriving)
+                    }
+                }
+                if earlier > 0 {
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { showEarlier.toggle() }
+                    } label: {
+                        Text(showEarlier ? "Hide earlier days" : "Show earlier (\(earlier))")
+                            .font(.ui(14, .medium))
+                            .foregroundColor(Theme.hint)
+                            .frame(height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func prioritySection(_ priority: Priority, _ items: [TodoItem], list: TodoList) -> some View {
+        let left = items.filter { !$0.done }.count
         let isCollapsed = collapsed.contains(priority)
         return VStack(alignment: .leading, spacing: 8) {
             Button {
@@ -201,23 +253,23 @@ struct ListsView: View {
                     if isCollapsed { collapsed.remove(priority) } else { collapsed.insert(priority) }
                 }
             } label: {
-                Pill(priority: priority, count: items.isEmpty ? nil : items.count, expanded: !isCollapsed, large: true)
+                Pill(priority: priority, count: left == 0 ? nil : left, expanded: !isCollapsed, large: true)
             }
             .buttonStyle(PressableStyle())
             if !isCollapsed {
                 ForEach(items) { item in
                     itemRow(item, list: list)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
-                                                removal: .opacity))
+                        .transition(Settling.leaving)
                 }
                 DashedSlot(placeholder: priority.placeholder) { startAdding(priority) }
             }
         }
     }
 
-    private func itemRow(_ item: TodoItem, list: TodoList) -> some View {
+    private func itemRow(_ item: TodoItem, list: TodoList, quiet: Bool = false) -> some View {
         HStack(spacing: 10) {
             EmojiBadge(emoji: item.emoji, color: color(for: item), size: 30, muted: item.done)
+                .saturation(quiet ? 0 : 1)
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(item.title)
                     .font(.ui(15, .semibold))
@@ -234,9 +286,9 @@ struct ListsView: View {
             .padding(.vertical, 6)
             Spacer(minLength: 6)
             Button {
-                if store.toggleItem(item.id, in: list.id) { Haptics.success() } else { Haptics.light() }
+                if withAnimation(Settling.motion, { store.toggleItem(item.id, in: list.id) }) { Haptics.success() } else { Haptics.light() }
             } label: {
-                CheckCircle(status: item.done ? .done : nil)
+                CheckCircle(status: item.done ? .done : nil, quiet: quiet)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -246,7 +298,7 @@ struct ListsView: View {
         .padding(.trailing, 2)
         .padding(.vertical, 1.5)
         .frame(minHeight: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+        .background(QuietCard(quiet: quiet))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onTapGesture { edit(item, in: list) }

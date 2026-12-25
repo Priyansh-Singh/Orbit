@@ -282,6 +282,60 @@ enum Routines {
                         next: left.first { $0.id == upNext } ?? left.first)
     }
 
+    /// One part of a day, without what's finished.
+    struct Part: Identifiable {
+        let tod: TimeOfDay
+        /// Its whole routine, for how far along it is, and the tasks of it that still show here.
+        var routine: [PlanTask]
+        var routineHere: [PlanTask]
+        var rest: [PlanTask]
+        /// How many tasks are still to do, folded ones included.
+        var left: Int
+        var id: TimeOfDay { tod }
+    }
+
+    /// What's finished on a day, together at its end. A routine's finished tasks stay together.
+    struct Done {
+        struct Routine: Identifiable {
+            let tod: TimeOfDay
+            let tasks: [PlanTask]
+            let total: Int
+            var id: TimeOfDay { tod }
+        }
+        var routines: [Routine] = []
+        var tasks: [PlanTask] = []
+        var done = 0
+        var skipped = 0
+        var isEmpty: Bool { done + skipped == 0 }
+        /// "Done (4) · 1 skipped"
+        var title: String {
+            if done == 0 { return "Skipped (\(skipped))" }
+            return "Done (\(done))" + (skipped > 0 ? " · \(skipped) skipped" : "")
+        }
+    }
+
+    /// Finished and skipped tasks move out of their part of the day into Done, so what's left is easy to see.
+    /// `held` keeps a task where it is for a moment after it's ticked. The Windows app does the same (splitDone in routines.ts).
+    static func day(_ tasks: [PlanTask], grouping: Bool, held: Set<String> = [], status: (PlanTask) -> TaskStatus?) -> (parts: [Part], done: Done) {
+        func gone(_ task: PlanTask) -> Bool { status(task) != nil && !held.contains(task.id.uuidString) }
+        var finished = Done()
+        let parts = TimeOfDay.allCases.map { tod -> Part in
+            let all = tasks.filter { $0.timeOfDay == tod }
+            let routine = grouping ? split(all).routine : []
+            let folded = Set(routine.map { $0.id })
+            let rest = all.filter { !folded.contains($0.id) }
+            let over = routine.filter(gone)
+            if !over.isEmpty { finished.routines.append(Done.Routine(tod: tod, tasks: over, total: routine.count)) }
+            finished.tasks += rest.filter(gone)
+            return Part(tod: tod, routine: routine, routineHere: routine.filter { !gone($0) }, rest: rest.filter { !gone($0) },
+                        left: all.filter { status($0) == nil }.count)
+        }
+        for task in tasks where gone(task) {
+            if status(task) == .done { finished.done += 1 } else { finished.skipped += 1 }
+        }
+        return (parts, finished)
+    }
+
     static func isOpen(_ list: String, _ tod: TimeOfDay) -> Bool {
         list.split(separator: ",").contains { $0 == tod.rawValue }
     }
@@ -373,6 +427,25 @@ extension TodoList {
         templateId = try c.decodeIfPresent(String.self, forKey: .templateId)
         isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
         items = try c.decodeIfPresent([TodoItem].self, forKey: .items) ?? []
+    }
+}
+
+extension TodoList {
+    /// Finished items of one day.
+    struct DoneDay: Identifiable {
+        /// Empty for items an old Orbit finished without a time.
+        let key: String
+        let items: [TodoItem]
+        var id: String { key }
+        var title: String { Day.date(fromKey: key).map { Day.shortTitle($0) } ?? "Earlier" }
+    }
+
+    /// Finished items by the day they were finished, newest first. The Windows app does the same (doneItems.ts).
+    static func doneDays(_ items: [TodoItem]) -> [DoneDay] {
+        let days = Dictionary(grouping: items.filter { $0.done }) { $0.doneAt.map { Day.key($0) } ?? "" }
+        return days.keys.sorted(by: >).map { key in
+            DoneDay(key: key, items: (days[key] ?? []).sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) })
+        }
     }
 }
 

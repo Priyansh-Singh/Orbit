@@ -4,6 +4,9 @@ import UIKit
 // The eight milestone icons. Each one is a plain function of time, drawn in a box from -1.55 to 1.55:
 //   t = seconds, a = seconds since it was unlocked.
 // Nothing is kept between frames. The Windows app draws the same maths (streakIcons.ts).
+//
+// At night the icons are made of light: every glow adds to what's behind it. On a white page there's nothing left to add,
+// so by day they're painted in deeper colours instead. `c.ink(night, day)` picks the colour for the page that's showing.
 
 // MARK: - Small maths
 
@@ -56,9 +59,12 @@ private final class Pen {
     let px: Double
     /// Drawn small, icons drop their finest details.
     let small: Bool
+    /// The page behind it is light.
+    let day: Bool
 
-    init(_ context: GraphicsContext, size: Double) {
+    init(_ context: GraphicsContext, size: Double, day: Bool) {
         g = context
+        self.day = day
         let scale = size / (StreakArt.box * 2)
         px = 1 / scale
         small = px > 0.03
@@ -69,8 +75,9 @@ private final class Pen {
     func save() { saved.append(g) }
     func restore() { if let last = saved.popLast() { g = last } }
     /// Adds light to what's already there.
-    func add() { g.blendMode = .plusLighter }
+    func add() { g.blendMode = day ? .normal : .plusLighter }
     func over() { g.blendMode = .normal }
+    func ink<T>(_ night: T, _ byDay: T) -> T { day ? byDay : night }
     func alpha(_ a: Double) { g.opacity = clamp(a) }
     func translate(_ x: Double, _ y: Double) { g.translateBy(x: x, y: y) }
     func rotate(_ a: Double) { g.rotate(by: .radians(a)) }
@@ -184,20 +191,19 @@ enum StreakArt {
 
     /// A good-looking moment of each icon, for when it stands still. By Milestone.palette.
     private static let stills: [Double] = [3.1, 2.2, 10.4, 2.0, 4.0, 5.0, 12.2, 9.3]
-    /// The colour the Progress screen takes once a milestone is reached. By Milestone.palette.
-    /// The glow on Progress. In light mode, the night colours are the sky behind the icon.
+    /// The glow on Progress once a milestone is reached, in dark and in light mode. By Milestone.palette.
     private static let nights: [UInt32] = [0x2F2A80, 0x80261A, 0x24408A, 0x0E5470, 0x701F64, 0x0D5F42, 0x774B10, 0x3E259C]
     private static let days: [UInt32] = [0xB9B1F3, 0xF5A28F, 0xA9BDF6, 0x97D4EB, 0xEDA8E1, 0x98DFBF, 0xF7D093, 0xBDA8F9]
 
     private static func index(_ i: Int) -> Int { max(0, min(7, i)) }
     static func still(_ icon: Int) -> Double { stills[index(icon)] }
     static func glow(_ icon: Int) -> Color { Color(dark: nights[index(icon)], light: days[index(icon)]) }
-    static func night(_ icon: Int) -> Color { Color(hex: nights[index(icon)]) }
     /// The age of an icon that was unlocked long ago.
     static func settled(_ icon: Int) -> Double { 40 + still(icon) }
 
-    static func paint(_ context: GraphicsContext, _ size: CGSize, icon: Int, t: Double, a: Double) {
-        let pen = Pen(context, size: Double(min(size.width, size.height)))
+    /// `day`: the page behind it is light, so it's painted instead of lit.
+    static func paint(_ context: GraphicsContext, _ size: CGSize, icon: Int, t: Double, a: Double, day: Bool) {
+        let pen = Pen(context, size: Double(min(size.width, size.height)), day: day)
         let age = max(0, a)
         switch index(icon) {
         case 0: spark(pen, t, age)
@@ -220,7 +226,7 @@ enum StreakArt {
         let burst = 1 - ease(0, 1.1, a)
         c.add()
         let halo: Double = 0.42 + 0.22 * beat + burst * 0.6
-        c.dot(0, 0, 1.35 + burst, Tone(132, 108, 255), halo * min(1, e))
+        c.dot(0, 0, 1.35 + burst, Tone(132, 108, 255), halo * min(1, e) * c.ink(1, 0.8))
         let count = Int((c.small ? 12 : 20) * (1 + burst))
         for n in 0..<count {
             let i = Double(n)
@@ -233,7 +239,8 @@ enum StreakArt {
             let f = (1 - p) * min(1, a * 3)
             let x = cos(angle), y = sin(angle)
             let tail = 0.34 * (1 - p) + 0.05
-            let color = (hash(id, 5) > 0.45 ? Tone(205, 192, 255) : Tone(255, 240, 214)).a(f)
+            let tone = hash(id, 5) > 0.45 ? c.ink(Tone(205, 192, 255), Tone(122, 96, 236)) : c.ink(Tone(255, 240, 214), Tone(246, 160, 40))
+            let color = tone.a(f)
             c.begin()
             c.move(x * (r - tail), y * (r - tail))
             c.line(x * r, y * r)
@@ -244,12 +251,12 @@ enum StreakArt {
         c.save()
         c.rotate(sin(t * 0.8) * 0.09 + (1 - e) * 2.4)
         c.scale(max(0.001, e * (0.97 + 0.05 * beat + 0.03 * flick)))
-        facets(c, t, reach: 0.62, waist: 0.2, turn: Double.pi / 4, [0xA48FFB, 0x6A50DC, 0x8F78F5, 0x4A36B0])
-        facets(c, t, reach: 1.2, waist: 0.3, turn: 0, [0xF1ECFF, 0x9D86F8, 0xD4CAFF, 0x6A4FE0])
+        facets(c, t, reach: 0.62, waist: 0.2, turn: Double.pi / 4, c.ink([0xA48FFB, 0x6A50DC, 0x8F78F5, 0x4A36B0], [0x7A5DF0, 0x452AB4, 0x6A4CE6, 0x301C84]))
+        facets(c, t, reach: 1.2, waist: 0.3, turn: 0, c.ink([0xF1ECFF, 0x9D86F8, 0xD4CAFF, 0x6A4FE0], [0xB3A0FF, 0x5636D2, 0x7F62F6, 0x35209A]))
         c.restore()
         c.add()
         c.dot(0, 0, (0.2 + 0.06 * beat + 0.5 * burst) * e, white, 0.8 + 0.2 * flick)
-        c.dot(0, 0, 0.6 * e, Tone(170, 150, 255), 0.3 + 0.3 * beat + burst)
+        c.dot(0, 0, 0.6 * e, c.ink(Tone(170, 150, 255), white), (0.3 + 0.3 * beat) * c.ink(1, 0.5) + burst)
         c.over()
     }
 
@@ -292,8 +299,8 @@ enum StreakArt {
         let surge = 0.9 + 0.2 * noise(t * 1.6, 4)
         let floorY = 0.72
         c.add()
-        c.dot(0, 0.15, 1.5, Tone(255, 92, 40), (0.3 + 0.15 * noise(t * 5, 2)) * heat)
-        c.dot(0, 0.6, 1.1, Tone(255, 60, 60), 0.4 * heat)
+        c.dot(0, 0.15, 1.5, c.ink(Tone(255, 92, 40), Tone(255, 132, 70)), (0.3 + 0.15 * noise(t * 5, 2)) * heat)
+        c.dot(0, 0.6, 1.1, c.ink(Tone(255, 60, 60), Tone(255, 110, 80)), 0.4 * heat)
         c.over()
         if e > 0.01 {
             let h = e * surge
@@ -344,7 +351,7 @@ enum StreakArt {
             let y = 0.45 - p * 1.85
             let f = min(1, p * 5) * (1 - p) * e
             c.dot(x, y, 0.13, Tone(255, 120, 40), 0.6 * f)
-            c.dot(x, y, max(0.05, c.px * 2), Tone(255, 226, 160), 1.2 * f)
+            c.dot(x, y, max(0.05, c.px * 2), c.ink(Tone(255, 226, 160), Tone(240, 84, 20)), 1.2 * f)
         }
         c.over()
     }
@@ -379,11 +386,11 @@ enum StreakArt {
         let phase = 0.5 + 0.34 * sin(t * 0.5 - 0.3)
         let full = 1 - abs(phase - 0.5) / 0.5
         c.add()
-        c.dot(0, my, 1.55, Tone(120, 152, 255), (0.32 + 0.28 * full) * e)
+        c.dot(0, my, 1.55, Tone(120, 152, 255), (0.32 + 0.28 * full) * e * c.ink(1, 0.75))
         c.over()
         let few = [(-1.12, -0.86, 0.16), (1.14, -0.62, 0.13)]
         let many = [(-1.12, -0.9, 0.15), (1.16, -0.66, 0.12), (0.94, -1.14, 0.08), (-1.24, -0.12, 0.08), (1.26, 0.12, 0.07), (-0.72, -1.24, 0.07)]
-        c.twinkles(t, c.small ? few : many, Tone(214, 226, 255), e)
+        c.twinkles(t, c.small ? few : many, c.ink(Tone(214, 226, 255), Tone(96, 124, 222)), e)
         c.save()
         c.begin()
         c.rect(-2, -2, 4, 2 + sea)
@@ -393,7 +400,8 @@ enum StreakArt {
         c.rotate(-0.42)
         c.begin()
         c.circle(0, 0, r)
-        c.fill(c.radial(0.1, 0.1, 0.1, r, [(0, hex(0x0D1126)), (0.86, hex(0x141A36)), (1, hex(0x2C3768))]))
+        let dark: [UInt32] = c.ink([0x0D1126, 0x141A36, 0x2C3768], [0x5470CF, 0x4661C2, 0x3650AE])
+        c.fill(c.radial(0.1, 0.1, 0.1, r, [(0, hex(dark[0])), (0.86, hex(dark[1])), (1, hex(dark[2]))]))
         // The lit part: half the edge of the disc, and back along the line between day and night.
         let k = cos(tau * phase)
         let side: Double = phase < 0.5 ? 1 : -1
@@ -404,17 +412,19 @@ enum StreakArt {
         c.clip()
         c.begin()
         c.rect(-1, -1, 2, 2)
-        c.fill(c.radial(-0.2, -0.3, 0.05, 1.5, [(0, hex(0xFFFFFF)), (0.35, hex(0xEAF0FF)), (0.7, hex(0xB9C8F4)), (1, hex(0x7F93DC))]))
+        let lit: [UInt32] = c.ink([0xEAF0FF, 0xB9C8F4, 0x7F93DC], [0xFFFAF0, 0xFFE9B8, 0xF6C667])
+        c.fill(c.radial(-0.2, -0.3, 0.05, 1.5, [(0, hex(0xFFFFFF)), (0.35, hex(lit[0])), (0.7, hex(lit[1])), (1, hex(lit[2]))]))
+        let rim = c.ink(Tone(112, 132, 200), Tone(222, 160, 70)), bowl = c.ink(Tone(214, 224, 255), Tone(255, 246, 222)), dust = c.ink(Tone(150, 168, 226), Tone(244, 204, 130))
         for q in craters {
             c.begin()
             c.circle(q.0, q.1, q.2)
-            c.fill(Tone(112, 132, 200).a(0.42))
+            c.fill(rim.a(0.42))
             c.begin()
             c.circle(q.0 + q.2 * 0.16, q.1 + q.2 * 0.18, q.2 * 0.84)
-            c.fill(Tone(214, 224, 255).a(0.75))
+            c.fill(bowl.a(0.75))
             c.begin()
             c.circle(q.0 + q.2 * 0.05, q.1 + q.2 * 0.05, q.2 * 0.68)
-            c.fill(Tone(150, 168, 226).a(0.45))
+            c.fill(dust.a(0.45))
         }
         c.restore()
         // Clouds crossing the face.
@@ -422,7 +432,8 @@ enum StreakArt {
             let x = mix(-1.35, 1.35, fract(t * (0.04 + Double(i) * 0.014) + q.0))
             let y = q.1, w = q.2
             let f = ease(1.3, 0.75, abs(x)) * 0.9
-            let clear = Tone(30, 38, 84).a(0), thick = Tone(36, 45, 98).a(f)
+            let vapour = c.ink(Tone(36, 45, 98), Tone(168, 188, 248))
+            let clear = vapour.a(0), thick = vapour.a(f)
             let cloud = c.linear(x - w, 0, x + w, 0, [(0, clear), (0.3, thick), (0.7, thick), (1, clear)])
             c.begin()
             c.ellipse(x, y, w, 0.055)
@@ -455,7 +466,7 @@ enum StreakArt {
                 c.move(x + cut + gap, y)
             }
             c.line(x + w, y)
-            let tone = n % 2 == 1 ? Tone(176, 196, 255) : Tone(236, 242, 255)
+            let tone = n % 2 == 1 ? c.ink(Tone(176, 196, 255), Tone(120, 150, 244)) : c.ink(Tone(236, 242, 255), Tone(70, 100, 206))
             c.stroke(tone.a(mix(0.95, 0.4, v) * (0.75 + 0.25 * wave)), max(mix(0.045, 0.075, v), c.px), round: true)
         }
         c.over()
@@ -478,22 +489,26 @@ enum StreakArt {
             c.begin()
             c.move(x, y)
             c.line(x + 0.28 + 0.2 * surge, y)
-            c.stroke(Tone(170, 215, 255).a(0.5 * ease(1.5, 0.9, sqrt(x * x + y * y)) * e), max(0.014, c.px * 0.8), round: true)
+            c.stroke(c.ink(Tone(170, 215, 255), Tone(60, 150, 214)).a(0.5 * ease(1.5, 0.9, sqrt(x * x + y * y)) * e), max(0.014, c.px * 0.8), round: true)
         }
         c.translate(mix(2.6, -0.82, e) + sin(t * 13) * 0.008 * speed, sin(t * 1.7) * 0.03)
         let len = 2.25 * e
-        c.dot(0.25, 0, 1.15, Tone(60, 190, 235), 0.5)
-        c.dot(0.9, 0, 0.95, Tone(70, 110, 255), 0.28)
+        c.dot(0.25, 0, 1.15, Tone(60, 190, 235), c.ink(0.5, 0.34))
+        c.dot(0.9, 0, 0.95, Tone(70, 110, 255), c.ink(0.28, 0.16))
         // Dust tail, broad and curling; then the ion tail, straight and thin.
         if len > 0.05 {
-            tail(c, t, len, dy: 0, w: 0.4, bend: 0.14, speed: 5, k: 0,
-                 [(0, Tone(38, 170, 196).a(0.75)), (0.5, Tone(38, 120, 220).a(0.35)), (1, Tone(80, 60, 220).a(0))])
-            tail(c, t, len, dy: 0.16, w: 0.17, bend: 0.12, speed: 6, k: 2,
-                 [(0, Tone(80, 235, 225).a(0.8)), (0.6, Tone(50, 170, 220).a(0.3)), (1, Tone(40, 120, 220).a(0))])
-            tail(c, t, len, dy: -0.17, w: 0.14, bend: -0.08, speed: 7, k: 4,
-                 [(0, Tone(120, 170, 255).a(0.8)), (0.6, Tone(120, 110, 255).a(0.4)), (1, Tone(140, 90, 255).a(0))])
-            tail(c, t, len, dy: -0.03, w: 0.2, bend: 0.02, speed: 8, k: 1,
-                 [(0, Tone(225, 255, 255).a(0.95)), (0.45, Tone(120, 230, 255).a(0.5)), (1, Tone(110, 150, 255).a(0))])
+            let dust: [Stop] = c.ink([(0, Tone(38, 170, 196).a(0.75)), (0.5, Tone(38, 120, 220).a(0.35)), (1, Tone(80, 60, 220).a(0))],
+                                     [(0, Tone(16, 140, 196).a(0.85)), (0.5, Tone(44, 104, 224).a(0.55)), (1, Tone(92, 70, 230).a(0))])
+            let green: [Stop] = c.ink([(0, Tone(80, 235, 225).a(0.8)), (0.6, Tone(50, 170, 220).a(0.3)), (1, Tone(40, 120, 220).a(0))],
+                                      [(0, Tone(20, 190, 206).a(0.9)), (0.6, Tone(24, 150, 216).a(0.5)), (1, Tone(40, 120, 220).a(0))])
+            let blue: [Stop] = c.ink([(0, Tone(120, 170, 255).a(0.8)), (0.6, Tone(120, 110, 255).a(0.4)), (1, Tone(140, 90, 255).a(0))],
+                                     [(0, Tone(66, 120, 240).a(0.85)), (0.6, Tone(100, 84, 240).a(0.55)), (1, Tone(140, 90, 255).a(0))])
+            let ion: [Stop] = c.ink([(0, Tone(225, 255, 255).a(0.95)), (0.45, Tone(120, 230, 255).a(0.5)), (1, Tone(110, 150, 255).a(0))],
+                                    [(0, Tone(214, 248, 255).a(0.95)), (0.45, Tone(110, 214, 246).a(0.7)), (1, Tone(110, 150, 255).a(0))])
+            tail(c, t, len, dy: 0, w: 0.4, bend: 0.14, speed: 5, k: 0, dust)
+            tail(c, t, len, dy: 0.16, w: 0.17, bend: 0.12, speed: 6, k: 2, green)
+            tail(c, t, len, dy: -0.17, w: 0.14, bend: -0.08, speed: 7, k: 4, blue)
+            tail(c, t, len, dy: -0.03, w: 0.2, bend: 0.02, speed: 8, k: 1, ion)
         }
         for n in 0..<(c.small ? 8 : 26) {
             let i = Double(n)
@@ -504,7 +519,8 @@ enum StreakArt {
             c.begin()
             c.move(x, y)
             c.line(x + 0.09 * speed, y + 0.01)
-            c.stroke((hash(i, 4) > 0.5 ? Tone(235, 255, 255) : Tone(150, 235, 255)).a(f), max(0.026 * (1.2 - p), c.px), round: true)
+            let grain = hash(i, 4) > 0.5 ? c.ink(Tone(235, 255, 255), white) : c.ink(Tone(150, 235, 255), Tone(18, 120, 196))
+            c.stroke(grain.a(f), max(0.026 * (1.2 - p), c.px), round: true)
         }
         // Bow shock.
         for n in 0..<3 {
@@ -513,7 +529,7 @@ enum StreakArt {
             let s = 1.15 - i * 0.18
             c.begin()
             c.arc(0.04, 0, r, r, Double.pi - s, Double.pi + s)
-            let tone = n > 0 ? Tone(110, 215, 255) : Tone(225, 255, 255)
+            let tone = n > 0 ? c.ink(Tone(110, 215, 255), Tone(66, 176, 232)) : c.ink(Tone(225, 255, 255), Tone(26, 140, 208))
             c.stroke(tone.a((0.75 - i * 0.24) * (0.75 + 0.25 * surge)), max(0.04 - i * 0.01, c.px * 0.8), round: true)
         }
         c.over()
@@ -533,7 +549,7 @@ enum StreakArt {
         }
         c.restore()
         c.add()
-        c.dot(-0.2, 0, 0.5, Tone(190, 250, 255), 0.22 + 0.4 * surge)
+        c.dot(-0.2, 0, 0.5, c.ink(Tone(190, 250, 255), white), (0.22 + 0.4 * surge) * c.ink(1, 0.6))
         c.over()
         c.restore()
     }
@@ -575,22 +591,22 @@ enum StreakArt {
         c.rotate(-0.5 + 0.05 * sin(t * 0.4))
         c.scale(1 + 0.035 * sin(t * 0.9))
         c.add()
-        c.dot(0, 0, 1.5, Tone(150, 60, 220), 0.3 * e)
-        let tones = [Tone(110, 190, 255), Tone(128, 110, 255), Tone(205, 80, 235), Tone(255, 84, 160), Tone(255, 120, 120)]
+        c.dot(0, 0, 1.5, c.ink(Tone(150, 60, 220), Tone(214, 110, 232)), 0.3 * e)
+        let tones = c.ink([Tone(110, 190, 255), Tone(128, 110, 255), Tone(205, 80, 235), Tone(255, 84, 160), Tone(255, 120, 120)],
+                          [Tone(74, 140, 255), Tone(112, 84, 246), Tone(196, 60, 224), Tone(244, 62, 150), Tone(255, 112, 130)])
         for n in 0..<(lo ? 26 : 60) {
             let i = Double(n)
             let p = fract(t * (0.05 + 0.04 * hash(i, 1)) + hash(i, 2))
             let q = (hash(i, 3) - 0.5) * 1.8
             let at = wing(n % 2 == 1 ? 1 : -1, q, p * e, t)
             let k = min(4, Int(p * 3.6 + abs(q) * 1.4))
-            c.dot(at.x, at.y, 0.16 + 0.3 * p, tones[k], 0.55 * min(1, p * 5) * ease(1, 0.6, p))
+            c.dot(at.x, at.y, 0.16 + 0.3 * p, tones[k], c.ink(0.55, 0.62) * min(1, p * 5) * ease(1, 0.6, p))
         }
         let lines = lo ? 7 : 17
         for s in [-1.0, 1.0] {
-            let gas = c.radial(0, 0, 0.05, 1.4 * max(0.1, e), [
-                (0, Tone(235, 245, 255).a(0.95)), (0.22, Tone(140, 200, 255).a(0.7)), (0.55, Tone(214, 110, 255).a(0.62)),
-                (0.84, Tone(255, 90, 165).a(0.5)), (1, Tone(255, 90, 140).a(0)),
-            ])
+            let night: [Stop] = [(0, Tone(235, 245, 255).a(0.95)), (0.22, Tone(140, 200, 255).a(0.7)), (0.55, Tone(214, 110, 255).a(0.62)), (0.84, Tone(255, 90, 165).a(0.5)), (1, Tone(255, 90, 140).a(0))]
+            let day: [Stop] = [(0, Tone(70, 96, 230).a(0.95)), (0.22, Tone(96, 70, 228).a(0.85)), (0.55, Tone(168, 38, 206).a(0.8)), (0.84, Tone(222, 34, 126).a(0.7)), (1, Tone(255, 90, 140).a(0))]
+            let gas = c.radial(0, 0, 0.05, 1.4 * max(0.1, e), c.ink(night, day))
             for n in 0..<lines {
                 let i = Double(n)
                 let q = mix(-1, 1, i / Double(lines - 1))
@@ -611,7 +627,7 @@ enum StreakArt {
                 let i = Double(n)
                 let p = fract(t * (0.12 + 0.1 * hash(i, 5)) + hash(i, 6))
                 let at = wing(s, (hash(i, 7) - 0.5) * 1.9, p * e, t)
-                c.dot(at.x, at.y, max(0.055, c.px * 2), Tone(255, 235, 250), 1.1 * min(1, p * 6) * (1 - p))
+                c.dot(at.x, at.y, max(0.055, c.px * 2), c.ink(Tone(255, 235, 250), white), 1.1 * min(1, p * 6) * (1 - p))
             }
         }
         // Star births.
@@ -623,12 +639,13 @@ enum StreakArt {
             let at = wing(n % 2 == 1 ? 1 : -1, (hash(id, 3) - 0.5) * 1.5, 0.35 + 0.5 * hash(id, 4), t)
             let f = ease(0, 0.12, p) * ease(1, 0.45, p) * e
             let r = (0.07 + 0.09 * hash(id, 5)) * (0.5 + f * 0.5) * (lo ? 1.4 : 1)
+            if c.day { c.dot(at.x, at.y, 0.2, Tone(120, 30, 190), 0.8 * f) }
             c.star(at.x, at.y, r, 0.16, turn: 0.5, white.a(f))
-            c.dot(at.x, at.y, 0.2, Tone(200, 190, 255), 0.7 * f)
+            if !c.day { c.dot(at.x, at.y, 0.2, Tone(200, 190, 255), 0.7 * f) }
             if p < 0.5 {
                 c.begin()
                 c.circle(at.x, at.y, p * 0.5)
-                c.stroke(Tone(220, 210, 255).a((0.5 - p) * 1.3 * e), max(0.012, c.px * 0.7))
+                c.stroke(c.ink(Tone(220, 210, 255), Tone(150, 60, 210)).a((0.5 - p) * 1.3 * e), max(0.012, c.px * 0.7))
             }
         }
         c.over()
@@ -639,14 +656,14 @@ enum StreakArt {
         c.add()
         c.begin()
         c.ellipse(0, 0, 0.155, 0.39 * e)
-        c.stroke(Tone(255, 176, 130).a(0.85), max(0.022, c.px))
+        c.stroke(c.ink(Tone(255, 176, 130).a(0.85), Tone(255, 150, 70).a(0.95)), max(0.022, c.px))
         for n in 0..<6 {
             let b = t * 1.6 + Double(n) * tau / 6
             c.dot(cos(b) * 0.155, sin(b) * 0.39 * e, 0.07, Tone(255, 214, 170), 0.55 + 0.4 * cos(b))
         }
         c.rotate(0.5)
         let pulse = 0.85 + 0.15 * sin(t * 3.4) + (1 - ease(0.1, 0.9, a)) * 1.4
-        c.dot(0, 0, 0.55 * pulse, Tone(170, 200, 255), 0.7)
+        c.dot(0, 0, 0.55 * pulse, c.ink(Tone(170, 200, 255), Tone(86, 64, 226)), c.ink(0.7, 0.9))
         c.star(0, 0, 0.42 * pulse, 0.05, white.a(1))
         c.star(0, 0, 0.17 * pulse, 0.08, turn: Double.pi / 4, white.a(1))
         c.dot(0, 0, 0.2, white, 1)
@@ -686,27 +703,37 @@ enum StreakArt {
         (0.6, Tone(240, 60, 170).a(0.28)), (1, Tone(255, 80, 160).a(0)),
     ])
 
+    private static let greenDay = curtain([
+        (0, Tone(0, 196, 112).a(0)), (0.05, Tone(0, 190, 108).a(0.9)), (0.22, Tone(0, 204, 124).a(0.8)),
+        (0.48, Tone(0, 184, 190).a(0.55)), (0.76, Tone(70, 110, 250).a(0.36)), (1, Tone(120, 70, 250).a(0)),
+    ])
+    private static let violetDay = curtain([
+        (0, Tone(0, 170, 190).a(0)), (0.08, Tone(0, 176, 196).a(0.5)), (0.3, Tone(40, 130, 244).a(0.5)),
+        (0.62, Tone(126, 70, 246).a(0.46)), (1, Tone(190, 60, 230).a(0)),
+    ])
+
     private static func aurora(_ c: Pen, _ t: Double, _ a: Double) {
         let e = out(a / 0.7)
         let lo = c.small
         let few = [(-1.2, -0.5, 0.12), (1.2, -0.75, 0.13)]
         let many = [(-1.26, -0.5, 0.1), (1.24, -0.8, 0.12), (-1.05, -1.16, 0.08), (1.32, 0.1, 0.07), (-1.36, 0.34, 0.07)]
-        c.twinkles(t, lo ? few : many, Tone(210, 255, 240), e)
+        c.twinkles(t, lo ? few : many, c.ink(Tone(210, 255, 240), Tone(30, 170, 130)), e)
         c.save()
         c.rotate(-0.13 + 0.04 * sin(t * 0.5))
         let py = 0.72
         let r = 0.68 * back(a / 0.6)
         c.add()
-        c.dot(0, 0.1, 1.5, Tone(40, 220, 160), 0.3 * e)
-        c.dot(0, -0.5, 1.2, Tone(130, 70, 240), 0.26 * e)
-        let inner = c.resolve(green), outer = c.resolve(violet)
+        c.dot(0, 0.1, 1.5, c.ink(Tone(40, 220, 160), Tone(70, 214, 160)), 0.3 * e)
+        c.dot(0, -0.5, 1.2, c.ink(Tone(130, 70, 240), Tone(160, 130, 250)), c.ink(0.26, 0.2) * e)
+        let inner = c.resolve(c.day ? greenDay : green), outer = c.resolve(c.day ? violetDay : violet)
         crown(c, t, a, outer, front: false, rx: 0.66, ry: 0.2, y0: 0.34, height: 1.25, k: 2, width: 0.12)
         crown(c, t, a, inner, front: false, rx: 0.5, ry: 0.14, y0: 0.3, height: 1.45, k: 1, width: 0.1)
         c.over()
         if r > 0.01 {
             c.begin()
             c.circle(0, py, r)
-            c.fill(c.radial(-0.12, py - r * 0.75, 0.05, r * 1.7, [(0, hex(0x2F8F86)), (0.35, hex(0x14504F)), (0.75, hex(0x0A2A38)), (1, hex(0x071526))]))
+            let ground: [UInt32] = c.ink([0x2F8F86, 0x14504F, 0x0A2A38, 0x071526], [0x6FE0C0, 0x22A58E, 0x0F6F78, 0x0B4A62])
+            c.fill(c.radial(-0.12, py - r * 0.75, 0.05, r * 1.7, [(0, hex(ground[0])), (0.35, hex(ground[1])), (0.75, hex(ground[2])), (1, hex(ground[3]))]))
             c.save()
             c.clip()
             for n in 0..<6 { // Continents turning past.
@@ -715,7 +742,7 @@ enum StreakArt {
                 let squash = sin(u * Double.pi)
                 let x = -cos(u * Double.pi) * r
                 let y = py + (hash(i, 2) - 0.4) * r * 1.1
-                let land = Tone(120, 240, 200).a(0.16 * squash)
+                let land = c.ink(Tone(120, 240, 200), Tone(214, 255, 226)).a(c.ink(0.16, 0.34) * squash)
                 c.begin()
                 c.ellipse(x, y, 0.2 * squash * (0.6 + hash(i, 3)), 0.09 + 0.08 * hash(i, 4), turn: 0.3)
                 c.fill(land)
@@ -778,10 +805,12 @@ enum StreakArt {
         c.save()
         if hit > 0 { c.translate(sin(t * 71) * 0.05 * hit, cos(t * 83) * 0.05 * hit) }
         c.add()
-        c.dot(0, 0, 1.5, Tone(255, 120, 40), (started ? 0.38 : 0.1) * (1 - 0.65 * charge) + hit * 0.7)
-        c.dot(0, 0, 1.55, Tone(255, 60, 140), 0.2 * fade)
+        c.dot(0, 0, 1.5, c.ink(Tone(255, 120, 40), Tone(255, 170, 60)), (started ? 0.38 : 0.1) * (1 - 0.65 * charge) + hit * c.ink(0.7, 0.4))
+        c.dot(0, 0, 1.55, c.ink(Tone(255, 60, 140), Tone(255, 110, 150)), 0.2 * fade)
         // Rays.
         let rays = lo ? 12 : 22
+        let ray: [Stop] = c.ink([(0, Tone(255, 250, 225).a(0.95)), (0.4, Tone(255, 190, 80).a(0.6)), (1, Tone(255, 90, 60).a(0))],
+                                [(0, Tone(255, 214, 90).a(1)), (0.4, Tone(255, 160, 30).a(0.9)), (1, Tone(240, 80, 30).a(0))])
         let reach = (1 - 0.72 * charge) * (started ? 1 : charge * 0.5)
         for n in 0..<rays {
             let i = Double(n)
@@ -796,7 +825,7 @@ enum StreakArt {
             c.line(dx * l, dy * l)
             c.line(dy * w, -dx * w)
             c.close()
-            c.fill(c.linear(0, 0, dx * l, dy * l, [(0, Tone(255, 250, 225).a(0.95)), (0.4, Tone(255, 190, 80).a(0.6)), (1, Tone(255, 90, 60).a(0))]))
+            c.fill(c.linear(0, 0, dx * l, dy * l, ray))
         }
         // Light falling in before the blast.
         if charge > 0 {
@@ -809,18 +838,19 @@ enum StreakArt {
                 c.begin()
                 c.move(cos(b) * r, sin(b) * r)
                 c.line(cos(b) * (r + l), sin(b) * (r + l))
-                c.stroke(Tone(170, 210, 255).a(k * charge), max(0.018, c.px))
+                c.stroke(c.ink(Tone(170, 210, 255), Tone(46, 116, 226)).a(k * charge), max(0.018, c.px))
             }
         }
         if boom > 0 { shell(c, t, p: p, cycle: cycle, fade: fade) }
         let waiting = mix(started ? 0.34 : 0.05, 0.13, charge) + 0.03 * sin(t * 30) * charge
         let core = boom < 0 ? waiting : 0.2 + 0.22 * hit + 0.02 * sin(t * 4)
-        c.dot(0, 0, core * 3.1, boom < 0 ? Tone(170, 205, 255) : Tone(255, 190, 90), 0.95)
+        let halo = boom < 0 ? c.ink(Tone(170, 205, 255), Tone(255, 120, 30)) : c.ink(Tone(255, 190, 90), Tone(255, 150, 20))
+        c.dot(0, 0, core * 3.1, halo, 0.95)
         c.dot(0, 0, core * 1.7, white, 1)
         c.dot(0, 0, core * 1.1, white, 1)
         c.star(0, 0, core * (3.3 + hit * 0.8), 0.035, white.a(0.9))
         c.star(0, 0, core * 1.7, 0.05, turn: Double.pi / 4, white.a(0.9))
-        if hit > 0 { c.dot(0, 0, 1.55, Tone(255, 250, 235), hit * 1.2) }
+        if hit > 0 { c.dot(0, 0, 1.55, c.ink(Tone(255, 250, 235), Tone(255, 226, 120)), hit * c.ink(1.2, 0.9)) }
         c.over()
         c.restore()
     }
@@ -837,7 +867,7 @@ enum StreakArt {
             return 1 + 0.2 * (0.35 + p) * (two + three + five) + fine
         }
         let gas = lo ? 14 : 30
-        let warm = [Tone(255, 70, 70), Tone(255, 130, 40), Tone(255, 60, 140)]
+        let warm = [Tone(255, 70, 70), c.ink(Tone(255, 130, 40), Tone(255, 140, 30)), Tone(255, 60, 140)]
         for n in 0..<gas {
             let i = Double(n)
             let b = i / Double(gas) * tau + hash(i, 3) * 0.2
@@ -858,9 +888,11 @@ enum StreakArt {
             c.line(cos(b) * (d - l), sin(b) * (d - l))
             c.line(cos(b - w) * waist, sin(b - w) * waist)
             c.close()
-            c.fill((n % 3 > 0 ? Tone(255, 176, 84) : Tone(255, 226, 170)).a(fade * 0.75))
+            let finger = n % 3 > 0 ? c.ink(Tone(255, 176, 84), Tone(240, 96, 24)) : c.ink(Tone(255, 226, 170), Tone(255, 190, 60))
+            c.fill(finger.a(fade * c.ink(0.75, 0.85)))
         }
-        let filaments: [(Double, Tone, Double, Double)] = [(0.93, Tone(255, 96, 84), 0.05, 1), (1, Tone(255, 190, 96), 0.032, 1), (1.05, Tone(255, 240, 200), 0.018, 2)]
+        let threads = c.ink([Tone(255, 96, 84), Tone(255, 190, 96), Tone(255, 240, 200)], [Tone(230, 50, 60), Tone(248, 130, 20), Tone(255, 186, 50)])
+        let filaments: [(Double, Tone, Double, Double)] = [(0.93, threads[0], 0.05, 1), (1, threads[1], 0.032, 1), (1.05, threads[2], 0.018, 2)]
         for (m, tone, w, k) in filaments {
             c.begin()
             for i in 0..<90 {
@@ -874,11 +906,11 @@ enum StreakArt {
         let front = 0.3 + out(pow(p, 0.5)) * 1.16
         c.begin()
         c.circle(0, 0, front)
-        c.stroke(Tone(110, 190, 255).a(0.9 * ease(0.62, 0.1, p)), max(0.05 * (1 - p), c.px))
+        c.stroke(c.ink(Tone(110, 190, 255), Tone(50, 140, 246)).a(0.9 * ease(0.62, 0.1, p)), max(0.05 * (1 - p), c.px))
         c.begin()
         c.ellipse(0, 0, min(1.5, front * 1.05), front * 0.28, turn: -0.38)
-        c.stroke(Tone(255, 246, 220).a(ease(0.9, 0.15, p)), max(0.045 * (1 - p * 0.7), c.px))
-        let debris = [Tone(255, 226, 150), Tone(255, 130, 90), Tone(190, 220, 255)]
+        c.stroke(c.ink(Tone(255, 246, 220), Tone(250, 150, 30)).a(ease(0.9, 0.15, p)), max(0.045 * (1 - p * 0.7), c.px))
+        let debris = c.ink([Tone(255, 226, 150), Tone(255, 130, 90), Tone(190, 220, 255)], [Tone(246, 150, 20), Tone(232, 70, 40), Tone(60, 130, 236)])
         for n in 0..<(lo ? 14 : 40) {
             let id = Double(n) + cycle * 53
             let b = hash(id, 1) * tau
@@ -890,21 +922,23 @@ enum StreakArt {
             c.move(cos(b) * d, sin(b) * d)
             c.line(cos(b) * (d - l), sin(b) * (d - l))
             c.stroke(debris[n % 3].a(f * 0.8), max(0.022, c.px))
-            c.dot(cos(b) * d, sin(b) * d, max(0.06, c.px * 2), Tone(255, 240, 205), f)
+            c.dot(cos(b) * d, sin(b) * d, max(0.06, c.px * 2), c.ink(Tone(255, 240, 205), Tone(240, 100, 20)), f)
         }
     }
 
     // MARK: 365 days. Orbit's own planet and one bright ring, set with a light for each of the seven milestones before it.
 
     private static let lights = [Tone(255, 255, 255), Tone(255, 112, 52), Tone(96, 140, 255), Tone(84, 226, 255), Tone(255, 96, 204), Tone(72, 240, 156), Tone(255, 196, 72)]
+    private static let dayLights = [Tone(255, 255, 255), Tone(250, 86, 30), Tone(60, 108, 240), Tone(20, 180, 226), Tone(236, 56, 176), Tone(16, 190, 110), Tone(250, 170, 20)]
     private static let tilt = -0.34, flat = 0.27, ringEdge = 1.4, ringMiddle = 1.2
 
     private static func fullOrbit(_ c: Pen, _ t: Double, _ a: Double) {
         let e = back(a / 0.8)
         let drawn = ease(0.45, 1.7, a) * tau
         c.add()
-        c.dot(0, 0, 1.5, Tone(112, 86, 245), (0.55 + 0.08 * sin(t * 1.1)) * min(1, e))
-        c.dot(0, 0, 1.1, Tone(170, 140, 255), 0.3 * min(1, e))
+        let aura = (0.55 + 0.08 * sin(t * 1.1)) * min(1, e) * c.ink(1, 0.8)
+        c.dot(0, 0, 1.5, c.ink(Tone(112, 86, 245), Tone(150, 128, 250)), aura)
+        if !c.day { c.dot(0, 0, 1.1, Tone(170, 140, 255), 0.3 * min(1, e)) }
         c.over()
         c.save()
         c.rotate(tilt)
@@ -922,7 +956,7 @@ enum StreakArt {
             c.dot(0, 0, 1.5, Tone(190, 170, 255), 0.5 * (1 - w))
             c.begin()
             c.circle(0, 0, mix(0.72, 1.5, out(w)))
-            c.stroke(Tone(214, 200, 255).a(0.8 * (1 - w)), max(0.06 * (1 - w), c.px))
+            c.stroke(c.ink(Tone(214, 200, 255), Tone(110, 80, 236)).a(0.8 * (1 - w)), max(0.06 * (1 - w), c.px))
             c.over()
         }
     }
@@ -933,7 +967,9 @@ enum StreakArt {
         let h0 = front ? 0 : Double.pi
         let y = ringEdge * flat
         func sheen(_ l: Double) -> GraphicsContext.Shading { // Dim far side, bright near side.
-            c.linear(0.04, -y, -0.04, y, [(0, Tone(92, 70, 196).a(l * 0.6)), (0.5, Tone(150, 128, 246).a(l * 0.85)), (1, Tone(226, 216, 255).a(l))])
+            let night: [Stop] = [(0, Tone(92, 70, 196).a(l * 0.6)), (0.5, Tone(150, 128, 246).a(l * 0.85)), (1, Tone(226, 216, 255).a(l))]
+            let day: [Stop] = [(0, Tone(150, 130, 236).a(l * 0.7)), (0.5, Tone(120, 96, 232).a(l * 0.9)), (1, Tone(98, 70, 220).a(l))]
+            return c.linear(0.04, -y, -0.04, y, c.ink(night, day))
         }
         // The ring draws itself on when it unlocks.
         for s0 in drawn >= tau ? [0] : [from, from + tau, from - tau] {
@@ -948,12 +984,13 @@ enum StreakArt {
             }
             c.begin()
             c.arc(0, 0, ringEdge, y, b0, b1)
-            c.stroke(c.linear(0, -y, 0, y, [(0, Tone(238, 232, 255).a(0.4)), (1, Tone(246, 242, 255).a(0.95))]), max(0.014, c.px * 0.8))
+            let rim: [Stop] = c.ink([(0, Tone(238, 232, 255).a(0.4)), (1, Tone(246, 242, 255).a(0.95))], [(0, Tone(110, 86, 220).a(0.5)), (1, Tone(60, 34, 170).a(0.9))])
+            c.stroke(c.linear(0, -y, 0, y, rim), max(0.014, c.px * 0.8))
         }
     }
 
     private static func ringLights(_ c: Pen, _ t: Double, _ a: Double, front: Bool) {
-        for (n, tone) in lights.enumerated() {
+        for (n, tone) in c.ink(lights, dayLights).enumerated() {
             let i = Double(n)
             let f = i / 7 * tau + t * 0.32
             let z = sin(f)
@@ -964,7 +1001,7 @@ enum StreakArt {
             let x = cos(f) * ringMiddle, y = z * ringMiddle * flat
             let r = 0.088 * (1 + 0.22 * z) * pop * (c.small ? 1.25 : 1)
             c.add()
-            c.dot(x, y, r * 2.8, tone, front ? 0.75 : 0.45)
+            c.dot(x, y, r * 2.8, c.day && n == 0 ? Tone(110, 84, 236) : tone, front ? 0.75 : 0.45)
             c.over()
             c.begin()
             c.circle(x, y, r)
@@ -1030,15 +1067,17 @@ struct StreakIcon: View {
     var play: Int = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @State private var born: Date?
     @State private var appeared = Date()
 
     var body: some View {
         let still = StreakArt.still(icon)
+        let day = scheme == .light
         Group {
             if locked || !moving || reduceMotion {
                 Canvas { context, box in
-                    StreakArt.paint(context, box, icon: icon, t: still, a: StreakArt.settled(icon))
+                    StreakArt.paint(context, box, icon: icon, t: still, a: StreakArt.settled(icon), day: day)
                 }
             } else {
                 TimelineView(.animation(minimumInterval: size >= 100 ? 1.0 / 60.0 : 1.0 / 30.0)) { timeline in
@@ -1047,7 +1086,7 @@ struct StreakIcon: View {
                     let clock = now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 86_400)
                     let age = born.map { now.timeIntervalSince($0) } ?? StreakArt.settled(icon) + now.timeIntervalSince(appeared)
                     Canvas { context, box in
-                        StreakArt.paint(context, box, icon: icon, t: still + clock, a: age)
+                        StreakArt.paint(context, box, icon: icon, t: still + clock, a: age, day: day)
                     }
                 }
             }
@@ -1059,52 +1098,13 @@ struct StreakIcon: View {
                            center: .center, startRadius: 0, endRadius: size / 2)
         )
         .saturation(locked ? 0 : 1)
-        .colorMultiply(locked ? Color(white: 0.62) : .white)
-        .opacity(locked ? 0.62 : 1)
+        .contrast(locked && day ? 0.55 : 1)
+        .brightness(locked && day ? 0.14 : 0)
+        .colorMultiply(locked && !day ? Color(white: 0.62) : .white)
+        .opacity(locked ? (day ? 0.5 : 0.62) : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { if play > 0 { born = Date() } }
         .onChange(of: play) { value in born = value > 0 ? Date() : nil }
-    }
-}
-
-/// A milestone's icon on Progress. The icons are lights in a night sky, so on a light page each brings its own round bit of that sky.
-struct MilestoneIcon: View {
-    let icon: Int
-    var size: CGFloat
-    var locked: Bool
-    var moving: Bool
-    var play: Int
-
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        if scheme == .light {
-            ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: sky, center: UnitPoint(x: 0.5, y: 0.24), startRadius: 0, endRadius: size * 0.6))
-                    .overlay(Circle().strokeBorder(locked ? Color(hex: 0xE6E3E9) : Color.white.opacity(0.14), lineWidth: 1))
-                    .shadow(color: locked ? Theme.lift : StreakArt.night(icon).opacity(0.32), radius: locked ? 5 : 9, x: 0, y: locked ? 2 : 5)
-                    .frame(width: size * 0.84, height: size * 0.84)
-                if locked {
-                    StreakIcon(icon: icon, size: size * 0.78, moving: false)
-                        .saturation(0)
-                        .colorInvert()
-                        .contrast(0.7)
-                        .opacity(0.4)
-                } else {
-                    StreakIcon(icon: icon, size: size * 0.78, moving: moving, play: play)
-                }
-            }
-            .frame(width: size, height: size)
-        } else {
-            StreakIcon(icon: icon, size: size, locked: locked, moving: moving, play: play)
-        }
-    }
-
-    private var sky: [Color] {
-        if locked { return [Color.white, Color(hex: 0xEFEDF1)] }
-        let night = StreakArt.night(icon)
-        return [night.mixed(with: .white, amount: 0.18), night.mixed(with: .black, amount: 0.24), night.mixed(with: Color(hex: 0x06050A), amount: 0.6)]
     }
 }

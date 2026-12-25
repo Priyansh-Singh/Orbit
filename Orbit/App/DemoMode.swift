@@ -15,7 +15,7 @@ enum Demo {
 
     static var mainTab: MainTab {
         switch name {
-        case "lists", "lists-add", "lists-item": return .lists
+        case "lists", "lists-add", "lists-item", "lists-done": return .lists
         case "focus", "focus-running", "focus-paused", "focus-plain", "focus-steps": return .focus
         default: return name.hasPrefix("progress") ? .progress : .day
         }
@@ -117,6 +117,7 @@ enum Demo {
             default: break
             }
         }
+        if name == "day-done", let rent = d.tasks.last { todayStatus[rent.id.uuidString] = .done }
         d.status[todayKey] = todayStatus
         d.subtaskDone[todayKey + "|" + dentist.id.uuidString] = [dentist.subtasks[0].id.uuidString]
 
@@ -141,6 +142,15 @@ enum Demo {
             TodoItem(title: "Water the plants", emoji: "🪴", priority: .none, done: true, doneAt: now),
             TodoItem(title: "Back up phone", emoji: "📱", priority: .none),
         ]
+        if name == "lists-done" {
+            todo.items = [
+                TodoItem(title: "Book dentist", emoji: "🦷", priority: .high),
+                TodoItem(title: "Water the plants", emoji: "🪴", done: true, doneAt: now),
+                TodoItem(title: "Finish slides", emoji: "📊", priority: .high, done: true, doneAt: now.addingTimeInterval(-60)),
+                TodoItem(title: "Reply to Jess", emoji: "💬", priority: .medium, done: true, doneAt: Day.add(-1, to: now)),
+                TodoItem(title: "Renew passport", emoji: "🛂", priority: .low, done: true, doneAt: Day.add(-3, to: now)),
+            ]
+        }
         var groceries = TodoList(name: "Groceries", emoji: "🛒", templateId: "groceries")
         groceries.items = [
             TodoItem(title: "Oat milk", emoji: "🥛"),
