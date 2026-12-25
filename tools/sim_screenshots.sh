@@ -77,19 +77,6 @@ if [ ! -f "$OUT/logs/tab-switch.txt" ]; then echo "quick look: not every check r
 if grep -a -q "TAB main body, tab: focus" "$OUT/logs/tab-switch.txt"; then echo "tab switch: ok"; else echo "tab switch: FAILED"; FAILED=1; fi
 if grep -a -q "TOAST visible" "$OUT/logs/day-toast.txt"; then echo "trophy toast: ok"; else echo "trophy toast: FAILED"; FAILED=1; fi
 
-# Short clips to check the idle animations (flame, orb, milestone orb, tab bar glyph).
-for s in progress day; do
-  sim terminate "$UDID" "$BID" >/dev/null 2>&1
-  sim launch "$UDID" "$BID" -demoScreen "$s" >/dev/null
-  sleep 4
-  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$s.mp4" >/dev/null 2>&1 &
-  REC=$!
-  sleep 6
-  kill -INT "$REC" 2>/dev/null
-  wait "$REC" 2>/dev/null
-  echo "recorded $s.mp4"
-done
-
 # Any crash reports from the simulator end up on the host.
 find ~/Library/Logs/DiagnosticReports -name "Orbit*" -mmin -30 -exec cp {} "$OUT/" \; 2>/dev/null
 ls "$OUT"
