@@ -1,0 +1,18 @@
+TAB main body, tab: day
+TOAST layer built, toast: none
+TOAST main view appeared, pending: Ember
+TAB main body, tab: day
+TOAST layer built, toast: none
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+TAB main body, tab: day
+TOAST layer built, toast: none
+TAB main body, tab: day
+TOAST layer built, toast: none
+TOAST showing Ember
+TAB main body, tab: day
+TOAST layer built, toast: none
+TAB main body, tab: day
+TOAST layer built, toast: Ember
+TOAST body built
+TOAST visible
+com.orbitplanner.app: 17946

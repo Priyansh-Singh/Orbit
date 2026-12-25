@@ -1,0 +1,382 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Orbit.xcodeproj -scheme Orbit -configuration Debug -sdk iphonesimulator -destination id=5C93EBEC-7E39-449D-9332-247DC56EA30E -derivedDataPath build-sim
+
+Build settings from command line:
+    SDKROOT = iphonesimulator26.2
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:5C93EBEC-7E39-449D-9332-247DC56EA30E, OS:26.2, name:iPhone 16e }
+{ platform:iOS Simulator, arch:x86_64, id:5C93EBEC-7E39-449D-9332-247DC56EA30E, OS:26.2, name:iPhone 16e }
+2026-12-25 06:47:16.457351+0000 OrbitTouchTests-Runner[44696:124498] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-25 06:47:29.451.
+Test Suite 'OrbitTouchTests.xctest' started at 2026-12-25 06:47:29.451.
+Test Suite 'TouchTests' started at 2026-12-25 06:47:29.452.
+Test Case '-[OrbitTouchTests.TouchTests testBrainDumpButton]' started.
+    t =     0.00s Start Test at 2026-12-25 06:47:29.453
+    t =     1.02s Set Up
+    t =     1.02s Open com.orbitplanner.app
+    t =     1.02s     Launch com.orbitplanner.app
+    t =    19.23s         Setting up automation session
+    t =    22.85s         Wait for com.orbitplanner.app to idle
+    t =    26.48s Waiting 30.0s for TabBar (First Match) to exist
+    t =    27.53s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =    27.53s         Checking existence of `TabBar (First Match)`
+    t =    27.65s Tap "Brain dump" Button
+    t =    27.65s     Wait for com.orbitplanner.app to idle
+    t =    27.69s     Find the "Brain dump" Button
+    t =    27.96s     Check for interrupting elements affecting "Brain dump" Button
+    t =    28.13s     Synthesize event
+    t =    28.61s     Wait for com.orbitplanner.app to idle
+    t =    32.20s Find the TabBar (First Match)
+    t =    32.58s Terminate com.orbitplanner.app:45559
+    t =    33.61s Tear Down
+Test Case '-[OrbitTouchTests.TouchTests testBrainDumpButton]' passed (35.225 seconds).
+Test Case '-[OrbitTouchTests.TouchTests testDone]' started.
+    t =     0.00s Start Test at 2026-12-25 06:48:04.679
+    t =     0.08s Set Up
+    t =     0.08s Open com.orbitplanner.app
+    t =     0.09s     Launch com.orbitplanner.app
+    t =     1.97s         Setting up automation session
+    t =     3.98s         Wait for com.orbitplanner.app to idle
+    t =     6.92s Waiting 30.0s for TabBar (First Match) to exist
+    t =     7.97s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =     7.97s         Checking existence of `TabBar (First Match)`
+    t =     8.47s Waiting 10.0s for "Pay rent" StaticText to exist
+    t =     9.52s     Checking `Expect predicate `existsNoRetry == 1` for object "Pay rent" StaticText`
+    t =     9.52s         Checking existence of `"Pay rent" StaticText`
+    t =     9.83s Find the "Pay rent" StaticText
+    t =     9.96s Find the Window (First Match)
+    t =    10.01s Find the "Pay rent" StaticText
+    t =    10.22s Tap Window (First Match)[0.00, 0.00] -> (346.0, 570.1)
+    t =    10.22s     Wait for com.orbitplanner.app to idle
+    t =    10.23s     Find the Window (First Match)
+    t =    10.30s     Check for interrupting elements affecting Window
+    t =    10.45s     Synthesize event
+    t =    10.45s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    10.56s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    10.63s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    10.99s     Wait for com.orbitplanner.app to idle
+    t =    11.18s Waiting 8.0s for Button (First Match) to exist
+    t =    12.25s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    12.26s         Checking existence of `Button (First Match)`
+    t =    13.14s         Capturing element debug description
+    t =    13.24s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    13.24s         Checking existence of `Button (First Match)`
+    t =    15.02s Find the "Pay rent" StaticText
+    t =    15.20s Find the "Pay rent" StaticText
+    t =    15.37s Swipe up Target Application 'com.orbitplanner.app'
+    t =    15.37s     Wait for com.orbitplanner.app to idle
+    t =    15.38s     Find the Target Application 'com.orbitplanner.app'
+    t =    15.46s     Check for interrupting elements affecting "Orbit" Application
+    t =    15.57s     Synthesize event
+    t =    16.07s     Wait for com.orbitplanner.app to idle
+    t =    18.11s Find the "Pay rent" StaticText
+    t =    18.42s Find the "Pay rent" StaticText
+    t =    18.61s Find the TabBar (First Match)
+    t =    18.69s Find the "Pay rent" StaticText
+    t =    18.89s Find the "Pay rent" StaticText
+    t =    19.01s Find the TabBar (First Match)
+    t =    19.05s Find the "Pay rent" StaticText
+    t =    19.25s Find the "Pay rent" StaticText
+    t =    19.39s Find the TabBar (First Match)
+    t =    20.79s Find the Window (First Match)
+    t =    20.80s Find the "Pay rent" StaticText
+    t =    20.94s Tap Window (First Match)[0.00, 0.00] -> (346.0, 725.3)
+    t =    20.94s     Wait for com.orbitplanner.app to idle
+    t =    20.95s     Find the Window (First Match)
+    t =    20.97s     Check for interrupting elements affecting Window
+    t =    21.09s     Synthesize event
+    t =    21.10s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    21.12s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    21.15s         Find the Window at {{0.0, 0.0}, {390.0, 844.0}}
+    t =    21.45s     Wait for com.orbitplanner.app to idle
+    t =    23.46s Waiting 5.0s for Button (First Match) to exist
+    t =    24.50s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    24.50s         Checking existence of `Button (First Match)`
+    t =    24.90s Tear Down
+Test Case '-[OrbitTouchTests.TouchTests testDone]' passed (25.159 seconds).
+Test Case '-[OrbitTouchTests.TouchTests testSettingsIsAPage]' started.
+    t =     0.00s Start Test at 2026-12-25 06:48:29.838
+    t =     0.04s Set Up
+    t =     0.04s Open com.orbitplanner.app
+    t =     0.04s     Launch com.orbitplanner.app
+    t =     0.04s         Terminate com.orbitplanner.app:46219
+    t =     1.88s         Setting up automation session
+    t =     4.16s         Wait for com.orbitplanner.app to idle
+    t =     7.08s Waiting 30.0s for TabBar (First Match) to exist
+    t =     8.11s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =     8.11s         Checking existence of `TabBar (First Match)`
+    t =     8.28s Tap "Settings" Button
+    t =     8.28s     Wait for com.orbitplanner.app to idle
+    t =     8.34s     Find the "Settings" Button
+    t =     8.80s     Check for interrupting elements affecting "gearshape" Button
+    t =     8.99s     Synthesize event
+    t =     9.39s     Wait for com.orbitplanner.app to idle
+    t =    11.36s Waiting 5.0s for "Settings" StaticText to exist
+    t =    12.40s     Checking `Expect predicate `existsNoRetry == 1` for object "Settings" StaticText`
+    t =    12.40s         Checking existence of `"Settings" StaticText`
+    t =    13.86s Find the TabBar (First Match)
+    t =    13.91s Tap "Dark" Button
+    t =    13.91s     Wait for com.orbitplanner.app to idle
+    t =    13.92s     Find the "Dark" Button
+    t =    14.00s     Check for interrupting elements affecting "Dark" Button
+    t =    14.10s     Synthesize event
+    t =    14.42s     Wait for com.orbitplanner.app to idle
+    t =    16.88s Tap "Lexend" Button
+    t =    16.88s     Wait for com.orbitplanner.app to idle
+    t =    16.89s     Find the "Lexend" Button
+    t =    17.00s     Check for interrupting elements affecting "Lexend" Button
+    t =    17.09s     Synthesize event
+    t =    17.41s     Wait for com.orbitplanner.app to idle
+    t =    21.14s Checking existence of `"Settings" StaticText`
+    t =    21.29s Tap "Light" Button
+    t =    21.29s     Wait for com.orbitplanner.app to idle
+    t =    21.30s     Find the "Light" Button
+    t =    21.44s     Check for interrupting elements affecting "Light" Button
+    t =    21.57s     Synthesize event
+    t =    21.89s     Wait for com.orbitplanner.app to idle
+    t =    22.92s Tap Button (First Match)
+    t =    22.92s     Wait for com.orbitplanner.app to idle
+    t =    23.12s     Find the Button (First Match)
+    t =    23.53s     Check for interrupting elements affecting "BackButton" Button
+    t =    23.66s     Synthesize event
+    t =    24.00s     Wait for com.orbitplanner.app to idle
+    t =    26.11s Checking existence of `"Mood and Daily Reflection" StaticText`
+    t =    26.51s Tap "Settings" Button
+    t =    26.51s     Wait for com.orbitplanner.app to idle
+    t =    26.55s     Find the "Settings" Button
+    t =    26.74s     Check for interrupting elements affecting "gearshape" Button
+    t =    27.04s     Synthesize event
+    t =    27.47s     Wait for com.orbitplanner.app to idle
+    t =    30.01s Open com.orbitplanner.app with URL orbitplanner://add
+    t =    30.01s     Launch com.orbitplanner.app
+    t =    33.24s         Setting up automation session
+    t =    36.21s         Wait for com.orbitplanner.app to idle
+    t =    45.32s Waiting 5.0s for Keyboard (First Match) to exist
+    t =    46.38s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    46.38s         Checking existence of `Keyboard (First Match)`
+    t =    46.46s Tear Down
+Test Case '-[OrbitTouchTests.TouchTests testSettingsIsAPage]' passed (46.844 seconds).
+Test Case '-[OrbitTouchTests.TouchTests testTabs]' started.
+    t =     0.00s Start Test at 2026-12-25 06:49:16.685
+    t =     0.08s Set Up
+    t =     0.08s Open com.orbitplanner.app
+    t =     0.09s     Launch com.orbitplanner.app
+    t =     0.09s         Terminate com.orbitplanner.app:48084
+    t =     3.00s         Setting up automation session
+    t =     4.72s         Wait for com.orbitplanner.app to idle
+    t =     7.23s Waiting 30.0s for TabBar (First Match) to exist
+    t =     8.28s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =     8.28s         Checking existence of `TabBar (First Match)`
+    t =     8.35s Requesting snapshot of accessibility hierarchy for app with pid 48629
+    t =     8.91s Requesting snapshot of accessibility hierarchy for app with pid 48629
+    t =     9.09s Requesting snapshot of accessibility hierarchy for app with pid 48629
+    t =     9.24s Find: Descendants matching type TabBar
+    t =     9.25s Requesting snapshot of accessibility hierarchy for app with pid 48629
+BAR Attributes: TabBar, 0x10797f1f0, {{0.0, 761.0}, {390.0, 83.0}}, label: 'Tab Bar'
+Element subtree:
+ →TabBar, 0x10797f1f0, {{0.0, 761.0}, {390.0, 83.0}}, label: 'Tab Bar'
+    Other, 0x10797f310, {{21.0, 761.0}, {278.0, 62.0}}
+      Other, 0x10797f430, {{21.0, 761.0}, {74.0, 54.0}}
+      Other, 0x10797f550, {{21.0, 761.0}, {278.0, 62.0}}
+        Button, 0x10797f670, {{25.0, 765.0}, {74.0, 54.0}}, label: 'To-do lists'
+        Button, 0x10797f790, {{90.3, 765.0}, {74.0, 54.0}}, label: 'Plan', Selected
+        Button, 0x10797f8b0, {{155.7, 765.0}, {74.0, 54.0}}, label: 'Focus'
+        Button, 0x10797f9d0, {{221.0, 765.0}, {74.0, 54.0}}, label: 'Progress'
+      Other, 0x10797faf0, {{90.3, 765.0}, {74.0, 54.0}}
+        Other, 0x10797fc10, {{90.3, 765.0}, {74.0, 54.0}}
+          Other, 0x10797fd30, {{90.3, 765.0}, {74.0, 54.0}}
+          Other, 0x10797fe50, {{90.3, 765.0}, {74.0, 54.0}}
+            Other, 0x10797ff70, {{90.3, 765.0}, {74.0, 54.0}}
+              Other, 0x107980090, {{90.3, 765.0}, {74.0, 54.0}}
+                Other, 0x1079801b0, {{90.3, 765.0}, {74.0, 54.0}}
+              Other, 0x1079802d0, {{90.3, 765.0}, {74.0, 54.0}}
+            Other, 0x1079803f0, {{90.3, 765.0}, {74.0, 54.0}}
+    Other, 0x107980750, {{307.0, 761.0}, {62.0, 62.0}}
+      Other, 0x107980870, {{307.0, 761.0}, {62.0, 62.0}}
+        Other, 0x107980990, {{307.0, 761.0}, {62.0, 62.0}}
+          Button, 0x107980ab0, {{307.0, 761.0}, {62.0, 62.0}}, label: 'Brain dump'
+Path to element:
+ →Application, 0x10780c2a0, pid: 48629, label: 'Orbit'
+  ↳Window (Main), 0x1078650d0, {{0.0, 0.0}, {390.0, 844.0}}
+   ↳Other, 0x107872650, {{0.0, 0.0}, {390.0, 844.0}}
+    ↳Other, 0x107872770, {{0.0, 0.0}, {390.0, 844.0}}
+     ↳Other, 0x1078e1c90, {{0.0, 0.0}, {390.0, 844.0}}
+      ↳Other, 0x1078e1db0, {{0.0, 0.0}, {390.0, 844.0}}
+       ↳Other, 0x107872a50, {{0.0, 0.0}, {390.0, 844.0}}
+        ↳Other, 0x10797efb0, {{0.0, 761.0}, {390.0, 83.0}}
+         ↳Other, 0x10797f0d0, {{0.0, 0.0}, {390.0, 844.0}}
+          ↳TabBar, 0x10797f1f0, {{0.0, 761.0}, {390.0, 83.0}}, label: 'Tab Bar'
+Query chain:
+ →Find: Target Application 'com.orbitplanner.app'
+  Output: {
+    Application, 0x1078fa050, pid: 48629, label: 'Orbit'
+  }
+  ↪︎Find: Descendants matching type TabBar
+    Output: {
+      TabBar, 0x1078fcb30, {{0.0, 761.0}, {390.0, 83.0}}, label: 'Tab Bar'
+    }
+    ↪︎Find: First Match
+      Output: {
+        TabBar, 0x10799e0f0, {{0.0, 761.0}, {390.0, 83.0}}, label: 'Tab Bar'
+      }
+
+    t =     9.47s Checking existence of `"To-do lists" Button`
+    t =     9.60s Tap "To-do lists" Button
+    t =     9.60s     Wait for com.orbitplanner.app to idle
+    t =     9.63s     Find the "To-do lists" Button
+    t =     9.76s     Check for interrupting elements affecting "To-do lists" Button
+    t =    10.01s     Synthesize event
+    t =    10.36s     Wait for com.orbitplanner.app to idle
+    t =    13.43s Checking existence of `"Focus" Button`
+    t =    13.64s Tap "Focus" Button
+    t =    13.64s     Wait for com.orbitplanner.app to idle
+    t =    13.64s     Find the "Focus" Button
+    t =    13.82s     Check for interrupting elements affecting "Focus" Button
+    t =    14.04s     Synthesize event
+    t =    14.39s     Wait for com.orbitplanner.app to idle
+    t =    17.45s Checking existence of `"Progress" Button`
+    t =    17.52s Tap "Progress" Button
+    t =    17.52s     Wait for com.orbitplanner.app to idle
+    t =    17.52s     Find the "Progress" Button
+    t =    17.59s     Check for interrupting elements affecting "Progress" Button
+    t =    17.67s     Synthesize event
+    t =    18.00s     Wait for com.orbitplanner.app to idle
+    t =    21.62s Checking existence of `"Plan" Button`
+    t =    21.97s Tap "Plan" Button
+    t =    21.97s     Wait for com.orbitplanner.app to idle
+    t =    22.06s     Find the "Plan" Button
+    t =    22.66s     Check for interrupting elements affecting "Plan" Button
+    t =    23.24s     Synthesize event
+    t =    23.77s     Wait for com.orbitplanner.app to idle
+    t =    26.96s Tap "To-do lists" Button
+    t =    26.96s     Wait for com.orbitplanner.app to idle
+    t =    26.96s     Find the "To-do lists" Button
+    t =    27.64s     Check for interrupting elements affecting "To-do lists" Button
+    t =    28.23s     Synthesize event
+    t =    28.61s     Wait for com.orbitplanner.app to idle
+    t =    30.48s Waiting 5.0s for "New list" Button to exist
+    t =    31.50s     Checking `Expect predicate `existsNoRetry == 1` for object "New list" Button`
+    t =    31.50s         Checking existence of `"New list" Button`
+    t =    32.81s Press "To-do lists" Button[0.50, 0.50] for 0.5 seconds, then drag to "Progress" Button[0.50, 0.50] with velocity of 120.00 pixels per second, and then hold for 1.0 seconds 
+    t =    32.81s     Wait for com.orbitplanner.app to idle
+    t =    32.81s     Find the "To-do lists" Button
+    t =    33.04s     Check for interrupting elements affecting "To-do lists" Button
+    t =    33.25s     Synthesize event
+    t =    33.25s         Find the "To-do lists" Button
+    t =    33.55s         Find the "To-do lists" Button
+    t =    33.73s         Find the "Progress" Button
+    t =    34.03s         Find the "Progress" Button
+    t =    34.34s         Find the "To-do lists" Button
+    t =    37.94s     Wait for com.orbitplanner.app to idle
+    t =    39.41s Waiting 5.0s for "Mood and Daily Reflection" StaticText to exist
+    t =    40.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Mood and Daily Reflection" StaticText`
+    t =    40.45s         Checking existence of `"Mood and Daily Reflection" StaticText`
+    t =    44.75s         Capturing element debug description
+    t =    44.76s     Checking existence of `"Mood and Daily Reflection" StaticText`
+    t =    48.44s Open com.orbitplanner.app
+    t =    48.44s     Launch com.orbitplanner.app
+    t =    48.45s         Terminate com.orbitplanner.app:48629
+    t =    51.13s         Setting up automation session
+    t =    52.78s         Wait for com.orbitplanner.app to idle
+    t =    56.06s Waiting 30.0s for TabBar (First Match) to exist
+    t =    57.10s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =    57.10s         Checking existence of `TabBar (First Match)`
+    t =    57.29s Checking existence of `"To-do lists" Button`
+    t =    57.76s Tap "To-do lists" Button
+    t =    57.76s     Wait for com.orbitplanner.app to idle
+    t =    57.77s     Find the "To-do lists" Button
+    t =    58.06s     Check for interrupting elements affecting "To-do lists" Button
+    t =    58.30s     Synthesize event
+    t =    58.72s     Wait for com.orbitplanner.app to idle
+    t =    62.58s Checking existence of `"Focus" Button`
+    t =    63.19s Tap "Focus" Button
+    t =    63.19s     Wait for com.orbitplanner.app to idle
+    t =    63.20s     Find the "Focus" Button
+    t =    63.75s     Check for interrupting elements affecting "Focus" Button
+    t =    64.12s     Synthesize event
+    t =    64.61s     Wait for com.orbitplanner.app to idle
+    t =    67.81s Checking existence of `"Progress" Button`
+    t =    67.96s Tap "Progress" Button
+    t =    67.96s     Wait for com.orbitplanner.app to idle
+    t =    67.99s     Find the "Progress" Button
+    t =    68.06s     Check for interrupting elements affecting "Progress" Button
+    t =    68.13s     Synthesize event
+    t =    68.49s     Wait for com.orbitplanner.app to idle
+    t =    72.49s Checking existence of `"Plan" Button`
+    t =    73.05s Tap "Plan" Button
+    t =    73.05s     Wait for com.orbitplanner.app to idle
+    t =    73.09s     Find the "Plan" Button
+    t =    73.41s     Check for interrupting elements affecting "Plan" Button
+    t =    73.66s     Synthesize event
+    t =    74.03s     Wait for com.orbitplanner.app to idle
+    t =    77.49s Tap "To-do lists" Button
+    t =    77.49s     Wait for com.orbitplanner.app to idle
+    t =    77.50s     Find the "To-do lists" Button
+    t =    77.71s     Check for interrupting elements affecting "To-do lists" Button
+    t =    77.85s     Synthesize event
+    t =    78.19s     Wait for com.orbitplanner.app to idle
+    t =    80.00s Waiting 5.0s for "New list" Button to exist
+    t =    81.03s     Checking `Expect predicate `existsNoRetry == 1` for object "New list" Button`
+    t =    81.03s         Checking existence of `"New list" Button`
+    t =    82.26s Press "To-do lists" Button[0.50, 0.50] for 0.5 seconds, then drag to "Progress" Button[0.50, 0.50] with velocity of 120.00 pixels per second, and then hold for 1.0 seconds 
+    t =    82.26s     Wait for com.orbitplanner.app to idle
+    t =    82.27s     Find the "To-do lists" Button
+    t =    82.67s     Check for interrupting elements affecting "To-do lists" Button
+    t =    83.04s     Synthesize event
+    t =    83.04s         Find the "To-do lists" Button
+    t =    83.57s         Find the "To-do lists" Button
+    t =    84.00s         Find the "Progress" Button
+    t =    84.55s         Find the "Progress" Button
+    t =    84.88s         Find the "To-do lists" Button
+    t =    88.66s     Wait for com.orbitplanner.app to idle
+    t =    89.74s Waiting 5.0s for "Mood and Daily Reflection" StaticText to exist
+    t =    90.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Mood and Daily Reflection" StaticText`
+    t =    90.81s         Checking existence of `"Mood and Daily Reflection" StaticText`
+    t =    92.54s Tear Down
+Test Case '-[OrbitTouchTests.TouchTests testTabs]' passed (93.418 seconds).
+Test Case '-[OrbitTouchTests.TouchTests testTopButtons]' started.
+    t =     0.00s Start Test at 2026-12-25 06:50:50.105
+    t =     0.08s Set Up
+    t =     0.08s Open com.orbitplanner.app
+    t =     0.09s     Launch com.orbitplanner.app
+    t =     0.09s         Terminate com.orbitplanner.app:49414
+    t =     1.76s         Setting up automation session
+    t =     3.94s         Wait for com.orbitplanner.app to idle
+    t =     6.87s Waiting 30.0s for TabBar (First Match) to exist
+    t =     7.88s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =     7.88s         Checking existence of `TabBar (First Match)`
+    t =     7.94s Tap "More" Button
+    t =     7.94s     Wait for com.orbitplanner.app to idle
+    t =     8.03s     Find the "More" Button
+    t =     8.26s     Check for interrupting elements affecting "More" Button
+    t =     8.39s     Synthesize event
+    t =     8.70s     Wait for com.orbitplanner.app to idle
+    t =    11.54s Tap "Daily reflection" Button
+    t =    11.54s     Wait for com.orbitplanner.app to idle
+    t =    11.54s     Find the "Daily reflection" Button
+    t =    11.70s     Check for interrupting elements affecting "face.smiling" Button
+    t =    11.80s     Synthesize event
+    t =    12.13s     Wait for com.orbitplanner.app to idle
+    t =    15.21s Waiting 5.0s for "How are you, really?" StaticText to exist
+    t =    16.26s     Checking `Expect predicate `existsNoRetry == 1` for object "How are you, really?" StaticText`
+    t =    16.26s         Checking existence of `"How are you, really?" StaticText`
+    t =    16.56s Tear Down
+Test Case '-[OrbitTouchTests.TouchTests testTopButtons]' passed (16.813 seconds).
+Test Suite 'TouchTests' passed at 2026-12-25 06:51:06.916.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 217.459 (217.464) seconds
+Test Suite 'OrbitTouchTests.xctest' passed at 2026-12-25 06:51:06.917.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 217.459 (217.466) seconds
+Test Suite 'All tests' passed at 2026-12-25 06:51:06.918.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 217.459 (217.467) seconds
+2026-12-25 06:51:55.584 xcodebuild[44048:122744] [MT] IDETestOperationsObserverDebug: 294.787 elapsed -- Testing started completed.
+2026-12-25 06:51:55.585 xcodebuild[44048:122744] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-25 06:51:55.585 xcodebuild[44048:122744] [MT] IDETestOperationsObserverDebug: 294.787 sec, +294.787 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Orbit/Orbit/build-sim/Logs/Test/Test-Orbit-2026.12.25_06-46-51-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

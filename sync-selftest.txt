@@ -1,0 +1,70 @@
+TAB main body, tab: day
+TOAST layer built, toast: none
+TOAST main view appeared, pending: none
+TAB main body, tab: day
+TOAST layer built, toast: none
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+TAB main body, tab: day
+TOAST layer built, toast: none
+TAB main body, tab: day
+TOAST layer built, toast: none
+SYNCTEST ok   [folder] first device writes its own sync file
+SYNCTEST ok   [folder] Orbit.json is no longer written
+SYNCTEST ok   [folder] first device reports synced
+SYNCTEST ok   [folder] second device finds the first device's data
+SYNCTEST ok   [folder] second device gets every task
+SYNCTEST ok   [folder] restoring skips onboarding
+SYNCTEST ok   [folder] second device gets the name
+SYNCTEST ok   [folder] A has both new tasks
+SYNCTEST ok   [folder] A sees the deleted task gone
+SYNCTEST ok   [folder] A sees Breakfast done
+SYNCTEST ok   [folder] A has the new grocery item
+SYNCTEST ok   [folder] A has one To-do list
+SYNCTEST ok   [folder] A completed count isn't doubled
+SYNCTEST ok   [folder] A focus minutes add up once
+SYNCTEST ok   [folder] B has both new tasks
+SYNCTEST ok   [folder] B sees the deleted task gone
+SYNCTEST ok   [folder] B sees Breakfast done
+SYNCTEST ok   [folder] B has the new grocery item
+SYNCTEST ok   [folder] B has one To-do list
+SYNCTEST ok   [folder] B completed count isn't doubled
+SYNCTEST ok   [folder] B focus minutes add up once
+SYNCTEST ok   [folder] settings stay per device
+SYNCTEST ok   [folder] both devices end up identical
+SYNCTEST ok   [folder] no sync errors
+SYNCTEST ok   [folder] edits made during a sync reach the other device
+SYNCTEST ok   [folder] turning sync off keeps data
+SYNCTEST ok   [github] first device writes its own sync file
+SYNCTEST ok   [github] Orbit.json is no longer written
+SYNCTEST ok   [github] first device reports synced
+SYNCTEST ok   [github] Settings shows the repository
+SYNCTEST ok   [github] the token is kept on the device
+SYNCTEST ok   [github] second device finds the first device's data
+SYNCTEST ok   [github] second device gets every task
+SYNCTEST ok   [github] restoring skips onboarding
+SYNCTEST ok   [github] second device gets the name
+SYNCTEST ok   [github] A has both new tasks
+SYNCTEST ok   [github] A sees the deleted task gone
+SYNCTEST ok   [github] A sees Breakfast done
+SYNCTEST ok   [github] A has the new grocery item
+SYNCTEST ok   [github] A has one To-do list
+SYNCTEST ok   [github] A completed count isn't doubled
+SYNCTEST ok   [github] A focus minutes add up once
+SYNCTEST ok   [github] B has both new tasks
+SYNCTEST ok   [github] B sees the deleted task gone
+SYNCTEST ok   [github] B sees Breakfast done
+SYNCTEST ok   [github] B has the new grocery item
+SYNCTEST ok   [github] B has one To-do list
+SYNCTEST ok   [github] B completed count isn't doubled
+SYNCTEST ok   [github] B focus minutes add up once
+SYNCTEST ok   [github] settings stay per device
+SYNCTEST ok   [github] both devices end up identical
+SYNCTEST ok   [github] no sync errors
+SYNCTEST ok   [github] edits made during a sync reach the other device
+SYNCTEST ok   [github] quiet rounds sync cleanly
+SYNCTEST ok   [github] turning sync off keeps data
+SYNCTEST ok   [github] turning sync off forgets the token
+SYNCTEST ok   [github] other files in the repository are left alone
+SYNCTEST ok   [github] checking an unchanged repository costs nothing
+SYNCTEST DONE fail=0 pass=58
+com.orbitplanner.app: 53659
