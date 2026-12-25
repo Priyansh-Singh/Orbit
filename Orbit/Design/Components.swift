@@ -130,6 +130,7 @@ struct Pill: View {
     var large: Bool = false
     /// Priority shapes (▲ ● ▼) are drawn smaller than the time-of-day symbols.
     var smallIcon: Bool = false
+    var quiet: Bool = false
 
     var body: some View {
         HStack(spacing: large ? 7 : 6) {
@@ -149,7 +150,7 @@ struct Pill: View {
                     .padding(.leading, 7)
             }
         }
-        .foregroundColor(Theme.pillText)
+        .foregroundColor(quiet ? Theme.secondaryText : Theme.pillText)
         .padding(.leading, large ? 13 : 10)
         .padding(.trailing, large ? (expanded == nil ? 11 : 15) : 8)
         .frame(height: large ? 31 : 24)
@@ -170,6 +171,11 @@ extension Pill {
 
     init(priority: Priority, count: Int? = nil, expanded: Bool? = nil, large: Bool = false) {
         self.init(icon: priority.symbol, text: priority.title, color: priority.pillColor, count: count, expanded: expanded, large: large, smallIcon: true)
+    }
+
+    /// Over what's finished: "DONE (4) · 1 SKIPPED".
+    init(done title: String, expanded: Bool) {
+        self.init(icon: "checkmark", text: title.uppercased(), color: Priority.none.pillColor, expanded: expanded, large: true, quiet: true)
     }
 }
 
@@ -227,6 +233,8 @@ struct EmojiBadge: View {
 struct CheckCircle: View {
     let status: TaskStatus?
     var size: CGFloat = 20
+    /// Grey, for under Done.
+    var quiet: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ringScale: CGFloat = 1
@@ -241,10 +249,10 @@ struct CheckCircle: View {
             switch status {
             case .some(.done):
                 ZStack {
-                    Circle().fill(Theme.ink)
+                    Circle().fill(quiet ? Theme.skipped : Theme.ink)
                     Image(systemName: "checkmark")
                         .font(.system(size: size * 0.5, weight: .heavy))
-                        .foregroundColor(Theme.onInk)
+                        .foregroundColor(quiet ? .white : Theme.onInk)
                 }
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
             case .some(.skipped):
@@ -284,6 +292,8 @@ struct TaskCard: View {
     let status: TaskStatus?
     var highlighted: Bool = false
     var upNext: Bool = false
+    /// It's under Done: grey and flat, so what's left stands out.
+    var quiet: Bool = false
     var onTap: () -> Void = {}
     var onCheck: () -> Void
     var onSkip: () -> Void
@@ -293,6 +303,7 @@ struct TaskCard: View {
     var body: some View {
         HStack(spacing: 10) {
             EmojiBadge(emoji: emoji, color: color, size: 30, muted: status != nil)
+                .saturation(quiet ? 0 : 1)
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
                     .font(.ui(15, .semibold))
@@ -314,7 +325,7 @@ struct TaskCard: View {
         .padding(.trailing, 2)
         .padding(.vertical, 1.5)
         .frame(minHeight: 47)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+        .background(QuietCard(quiet: quiet))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(upNext && status == nil ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && status == nil ? 1.5 : 1)
@@ -334,7 +345,7 @@ struct TaskCard: View {
                     .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
                     .onAppear { pulse = true }
             }
-            CheckCircle(status: status)
+            CheckCircle(status: status, quiet: quiet)
         }
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
@@ -342,6 +353,18 @@ struct TaskCard: View {
             TapGesture(count: 2).onEnded { onSkip() }
                 .exclusively(before: TapGesture(count: 1).onEnded { onCheck() })
         )
+    }
+}
+
+/// What a row stands on: a card, or nothing but its outline once it's under Done.
+struct QuietCard: View {
+    let quiet: Bool
+    var radius: CGFloat = 16
+
+    var body: some View {
+        if !quiet {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2)
+        }
     }
 }
 
@@ -354,17 +377,20 @@ struct RoutineCard: View {
     let left: [PlanTask]
     let open: Bool
     var upNext: Bool = false
+    /// The finished part of a routine, under Done.
+    var quiet: Bool = false
+    var line: String? = nil
     var onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 11) {
-                ring
+                ring.saturation(quiet ? 0 : 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Routines.title(tod))
                         .font(.ui(15.5, .semibold))
-                        .foregroundColor(progress.finished ? Theme.secondaryText : Theme.text)
-                    Text(progress.line)
+                        .foregroundColor(progress.finished || quiet ? Theme.secondaryText : Theme.text)
+                    Text(line ?? progress.line)
                         .font(.ui(12.5))
                         .foregroundColor(Theme.secondaryText)
                         .lineLimit(1)
@@ -381,7 +407,7 @@ struct RoutineCard: View {
             .padding(.leading, 10)
             .padding(.trailing, 15)
             .frame(minHeight: 58)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card).shadow(color: Theme.lift, radius: 7, x: 0, y: 2))
+            .background(QuietCard(quiet: quiet, radius: 18))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .stroke(upNext && !progress.finished ? Theme.accent.opacity(0.7) : Theme.cardBorder, lineWidth: upNext && !progress.finished ? 1.5 : 1)
@@ -389,7 +415,7 @@ struct RoutineCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("\(Routines.title(tod)), \(progress.line)")
+        .accessibilityLabel("\(Routines.title(tod)), \(line ?? progress.line)")
         .accessibilityHint(open ? "Folds the routine away" : "Shows its tasks")
     }
 
@@ -397,7 +423,7 @@ struct RoutineCard: View {
         let fraction = Double(progress.done + progress.skipped) / Double(max(1, progress.total))
         return ZStack {
             Circle().fill(tod == .evening ? Color(dark: 0x37346A, light: 0xD9CEFF) : (tod == .morning ? Color(dark: 0x6D6747, light: 0xFBDCCF) : tod.pillColor)).frame(width: 29, height: 29)
-            Image(systemName: progress.finished ? "checkmark" : tod.icon)
+            Image(systemName: progress.finished || quiet ? "checkmark" : tod.icon)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(Theme.pillText)
             Circle().stroke(Theme.track, lineWidth: 2.5).frame(width: 36, height: 36)
@@ -426,6 +452,20 @@ struct RoutineCard: View {
         }
         .fixedSize()
         .accessibilityHidden(true)
+    }
+}
+
+/// The tasks of an open routine, set in from its card.
+struct RoutineList<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 10) { content }
+            .padding(.leading, 16)
+            .overlay(alignment: .leading) {
+                Capsule().fill(Theme.menuPill).frame(width: 2).padding(.leading, 4)
+            }
+            .transition(.opacity.combined(with: .offset(y: -8)))
     }
 }
 

@@ -545,6 +545,32 @@ do {
     check(line([.done, .done, .done]) == "All 3 done", "a finished routine says so")
     check(line([.done, .skipped, .done]) == "2 done · 1 skipped", "finished with a skip")
 
+    // What's finished moves to the end of the day.
+    let post = task("Post letter", .morning), call = task("Call mum", .anytime), read = task("Read", .evening)
+    let all = [call] + three + [post, read]
+    func ended(_ states: [UUID: TaskStatus], grouping: Bool = true, held: [PlanTask] = []) -> (parts: [Routines.Part], done: Routines.Done) {
+        Routines.day(all, grouping: grouping, held: Set(held.map { $0.id.uuidString })) { states[$0.id] }
+    }
+    func here(_ parts: [Routines.Part]) -> [[String]] { parts.map { ($0.routineHere + $0.rest).map { $0.title } } }
+    let fresh = ended([:])
+    check(here(fresh.parts) == [["Call mum"], ["Wake up", "Shower", "Breakfast", "Post letter"], [], ["Read"]] && fresh.done.isEmpty, "done: nothing moves before it's ticked")
+    let some: [UUID: TaskStatus] = [wake.id: .done, post.id: .done, read.id: .skipped]
+    let mixed = ended(some)
+    check(here(mixed.parts) == [["Call mum"], ["Shower", "Breakfast"], [], []] && mixed.parts.map { $0.left } == [1, 2, 0, 0], "done: finished and skipped tasks leave their part of the day")
+    check(mixed.done.tasks == [post, read] && mixed.done.routines.map { $0.tasks } == [[wake]] && mixed.done.routines.first?.total == 3, "done: a routine's finished tasks stay together")
+    check(mixed.done.title == "Done (2) · 1 skipped" && ended([read.id: .skipped]).done.title == "Skipped (1)", "done: the title counts them")
+    check(mixed.parts[1].routine.count == 3, "done: the routine still knows all of its tasks")
+    let waiting = ended(some, held: [post])
+    check(here(waiting.parts)[1] == ["Shower", "Breakfast", "Post letter"] && waiting.parts[1].left == 2 && waiting.done.title == "Done (1) · 1 skipped", "done: a task that was just ticked waits, but no longer counts as left")
+    check(ended(some, grouping: false).done.tasks == [wake, post, read], "done: without folded routines everything is on its own")
+
+    func item(_ title: String, _ day: Int?, _ hour: Int = 9, done: Bool = true) -> TodoItem {
+        TodoItem(title: title, emoji: "✨", done: done, doneAt: day.flatMap { Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: $0, hour: hour)) })
+    }
+    let doneDays = TodoList.doneDays([item("a", 20), item("open", nil, done: false), item("b", 22, 8), item("c", 22, 23), item("old", nil)])
+    check(doneDays.map { $0.key } == ["2026-12-22", "2026-12-20", ""] && doneDays.first?.items.map { $0.title } == ["c", "b"], "done: to-dos are sorted by the day they were finished")
+    check(doneDays.last?.title == "Earlier", "done: items without a time come last")
+
     let both = Routines.toggled(Routines.toggled("", .morning), .evening)
     check(Routines.isOpen(both, .morning) && Routines.isOpen(both, .evening) && !Routines.isOpen(both, .afternoon), "open routines are remembered")
     check(Routines.toggled(both, .morning) == "evening", "a routine folds away again")

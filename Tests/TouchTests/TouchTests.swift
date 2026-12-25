@@ -97,4 +97,30 @@ final class TouchTests: XCTestCase {
         look("menu-picked")
         XCTAssert(app.staticTexts["How are you, really?"].waitForExistence(timeout: 5))
     }
+
+    /// Ticking a task: it waits a moment, then moves down to Done. Unticking it there brings it back.
+    func testDone() {
+        start("day", "light")
+        let rent = app.staticTexts["Pay rent"]
+        XCTAssert(rent.waitForExistence(timeout: 10))
+        let before = rent.frame
+        func tick() {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: app.windows.firstMatch.frame.width - 44, dy: rent.frame.midY)).tap()
+        }
+        tick()
+        look("done-ticked")
+        let done = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'DONE (5)'")).firstMatch
+        XCTAssert(done.waitForExistence(timeout: 8), "no Done section with five tasks")
+        sleep(1)
+        look("done-moved")
+        XCTAssert(rent.frame.minY > before.minY + 200, "the task didn't move down")
+        for _ in 0..<4 where !(rent.isHittable && rent.frame.maxY < app.tabBars.firstMatch.frame.minY - 10) { app.swipeUp(velocity: .slow) }
+        sleep(1)
+        look("done-section")
+        tick()
+        sleep(2)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'DONE (4)'")).firstMatch.waitForExistence(timeout: 5), "unticking didn't bring it back")
+        look("done-back")
+    }
 }
