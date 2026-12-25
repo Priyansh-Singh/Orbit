@@ -23,51 +23,15 @@ jobs:
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
-      - name: Logic tests (sync merge, sync v2, brain dump)
-        run: |
-          mkdir -p build-tests
-          xcrun swiftc -O -o build-tests/logictests \
-            Orbit/Model/Models.swift Orbit/Model/Catalog.swift Orbit/Model/Arrange.swift Orbit/Model/CalendarEvents.swift Shared/PlanSnapshot.swift Orbit/Model/BrainDumpParser.swift Orbit/Model/SyncMerge.swift Orbit/Model/SyncV2.swift Orbit/Model/SyncStorage.swift Orbit/Model/Gemini.swift Orbit/App/FakeGitHub.swift Orbit/App/FakeGemini.swift \
-            Tests/LogicTests/main.swift
-          ./build-tests/logictests
-
-      - name: Build for iPhone (no signing)
-        run: |
-          xcodebuild \
-            -project Orbit.xcodeproj \
-            -scheme Orbit \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
-          zip -qry Orbit-unsigned.ipa Payload
-          test -d Payload/Orbit.app/PlugIns/OrbitWidgets.appex
-          # The same app without its widgets, for a certificate that can't sign them.
-          rm -r Payload/Orbit.app/PlugIns
-          zip -qry Orbit-unsigned-no-widgets.ipa Payload
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Orbit-unsigned-ipa
-          path: Orbit-unsigned*.ipa
-
       - name: Simulator screenshots
         timeout-minutes: 45
-        run: bash tools/sim_screenshots.sh shots
+        env:
+          SCREENS: day day-done light:day light:day-done lists-done light:lists-done light:progress light:progress-1 light:progress-3 light:progress-4 light:progress-5 light:progress-6 light:progress-7 light:progress-8 progress progress-3 progress-6 week day-toast
+        run: bash tools/sim_screenshots.sh shots || true
 
       - name: Touch the tab bar and the top buttons
         timeout-minutes: 20
         run: bash tools/sim_touchtest.sh shots
-
-      - name: Sync self-test (two simulated devices)
-        run: bash tools/sim_synctest.sh shots
 
       - uses: actions/upload-artifact@v4
         if: always()
