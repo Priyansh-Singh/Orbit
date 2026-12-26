@@ -17,5 +17,7 @@ TEST_RUNNER_PICTURES="$OUT" xcodebuild test-without-building -project Orbit.xcod
   -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath build-sim 2>&1 | tee "$OUT/logs/touch.txt" | grep -E "error:|Test Case|BAR|Executed"
 RESULT=${PIPESTATUS[0]}
 kill -INT "$REC" 2>/dev/null
-wait "$REC" 2>/dev/null
+# The film is written when the recorder stops. On a very busy Mac it may never answer.
+for _ in $(seq 30); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
+kill -9 "$REC" 2>/dev/null
 exit "$RESULT"

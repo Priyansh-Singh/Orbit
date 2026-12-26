@@ -37,6 +37,9 @@ struct DayView: View {
     /// A routine task dropped on another time: just today, or every time?
     @State private var retime: Retime?
     @StateObject private var drag = PlanDrag()
+    @StateObject private var settling = Settling()
+    @State private var doneFolded = false
+    @State private var openDone: Set<TimeOfDay> = []
 
     private struct Retime {
         let task: PlanTask
@@ -476,25 +479,31 @@ struct DayView: View {
     }
 
     private var sections: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let tasks = TimeOfDay.allCases.flatMap { store.tasks(on: selectedDate, in: $0) }.filter { task in
+            tagFilter.map { tag in (task.tags ?? []).contains { $0.lowercased() == tag.lowercased() } } ?? true
+        }
+        let status = { (task: PlanTask) in store.status(of: task, on: selectedDate) }
+        let held = settling.waiting(in: "\(Day.key(selectedDate)) \(tagFilter ?? "")", Set(tasks.filter { status($0) != nil }.map { $0.id.uuidString }))
+        let day = Routines.day(tasks, grouping: store.settings.groupRoutines && tagFilter == nil, held: held, status: status)
+        return VStack(alignment: .leading, spacing: 16) {
             tagLine
-            ForEach(TimeOfDay.allCases) { tod in
-                section(tod).id(tod)
+            ForEach(day.parts) { part in
+                section(part).id(part.tod)
+            }
+            if store.settings.showCompleted && !day.done.isEmpty {
+                doneSection(day.done)
+                    .id("done")
+                    .transition(.opacity)
             }
         }
     }
 
-    private func section(_ tod: TimeOfDay) -> some View {
-        let all = store.tasks(on: selectedDate, in: tod).filter { task in
-            tagFilter.map { tag in (task.tags ?? []).contains { $0.lowercased() == tag.lowercased() } } ?? true
-        }
-        let visible = store.settings.showCompleted ? all : all.filter { store.status(of: $0, on: selectedDate) == nil }
+    private func section(_ part: Routines.Part) -> some View {
+        let tod = part.tod
+        let here = (part.routineHere + part.rest).sorted(by: PlanTask.ordering)
         let isCollapsed = collapsed.contains(tod)
         let upNext = store.upNextTaskId(on: selectedDate)
-        let routine = store.settings.groupRoutines && tagFilter == nil ? Routines.split(all).routine : []
-        let folded = Set(routine.map { $0.id })
         let events = tagFilter == nil ? phone.events(on: selectedDate).filter { $0.timeOfDay == tod } : []
-        let rest = PlanEntry.mix(visible.filter { !folded.contains($0.id) }, events)
         return VStack(alignment: .leading, spacing: 10) {
             Button {
                 Haptics.selection()
@@ -502,59 +511,106 @@ struct DayView: View {
                     if isCollapsed { collapsed.remove(tod) } else { collapsed.insert(tod) }
                 }
             } label: {
-                Pill(tod: tod, count: all.count, expanded: !isCollapsed, large: true)
+                Pill(tod: tod, count: part.left, expanded: !isCollapsed, large: true)
             }
             .buttonStyle(PressableStyle())
             .gapLine(drag.gap, anchor: "top-\(tod.rawValue)")
-            .onDrop(of: [.text], delegate: gapDrop("top-\(tod.rawValue)", tod, height: 0) { _ in ([], all) })
+            .onDrop(of: [.text], delegate: gapDrop("top-\(tod.rawValue)", tod, height: 0) { _ in ([], here) })
             if !isCollapsed {
-                routineGroup(tod, routine, visible: visible.filter { folded.contains($0.id) }, upNext: upNext)
-                ForEach(rest) { entry in
+                routineGroup(part, upNext: upNext)
+                ForEach(PlanEntry.mix(part.rest, events)) { entry in
                     Group {
                         switch entry {
-                        case .task(let task): row(task, upNext: upNext == task.id, in: all)
+                        case .task(let task): row(task, upNext: upNext == task.id, in: here)
                         case .event(let event): EventCard(event: event, day: selectedDate, onTask: addFromCalendar)
                         }
                     }
-                    .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
-                                            removal: .opacity))
+                    .transition(Settling.leaving)
                 }
                 DashedSlot(placeholder: tod.placeholder) {
                     Haptics.light()
                     quickAdd = QuickAddContext(draft: EntryDraft(day: selectedDate, timeOfDay: tod))
                 }
                 .gapLine(drag.gap, anchor: "end-\(tod.rawValue)")
-                .onDrop(of: [.text], delegate: gapDrop("end-\(tod.rawValue)", tod, height: 1000) { _ in (all, []) })
+                .onDrop(of: [.text], delegate: gapDrop("end-\(tod.rawValue)", tod, height: 1000) { _ in (here, []) })
             }
         }
     }
 
     /// The repeating tasks of one part of the day, folded into a single card until you open it.
-    @ViewBuilder private func routineGroup(_ tod: TimeOfDay, _ tasks: [PlanTask], visible: [PlanTask], upNext: UUID?) -> some View {
-        if !visible.isEmpty {
-            let open = Routines.isOpen(store.settings.openRoutines, tod)
-            let progress = Routines.progress(tasks, upNext: upNext) { store.status(of: $0, on: selectedDate) }
-            RoutineCard(tod: tod,
+    @ViewBuilder private func routineGroup(_ part: Routines.Part, upNext: UUID?) -> some View {
+        if !part.routineHere.isEmpty {
+            let open = Routines.isOpen(store.settings.openRoutines, part.tod)
+            let progress = Routines.progress(part.routine, upNext: upNext) { store.status(of: $0, on: selectedDate) }
+            RoutineCard(tod: part.tod,
                         progress: progress,
-                        left: tasks.filter { store.status(of: $0, on: selectedDate) == nil },
+                        left: part.routine.filter { store.status(of: $0, on: selectedDate) == nil },
                         open: open,
-                        upNext: tasks.contains { $0.id == upNext }) {
+                        upNext: part.routine.contains { $0.id == upNext }) {
                 Haptics.selection()
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { store.toggleRoutine(tod) }
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { store.toggleRoutine(part.tod) }
             }
+            .transition(.opacity)
             if open {
-                VStack(spacing: 10) {
-                    ForEach(visible) { task in
-                        row(task, upNext: upNext == task.id, in: tasks)
+                RoutineList {
+                    ForEach(part.routineHere) { task in
+                        row(task, upNext: upNext == task.id, in: part.routineHere)
+                            .transition(Settling.leaving)
                     }
                 }
-                .padding(.leading, 16)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Theme.menuPill).frame(width: 2).padding(.leading, 4)
-                }
-                .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }
+    }
+
+    // MARK: Done
+
+    /// What's finished on this day, out of the way of what isn't.
+    private func doneSection(_ done: Routines.Done) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                Haptics.selection()
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { doneFolded.toggle() }
+            } label: {
+                Pill(done: done.title, expanded: !doneFolded)
+            }
+            .buttonStyle(PressableStyle())
+            if !doneFolded {
+                ForEach(done.routines) { routine in
+                    doneRoutine(routine).transition(Settling.arriving)
+                }
+                ForEach(done.tasks) { task in
+                    doneRow(task).transition(Settling.arriving)
+                }
+            }
+        }
+    }
+
+    /// The part of a routine that's finished, as one card.
+    private func doneRoutine(_ routine: Routines.Done.Routine) -> some View {
+        let open = openDone.contains(routine.tod)
+        let part = Routines.progress(routine.tasks) { store.status(of: $0, on: selectedDate) }
+        let progress = Routines.Progress(total: routine.total, done: part.done, skipped: part.skipped, next: nil)
+        return VStack(alignment: .leading, spacing: 10) {
+            RoutineCard(tod: routine.tod, progress: progress, left: [], open: open, quiet: true,
+                        line: routine.tasks.count == routine.total || part.skipped > 0 ? part.line : "\(part.done) of \(routine.total) done") {
+                Haptics.selection()
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+                    if open { openDone.remove(routine.tod) } else { openDone.insert(routine.tod) }
+                }
+            }
+            if open {
+                RoutineList {
+                    ForEach(routine.tasks) { task in
+                        doneRow(task).transition(Settling.arriving)
+                    }
+                }
+            }
+        }
+    }
+
+    private func doneRow(_ task: PlanTask) -> some View {
+        card(task, upNext: false, quiet: true)
+            .contextMenu { contextMenu(for: task) }
     }
 
     /// `section` is the list the row belongs to, in order, so a drop knows its neighbours.
@@ -602,18 +658,19 @@ struct DayView: View {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { store.place(r.task, on: r.date, at: r.spot, onlyThis: onlyThis) }
     }
 
-    private func card(_ task: PlanTask, upNext: Bool) -> some View {
+    private func card(_ task: PlanTask, upNext: Bool, quiet: Bool = false) -> some View {
         TaskCard(emoji: task.emoji,
                  title: task.title,
                  meta: meta(for: task),
                  color: Color.task(task.color),
                  status: store.status(of: task, on: selectedDate),
                  upNext: upNext,
+                 quiet: quiet,
                  onTap: { detail = DetailContext(taskId: task.id, date: selectedDate) },
                  onCheck: { check(task) },
                  onSkip: {
                      Haptics.medium()
-                     store.toggleSkip(task, on: selectedDate)
+                     skip(task)
                  })
     }
 
@@ -621,7 +678,9 @@ struct DayView: View {
         Button { check(task) } label: {
             Label(store.status(of: task, on: selectedDate) == .done ? "Mark not done" : "Mark done", systemImage: "checkmark.circle")
         }
-        Button { store.toggleSkip(task, on: selectedDate) } label: { Label("Skip today", systemImage: "forward") }
+        Button { skip(task) } label: {
+            Label(store.status(of: task, on: selectedDate) == .skipped ? "Don't skip" : "Skip today", systemImage: "forward")
+        }
         Button { onFocus(task, false) } label: { Label("Focus on this", systemImage: "timer") }
         Button { editor = EditorContext(task: task, isNew: false, date: selectedDate) } label: { Label("Edit", systemImage: "pencil") }
         Button { store.moveToTomorrow(task, from: selectedDate) } label: { Label("Move to tomorrow", systemImage: "arrow.turn.down.right") }
@@ -634,8 +693,13 @@ struct DayView: View {
         }
     }
 
+    private func skip(_ task: PlanTask) {
+        withAnimation(Settling.motion) { store.toggleSkip(task, on: selectedDate) }
+    }
+
     private func check(_ task: PlanTask, on date: Date? = nil) {
-        if store.toggleDone(task, on: date ?? selectedDate) {
+        // A task that's unticked goes straight back to its place.
+        if withAnimation(Settling.motion, { store.toggleDone(task, on: date ?? selectedDate) }) {
             Haptics.success()
             confetti += 1
         } else {
@@ -661,6 +725,9 @@ struct DayView: View {
             switch Demo.name {
             case "day-scroll", "day-routine", "day-flat":
                 proxy.scrollTo(TimeOfDay.morning, anchor: .top)
+            case "day-done":
+                openDone = [.morning]
+                proxy.scrollTo("done", anchor: .top)
             case "detail":
                 if let t = store.data.tasks.first(where: { !$0.subtasks.isEmpty }) {
                     detail = DetailContext(taskId: t.id, date: selectedDate)

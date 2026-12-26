@@ -177,19 +177,25 @@ struct ScreenBackground: View {
 }
 
 /// Progress glows at the top in the colour of the furthest milestone reached, and fades to the next one when it unlocks.
-/// Like a light behind the milestones: strongest in the middle, gone by a third of the way down.
+/// Like a light behind the milestones: strongest in the middle, gone by a third of the way down. On black even a faint glow
+/// shows, so it fades sooner there to look as short as on white.
 struct MilestoneBackground: View {
     let tint: Color
+    @Environment(\.colorScheme) private var scheme
 
-    private static let fade: [(at: CGFloat, strength: Double)] = [(0, 1), (0.17, 0.88), (0.37, 0.62), (0.67, 0.27), (0.85, 0.11), (1, 0)]
+    private static let day: [(at: CGFloat, strength: Double)] = [(0, 1), (0.17, 0.88), (0.37, 0.62), (0.67, 0.27), (0.85, 0.11), (1, 0)]
+    private static let night: [(at: CGFloat, strength: Double)] = [(0, 1), (0.17, 0.8), (0.37, 0.48), (0.6, 0.2), (0.8, 0.06), (1, 0)]
 
     var body: some View {
-        ZStack(alignment: .top) {
+        let light = scheme == .light
+        let fade = light ? MilestoneBackground.day : MilestoneBackground.night
+        let reach: CGFloat = light ? 330 : 250
+        return ZStack(alignment: .top) {
             Theme.background
             Rectangle()
-                .fill(RadialGradient(stops: MilestoneBackground.fade.map { Gradient.Stop(color: tint.opacity($0.strength), location: $0.at) },
-                                     center: .top, startRadius: 0, endRadius: 330))
-                .frame(height: 330)
+                .fill(RadialGradient(stops: fade.map { Gradient.Stop(color: tint.opacity($0.strength), location: $0.at) },
+                                     center: .top, startRadius: 0, endRadius: reach))
+                .frame(height: reach)
                 .scaleEffect(x: 1.35, y: 1, anchor: .top)
         }
         .ignoresSafeArea()

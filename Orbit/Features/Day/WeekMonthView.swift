@@ -82,8 +82,20 @@ struct DayDigest {
     var entries: [PlanEntry] = []
     var routines: [Routine] = []
 
-    @MainActor init(_ day: Date, store: AppStore, tag: String?) {
+    /// Every tick on these days, for Settling.
+    @MainActor static func ticks(_ days: [Date], store: AppStore) -> Set<String> {
+        var out: Set<String> = []
+        for key in days.map({ Day.key($0) }) {
+            for id in (store.data.status[key] ?? [:]).keys { out.insert("\(key) \(id)") }
+        }
+        return out
+    }
+
+    /// Finished tasks come last, except the `held` ones that were ticked a moment ago.
+    @MainActor init(_ day: Date, store: AppStore, tag: String?, held: Set<String> = []) {
         let events = tag == nil ? PhoneCalendars.shared.events(on: day) : []
+        let key = Day.key(day)
+        var finished: [PlanTask] = []
         for tod in TimeOfDay.allCases {
             var tasks = store.tasks(on: day, in: tod)
             if let tag = tag { tasks = tasks.filter { ($0.tags ?? []).contains { $0.lowercased() == tag.lowercased() } } }
@@ -94,9 +106,15 @@ struct DayDigest {
                 }
                 tasks = split.rest
             }
-            if !store.settings.showCompleted { tasks = tasks.filter { store.status(of: $0, on: day) == nil } }
+            let gone = tasks.filter { store.status(of: $0, on: day) != nil && !held.contains("\(key) \($0.id.uuidString)") }
+            if !gone.isEmpty {
+                let over = Set(gone.map { $0.id })
+                tasks = tasks.filter { !over.contains($0.id) }
+                if store.settings.showCompleted { finished += gone }
+            }
             entries += PlanEntry.mix(tasks, events.filter { $0.timeOfDay == tod })
         }
+        entries += finished.map { .task($0) }
     }
 }
 
@@ -209,6 +227,7 @@ struct AgendaList: View {
 /// Seven days under each other. Hold a task to drag it to another day.
 struct WeekView: View {
     @EnvironmentObject var store: AppStore
+    @StateObject private var settling = Settling()
     @ObservedObject var drag: PlanDrag
     @ObservedObject private var phone = PhoneCalendars.shared
     let date: Date
@@ -224,14 +243,16 @@ struct WeekView: View {
 
     var body: some View {
         let start = Day.startOfWeek(date)
+        let days = (0..<7).map { Day.add($0, to: start) }
+        let held = settling.waiting(in: "\(Day.key(start)) \(tag ?? "")", DayDigest.ticks(days, store: store))
         VStack(spacing: 10) {
             ForEach(0..<7, id: \.self) { i in
-                card(Day.add(i, to: start))
+                card(days[i], held: held)
             }
         }
     }
 
-    private func card(_ day: Date) -> some View {
+    private func card(_ day: Date, held: Set<String>) -> some View {
         let today = Day.isToday(day)
         let hovering = drag.overDay == Day.key(day)
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -261,7 +282,7 @@ struct WeekView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the day")
-            AgendaList(day: day, digest: DayDigest(day, store: store, tag: tag), drag: drag, actions: actions)
+            AgendaList(day: day, digest: DayDigest(day, store: store, tag: tag, held: held), drag: drag, actions: actions)
         }
         .padding(.leading, 14)
         .padding(.trailing, 8)
@@ -276,6 +297,7 @@ struct WeekView: View {
 /// The month as a grid, with the chosen day written out below it.
 struct MonthView: View {
     @EnvironmentObject var store: AppStore
+    @StateObject private var settling = Settling()
     @ObservedObject var drag: PlanDrag
     @ObservedObject private var phone = PhoneCalendars.shared
     @Binding var selected: Date
@@ -304,6 +326,7 @@ struct MonthView: View {
 
     var body: some View {
         let weeks = Self.weeks(of: selected)
+        let held = settling.waiting(in: "\(Day.key(selected)) \(tag ?? "")", DayDigest.ticks([selected], store: store))
         VStack(alignment: .leading, spacing: 18) {
             VStack(spacing: 4) {
                 HStack(spacing: 0) {
@@ -336,7 +359,7 @@ struct MonthView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                AgendaList(day: selected, digest: DayDigest(selected, store: store, tag: tag), drag: drag, actions: actions)
+                AgendaList(day: selected, digest: DayDigest(selected, store: store, tag: tag, held: held), drag: drag, actions: actions)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)

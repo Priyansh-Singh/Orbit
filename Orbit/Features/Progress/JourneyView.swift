@@ -190,7 +190,7 @@ struct JourneyView: View {
         // Only the ones that can be on screen move.
         let here = Milestone.all.firstIndex { $0.days == currentMilestoneDays } ?? 0
         let away = abs((Milestone.all.firstIndex(of: m) ?? 0) - here)
-        return MilestoneIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
+        return StreakIcon(icon: m.palette, size: selected ? 128 : 76, locked: !store.isUnlocked(m), moving: away <= 3, play: selected ? plays : 0)
             .frame(width: selected ? 120 : 71, height: 124)
             .contentShape(Rectangle())
             .accessibilityElement()

@@ -23,6 +23,7 @@
 		1B7D0A51F78FC6C171E21842 /* Menus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1DBEF9DB6E097DC17C74B79 /* Menus.swift */; };
 		3B3DFF5062B42AF51BA56ABC /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B218026CBE1E142965DA9CC /* Motion.swift */; };
 		62DF1B5769A15934DB3420C6 /* OrbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E32AFE28DF0F71B28828975D /* OrbView.swift */; };
+		A2530572BAE07A3987EC4B30 /* Settling.swift in Sources */ = {isa = PBXBuildFile; fileRef = B581B06539D4B46F8BC9105B /* Settling.swift */; };
 		4DF4FD9018F5A1EEE80279EA /* StreakIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 702106F44249A9A74641A8E8 /* StreakIcons.swift */; };
 		E4E2CA18385BC7FEA7761A5E /* TagViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CB8496D51481F2F5F07B8DF /* TagViews.swift */; };
 		2AFC7D690A36CAE3D5C3ED54 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A061871EDB81AC97A1E42F2D /* Theme.swift */; };
@@ -125,6 +126,7 @@
 		F1DBEF9DB6E097DC17C74B79 /* Menus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Menus.swift"; sourceTree = "<group>"; };
 		5B218026CBE1E142965DA9CC /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Motion.swift"; sourceTree = "<group>"; };
 		E32AFE28DF0F71B28828975D /* OrbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "OrbView.swift"; sourceTree = "<group>"; };
+		B581B06539D4B46F8BC9105B /* Settling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Settling.swift"; sourceTree = "<group>"; };
 		702106F44249A9A74641A8E8 /* StreakIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StreakIcons.swift"; sourceTree = "<group>"; };
 		8CB8496D51481F2F5F07B8DF /* TagViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TagViews.swift"; sourceTree = "<group>"; };
 		A061871EDB81AC97A1E42F2D /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
@@ -259,6 +261,7 @@
 				F1DBEF9DB6E097DC17C74B79,
 				5B218026CBE1E142965DA9CC,
 				E32AFE28DF0F71B28828975D,
+				B581B06539D4B46F8BC9105B,
 				702106F44249A9A74641A8E8,
 				8CB8496D51481F2F5F07B8DF,
 				A061871EDB81AC97A1E42F2D,
@@ -541,6 +544,7 @@
 				1B7D0A51F78FC6C171E21842 /* Menus.swift in Sources */,
 				3B3DFF5062B42AF51BA56ABC /* Motion.swift in Sources */,
 				62DF1B5769A15934DB3420C6 /* OrbView.swift in Sources */,
+				A2530572BAE07A3987EC4B30 /* Settling.swift in Sources */,
 				4DF4FD9018F5A1EEE80279EA /* StreakIcons.swift in Sources */,
 				E4E2CA18385BC7FEA7761A5E /* TagViews.swift in Sources */,
 				2AFC7D690A36CAE3D5C3ED54 /* Theme.swift in Sources */,
