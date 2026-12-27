@@ -1129,7 +1129,7 @@ window.OrbitPlanet = (() => {
   const options = (everywhere) => {
     const list = mine(), r = luck([hash(key())[0], list.reduce((a, f) => a + f.n, 0) * 7 + Math.floor(everywhere ? 0 : yaw * 5) + 1]), mix = (l) => l.map((x) => [r(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), has = (k) => list.find((f) => f.k === k), out = [], sky = mix(Object.keys(KINDS).filter((k) => KINDS[k].sky && (has(k)?.n ?? 0) < 3)), seen = (d) => { if (everywhere) return true; const v = planet.project(d).v; return v[2] > 0.48 && v[1] > -0.55 && v[1] < 0.72; }, yours = (k) => 'Your ' + KINDS[k].short.toLowerCase(), hidden = !awake();
     const heaven = (k, x) => ({ k, sky: true, place: 'sky', d: k === 'aurora' ? [0, 1, 0] : toPlanet(norm([x, 0.66, 0.42])), up: has(k), label: has(k) ? yours(k) : PLACES.sky(genes) });
-    if (young()) return sky.slice(0, 3).map((k, i) => ({ ...heaven(k, 0), d: toPlanet(norm([[-0.6, 0.62, 0.05][i], [0.35, 0.2, -0.55][i], 0.5])), label: has(k) ? yours(k) : ['Something bright', 'A faint flicker', 'Something drifting by'][i] }));
+    if (young()) return sky.slice(0, 3).map((k, i) => ({ ...heaven(k, 0), d: toPlanet(norm([[-0.6, 0.62, 0.05][i], [0.35, 0.2, -0.55][i], 0.5])), label: has(k) ? yours(k) : ['Something bright', 'A faint flicker', 'A slow glimmer'][i] }));
     const B = reader(), h = planet.survey(), again = (f) => ({ k: f.k, d: f.d, up: f, place: f.p || 'flat', zone: genes.zones[h.zone(f.d)], label: hidden ? 'Something asleep' : yours(f.k) });
     // Far enough apart on the screen to tap one and not the other, with room for what's written under it.
     const apart = (d, up, dx, dy) => { const a = spotAt(d, up), q = out.map((o) => spotAt(o.d, o.sky)); return everywhere || q.every((b) => Math.abs(a[0] - b[0]) > dx || Math.abs(a[1] - b[1]) > dy); };
@@ -1143,7 +1143,7 @@ window.OrbitPlanet = (() => {
       const k = mix(Object.keys(KINDS).filter((k) => !KINDS[k].sky && !has(k) && !used.has(k) && fits(k, p.place, p.zone, genes)))[0]; if (!k) continue; used.add(k); names.add(label); near2.push(d); out.push({ k, d, a, place: p.place, zone: p.zone, label: hidden ? ['Bare ground', 'A quiet crater', 'Open rock'][out.length] || 'Bare ground' : label }); }
     if (!out.length && old.length) out.push(again(old[0])); if (!out.length && sky.length) out.push(heaven(sky[0], 0.6)); return out;
   };
-  const spotAt = (d, sky) => { const q = planet.project(d, sky ? (young() ? 1.2 : 0.28) : 0.015), W = world.clientWidth, H = world.clientHeight; return [Math.max(66, Math.min(W - 66, q.x * W)), Math.max(30, Math.min(H - 62, q.y * H)), q.z]; };
+  const spotAt = (d, sky) => { const q = planet.project(d, sky ? (young() ? 1.2 : 0.28) : 0.015), W = world.clientWidth, H = world.clientHeight; return [Math.max(66, Math.min(W - 66, q.x * W)), Math.max(30, Math.min(H - 76, q.y * H)), q.z]; };
   const place = () => { for (const s of spots) { const [x, y, z] = spotAt(s.d, s.sky); s.el.style.visibility = s.sky || z > 0.14 ? '' : 'hidden'; s.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } };
   // Turn the planet so a spot sits at the front, seen a little from the side.
   const facing = (d, tilt) => { let best = -9, a = 0, b = 0; for (let i = 0; i < 120; i++) for (let j = -14; j <= 16; j++) { const R = turn(j / 10, tilt, i / 120 * 2 * Math.PI), v = [0, 1, 2].map((k) => R[k] * d[0] + R[3 + k] * d[1] + R[6 + k] * d[2]), q = v[2] * 0.5 - Math.abs(v[1] - 0.60) * 1.2 - Math.abs(v[0]) - Math.abs(j) * 0.006; if (q > best) { best = q; a = i / 120 * 2 * Math.PI; b = j / 10; } } return [a, b]; };
