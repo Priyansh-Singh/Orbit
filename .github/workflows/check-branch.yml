@@ -1,7 +1,7 @@
 name: Check a branch
 
-# Runs on every branch except main: logic tests, an iPhone build and the two-device
-# sync self-test. Publishes no release; the unsigned IPA is kept as a run artifact.
+# Runs on every branch except main: logic tests, an iPhone build, pictures of every screen, real touches and the
+# two-device sync self-test. Publishes no release. The pictures and the test builds go to the ci-screenshots branch.
 on:
   push:
     branches-ignore: [main, ci-screenshots, 'codemagic/**']
@@ -11,19 +11,15 @@ permissions:
   contents: write
 
 jobs:
-  check:
+  build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Select Xcode 26
-        run: |
-          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
-          echo "Using $XC"
-          sudo xcode-select -s "$XC"
-          xcodebuild -version
+        run: bash tools/select_xcode.sh
 
-      - name: Logic tests (sync merge, sync v2, brain dump)
+      - name: Logic tests (sync merge, sync v2, brain dump, points)
         run: |
           mkdir -p build-tests
           xcrun swiftc -O -o build-tests/logictests \
@@ -58,31 +54,63 @@ jobs:
           name: Orbit-unsigned-ipa
           path: Orbit-unsigned*.ipa
 
+  pictures:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: bash tools/select_xcode.sh
+
       - name: Simulator screenshots
         timeout-minutes: 45
         run: bash tools/sim_screenshots.sh shots
 
-      - name: Put the first pictures there already
+      - uses: actions/upload-artifact@v4
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tools/push_shots.sh
+        with:
+          name: pictures
+          path: shots
 
-      - name: Touch the tab bar and the top buttons
-        timeout-minutes: 20
-        run: bash tools/sim_touchtest.sh shots
+  touches:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: bash tools/select_xcode.sh
+
+      - name: Start the app in a simulator
+        run: SCREENS=day bash tools/sim_screenshots.sh touches
 
       - name: Sync self-test (two simulated devices)
-        run: bash tools/sim_synctest.sh shots
+        run: bash tools/sim_synctest.sh touches
+
+      - name: Touch the tab bar, the top buttons and a planet
+        timeout-minutes: 25
+        run: bash tools/sim_touchtest.sh touches
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
-          path: shots
+          name: touches
+          path: touches
+
+  show:
+    needs: [build, pictures, touches]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: found
 
       - name: Put the pictures and the test builds on the ci-screenshots branch
-        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/push_shots.sh
+        run: |
+          mkdir -p shots
+          for part in touches pictures Orbit-unsigned-ipa; do cp -R found/$part/. shots/ 2>/dev/null || true; done
+          bash tools/push_shots.sh

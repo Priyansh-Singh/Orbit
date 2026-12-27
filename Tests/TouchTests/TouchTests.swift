@@ -89,7 +89,7 @@ final class TouchTests: XCTestCase {
             let above = spots.matching(NSPredicate(format: "label CONTAINS 'sky'")).firstMatch
             let below = spots.matching(NSPredicate(format: "NOT label CONTAINS 'sky'")).firstMatch
             let up = !sky && above.exists || !below.exists
-            if flight == 1 { look("probe-spots") }
+            look("probe-spots-\(flight)")
             XCTAssert(pick(up ? above : below), "tapping \(up ? "the sky" : "the ground") doesn't send the probe")
             if up { sky = true } else { ground = true }
             if flight == 1 {
