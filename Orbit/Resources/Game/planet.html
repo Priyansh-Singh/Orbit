@@ -1101,7 +1101,8 @@ window.OrbitPlanet = (() => {
   };
 
   const frame = (t) => {
-    requestAnimationFrame(frame); const gap = t - last, dt = Math.min(0.05, gap / 1000 || 0); last = t; if (!planet || !genes || !live || waits) return;
+    requestAnimationFrame(frame); const gap = t - last, dt = Math.min(0.05, gap / 1000 || 0); last = t; if (!planet || !genes || (!live && drawn) || waits) return; // the first picture is drawn even out of sight: the small ones wait for it
+   
     follow(dt); const moving = Math.abs(shown - now.grown) > 0.05;
     if (moving) { shown += still() ? now.grown - shown : Math.sign(now.grown - shown) * Math.min(Math.abs(now.grown - shown), dt * Math.max(5, Math.abs(now.grown - shown) * 1.4)); rest = 0; dirty = true; } else { shown = now.grown; rest += dt; }
     if (!still()) time += dt * (now.quiet ? 0.35 : 1); if (spots.length) yaw -= still() ? 0 : dt * (now.quiet ? 0.35 : 1) * genes.spin; if (!hold && !aim) { yaw += push * dt; push *= Math.exp(-dt * 2.4); pitch += (0.12 - pitch) * Math.min(1, dt * 1.2); }

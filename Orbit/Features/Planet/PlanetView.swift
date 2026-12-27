@@ -159,7 +159,7 @@ struct PlanetView: View {
                 if at + 1 < all.count { neighbour(all[at + 1], .trailing) }
             }
         }
-        .frame(height: big ? 430 : 330)
+        .frame(height: big ? 412 : 330)
         .overlay(alignment: .bottom) { hint.padding(.bottom, 6) }
         .background(GeometryReader { geo in
             // Out of sight, it rests.

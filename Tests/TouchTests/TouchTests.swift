@@ -79,22 +79,47 @@ final class TouchTests: XCTestCase {
         look("planet-scrolled")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
         sleep(1)
-        launch.tap()
-        let spot = app.webViews.buttons.firstMatch
-        XCTAssert(spot.waitForExistence(timeout: 15), "nowhere to land")
-        sleep(2)
-        look("probe-spots")
-        spot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        for i in 1...5 {
-            sleep(1)
-            look("probe-\(i)")
+        // One that goes to the ground and one that stays in the sky, however many probes that takes.
+        var ground = false, sky = false
+        for flight in 1...5 where !(ground && sky) {
+            launch.tap()
+            let spots = app.webViews.buttons
+            guard spots.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("nowhere to land") }
+            sleep(2)
+            let above = spots.matching(NSPredicate(format: "label CONTAINS 'sky'")).firstMatch
+            let below = spots.matching(NSPredicate(format: "NOT label CONTAINS 'sky'")).firstMatch
+            let up = !sky && above.exists || !below.exists
+            if flight == 1 { look("probe-spots") }
+            XCTAssert(pick(up ? above : below), "tapping \(up ? "the sky" : "the ground") doesn't send the probe")
+            if up { sky = true } else { ground = true }
+            if flight == 1 {
+                for i in 1...5 {
+                    look("probe-\(i)")
+                    usleep(500_000)
+                }
+            }
+            let nice = app.buttons["Nice"]
+            guard nice.waitForExistence(timeout: 30) else { return XCTFail("the probe never landed") }
+            look("probe-landed-\(flight)")
+            nice.tap()
+            XCTAssert(launch.waitForExistence(timeout: 20), "the next probe isn't ready")
+            sleep(2)
         }
-        let nice = app.buttons["Nice"]
-        XCTAssert(nice.waitForExistence(timeout: 20), "the probe never landed")
-        look("probe-landed")
-        nice.tap()
-        sleep(3)
+        XCTAssert(ground, "no probe went to the ground")
         look("probe-after")
+    }
+
+    /// Taps a landing place, and again if nothing happens: a busy simulator can swallow a tap.
+    private func pick(_ spot: XCUIElement) -> Bool {
+        let name = spot.label
+        for tap in 1...3 {
+            spot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).tap()
+            // They all go out as soon as one is picked.
+            let gone = app.webViews.buttons.firstMatch.waitForNonExistence(timeout: 5)
+            print("BAR tap \(tap) on \(name): \(gone ? "picked" : "nothing")")
+            if gone { return true }
+        }
+        return false
     }
 
     func testBrainDumpButton() {

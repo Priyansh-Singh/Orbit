@@ -12,7 +12,7 @@ xcodebuild build-for-testing -project Orbit.xcodeproj -scheme Orbit -configurati
 
 # film <name> <which tests>
 film() {
-  xcrun simctl io "$UDID" recordVideo --codec=hevc --force "$OUT/$1.mp4" >/dev/null 2>&1 &
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/$1.mp4" >/dev/null 2>&1 &
   local rec=$! result
   sleep 1
   TEST_RUNNER_PICTURES="$OUT" xcodebuild test-without-building -project Orbit.xcodeproj -scheme Orbit -configuration Debug \
@@ -22,8 +22,11 @@ film() {
   # The film is written when the recorder stops. On a very busy Mac it may never answer.
   for _ in $(seq 30); do kill -0 "$rec" 2>/dev/null || break; sleep 1; done
   kill -9 "$rec" 2>/dev/null
-  # GitHub takes no files over 100 MB.
-  find "$OUT/$1.mp4" -size +90M -delete 2>/dev/null
+  # GitHub takes no files over 100 MB. Making it smaller while the test runs would slow the simulator down.
+  if [ -n "$(find "$OUT/$1.mp4" -size +80M 2>/dev/null)" ]; then
+    avconvert --source "$OUT/$1.mp4" --output "$OUT/$1-small.mp4" --preset Preset1920x1080 --replace >/dev/null 2>&1
+    mv -f "$OUT/$1-small.mp4" "$OUT/$1.mp4" 2>/dev/null || rm -f "$OUT/$1.mp4"
+  fi
   return "$result"
 }
 
