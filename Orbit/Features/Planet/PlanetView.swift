@@ -152,6 +152,7 @@ struct PlanetView: View {
                 .padding(.horizontal, -16)
                 .opacity(stage.isDrawn ? 1 : 0)
                 .animation(.easeOut(duration: 0.4), value: stage.isDrawn)
+            if !stage.isDrawn && !stage.isBroken { ComingIntoView().transition(.opacity) }
             if stage.isBroken { PanelText("This iPhone can't draw the planet. It keeps growing all the same.").multilineTextAlignment(.center).padding(40) }
             if probe == nil && stage.flying == nil && !big {
                 if at > 0 { neighbour(all[at - 1], .leading) }
@@ -577,6 +578,34 @@ struct PlanetView: View {
             default: break
             }
         }
+    }
+}
+
+/// Where the planet will be, when it takes a moment to draw.
+private struct ComingIntoView: View {
+    @State private var shown = false
+    @State private var glow = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Circle()
+                .fill(RadialGradient(colors: [Theme.accent, Theme.accent.opacity(0)], center: UnitPoint(x: 0.36, y: 0.3), startRadius: 0, endRadius: 128))
+                .frame(width: 150, height: 150)
+                .opacity(glow ? 0.22 : 0.4)
+                .scaleEffect(glow ? 1.05 : 1)
+            Text("Coming into view…").font(.ui(14)).foregroundColor(Theme.secondaryText)
+        }
+        .opacity(shown ? 1 : 0)
+        .task {
+            // Most of the time it's there before this would be.
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.8)) { shown = true }
+            guard !still else { return }
+            withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { glow = true }
+        }
+        .allowsHitTesting(false)
     }
 }
 
