@@ -79,11 +79,16 @@ final class TouchTests: XCTestCase {
         look("planet-scrolled")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
         sleep(1)
+        // The upper part of it still turns after the page was scrolled.
+        look("planet-back")
+        let top = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.21))
+        top.press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.21)))
+        sleep(2)
+        look("planet-turned-again")
         // One that goes to the ground and one that stays in the sky, however many probes that takes.
         var ground = false, sky = false
         for flight in 1...5 where !(ground && sky) {
             launch.tap()
-            let spots = app.webViews.buttons
             guard spots.firstMatch.waitForExistence(timeout: 20) else { return XCTFail("nowhere to land") }
             sleep(2)
             let above = spots.matching(NSPredicate(format: "label CONTAINS 'sky'")).firstMatch
@@ -109,15 +114,19 @@ final class TouchTests: XCTestCase {
         look("probe-after")
     }
 
+    private var spots: XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'landing-'")) }
+
     /// Taps a landing place, and again if nothing happens: a busy simulator can swallow a tap.
     private func pick(_ spot: XCUIElement) -> Bool {
         let name = spot.label
         for tap in 1...3 {
+            let frame = spot.frame
             spot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).tap()
             // They all go out as soon as one is picked.
-            let gone = app.webViews.buttons.firstMatch.waitForNonExistence(timeout: 5)
-            print("BAR tap \(tap) on \(name): \(gone ? "picked" : "nothing")")
+            let gone = spots.firstMatch.waitForNonExistence(timeout: 5)
+            print("BAR tap \(tap) on \(name) at \(frame): \(gone ? "picked" : "nothing")")
             if gone { return true }
+            look("probe-missed-\(tap)")
         }
         return false
     }

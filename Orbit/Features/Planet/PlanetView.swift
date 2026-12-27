@@ -94,7 +94,7 @@ struct PlanetView: View {
         .onChange(of: nav.launching) { _ in launchIfAsked() }
         .onChange(of: stage.spots) { spots in
             guard Demo.name == "planet-found", !spots.isEmpty else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { stage.tapSpot(0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { stage.pick(0) }
         }
         .onReceive(nav.$newGoal) { if shown { openRequest($0) } }
         .sheet(item: $editor) { request in
@@ -149,6 +149,10 @@ struct PlanetView: View {
         let all = sky(game), at = planet.flatMap { p in all.firstIndex { $0.id == p.id } } ?? 0
         return ZStack {
             PlanetWindow()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(planet.map { "The planet for \($0.goal.title)" } ?? "A cloud of dust")
+                .accessibilityAddTraits(.isImage)
+                .overlay(alignment: .topLeading) { if probe != nil { LandingSpots(names: stage.spots) } }
                 .padding(.horizontal, -16)
                 .opacity(stage.isDrawn ? 1 : 0)
                 .animation(.easeOut(duration: 0.4), value: stage.isDrawn)
@@ -166,7 +170,6 @@ struct PlanetView: View {
             Color.clear.onChange(of: geo.frame(in: .global).maxY > 40) { visible in if shown { stage.pause(!visible) } }
         })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(planet.map { "The planet for \($0.goal.title)" } ?? "A cloud of dust")
     }
 
     /// The next planet over, peeking in from the side.
@@ -578,6 +581,69 @@ struct PlanetView: View {
             default: break
             }
         }
+    }
+}
+
+/// Where a probe can go, while you're choosing.
+private struct LandingSpots: View {
+    let names: [String]
+    @ObservedObject private var places = PlanetStage.shared.places
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(zip(names, places.at).enumerated()), id: \.offset) { i, spot in
+                if let at = spot.1 {
+                    LandingSpot(name: spot.0) { PlanetStage.shared.pick(i) }
+                        .accessibilityIdentifier("landing-\(i)")
+                        .offset(x: at.x - LandingSpot.width / 2, y: at.y - LandingSpot.ring / 2)
+                        .transition(.scale(scale: 0.7).combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: places.at.isEmpty)
+    }
+}
+
+/// A place where a probe can land: a glowing dot that calls for a tap, and what can be seen there from afar.
+private struct LandingSpot: View {
+    static let width: CGFloat = 132
+    static let ring: CGFloat = 56
+    let name: String
+    let action: () -> Void
+    @State private var calling = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: -4) {
+                ZStack {
+                    Circle()
+                        .stroke(Theme.accent, lineWidth: 3)
+                        .frame(width: 47, height: 47)
+                        .scaleEffect(calling ? 1.5 : 0.7)
+                        .opacity(calling ? 0 : 0.9)
+                        .animation(still ? nil : .easeOut(duration: 1.7).repeatForever(autoreverses: false), value: calling)
+                    Circle().fill(Theme.accent).frame(width: 32, height: 32)
+                        .shadow(color: Color(hex: 0xA797F5).opacity(0.7), radius: 11)
+                    Circle().fill(Color.white).frame(width: 22, height: 22)
+                }
+                .frame(width: LandingSpot.ring, height: LandingSpot.ring)
+                .contentShape(Circle())
+                Text(name)
+                    .font(.ui(14, .medium))
+                    .foregroundColor(Theme.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.elevated.opacity(0.95)).shadow(color: Color.black.opacity(0.1), radius: 5, x: 0, y: 2))
+            }
+            .frame(width: LandingSpot.width)
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(name)
+        .accessibilityHint("Sends the probe there")
+        .onAppear { calling = !still }
     }
 }
 

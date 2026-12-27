@@ -1,8 +1,16 @@
 import SwiftUI
 import WebKit
 
+/// Where the landing spots are in the window right now, and nothing for one that's behind the planet. It's on its own,
+/// because it changes with every move of the planet, and only the spots need to know.
+@MainActor
+final class LandingPlaces: ObservableObject {
+    @Published fileprivate(set) var at: [CGPoint?] = []
+}
+
 /// The living planet. It's a page (Resources/Game/planet.html, made in the Windows app's repository) in a web view: Orbit says
-/// what to show, the page draws it, lets you turn it, and lets you pick where a probe lands. What a probe finds comes back here.
+/// what to show, and the page draws it. Touches stay with Orbit: a finger on the planet turns it, and the places where a probe
+/// can land are Orbit's own buttons. What a probe finds comes back here.
 /// There's one page for the whole app, because it takes a moment to start.
 @MainActor
 final class PlanetStage: NSObject, ObservableObject {
@@ -20,6 +28,7 @@ final class PlanetStage: NSObject, ObservableObject {
     @Published private(set) var isBroken = false
     /// What a probe could land on right now. Empty when nobody is choosing.
     @Published private(set) var spots: [String] = []
+    let places = LandingPlaces()
     @Published private(set) var isChoosing = false
     /// The kind of probe that's on its way.
     @Published private(set) var flying: String?
@@ -72,6 +81,7 @@ final class PlanetStage: NSObject, ObservableObject {
         guard isChoosing else { return }
         isChoosing = false
         spots = []
+        places.at = []
         run("OrbitPlanet.cancel()")
     }
 
@@ -82,8 +92,14 @@ final class PlanetStage: NSObject, ObservableObject {
 
     func back() { run("OrbitPlanet.back()") }
 
-    /// For the screenshots: picks a spot like a finger would.
-    func tapSpot(_ index: Int) { run("OrbitPlanet.tap(\(index))") }
+    /// Sends the probe to one of the spots.
+    func pick(_ index: Int) { run("OrbitPlanet.tap(\(index))") }
+
+    /// A finger holds the planet, or lets it go.
+    fileprivate func grab(_ on: Bool) { run("OrbitPlanet.grab(\(on))") }
+
+    /// The finger moved this far to the right.
+    fileprivate func turn(by points: CGFloat) { run("OrbitPlanet.turn(\(Double(points)))") }
 
     /// The page that shows the planet now. While one fades out, the next can already be there.
     private var owner: UUID?
@@ -152,6 +168,8 @@ final class PlanetStage: NSObject, ObservableObject {
         page.scrollView.contentInsetAdjustmentBehavior = .never
         page.navigationDelegate = self
         page.allowsLinkPreview = false
+        page.isUserInteractionEnabled = false
+        page.accessibilityElementsHidden = true
         web = page
         load()
         return page
@@ -218,6 +236,7 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
         switch type {
         case "ready":
             isReady = true
+            run("OrbitPlanet.native()")
             if let text = wanted { run("OrbitPlanet.show(\(text))") }
             if isPaused { run("OrbitPlanet.pause(true)") }
             for text in drawing.values { run("OrbitPlanet.picture(\(text))") }
@@ -225,8 +244,14 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
             isBroken = true
         case "drawn":
             isDrawn = true
+        case "places":
+            places.at = (body["at"] as? [Any] ?? []).map { (place: Any) -> CGPoint? in
+                guard let place = place as? [Double], place.count == 2 else { return nil }
+                return CGPoint(x: place[0], y: place[1])
+            }
         case "spots":
             spots = body["labels"] as? [String] ?? []
+            places.at = []
             if spots.isEmpty {
                 isChoosing = false
                 onNoRoom?()
@@ -234,6 +259,7 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
         case "picked":
             isChoosing = false
             spots = []
+            places.at = []
             flying = body["craft"] as? String ?? "Your probe"
             guard let find = body["find"], let data = try? JSONSerialization.data(withJSONObject: find),
                   let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return }
@@ -259,22 +285,55 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
         isDrawn = false
         isChoosing = false
         spots = []
+        places.at = []
         flying = nil
         load()
     }
 }
 
-/// The place where the planet shows.
+/// The place where the planet shows. Moving a finger sideways turns it, and up or down scrolls the page as always.
+final class PlanetBox: UIView, UIGestureRecognizerDelegate {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isAccessibilityElement = false
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(turned))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        addGestureRecognizer(pan)
+    }
+
+    required init?(coder: NSCoder) { fatalError("made in code only") }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let pan = gesture as? UIPanGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        let speed = pan.velocity(in: self)
+        return abs(speed.x) > abs(speed.y)
+    }
+
+    @objc private func turned(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            PlanetStage.shared.grab(true)
+        case .changed:
+            PlanetStage.shared.turn(by: pan.translation(in: self).x)
+        case .ended, .cancelled, .failed:
+            PlanetStage.shared.grab(false)
+        default:
+            break
+        }
+        pan.setTranslation(.zero, in: self)
+    }
+}
+
 struct PlanetWindow: UIViewRepresentable {
-    func makeUIView(context: Context) -> UIView {
-        let box = UIView()
-        box.backgroundColor = .clear
-        box.isAccessibilityElement = false
+    func makeUIView(context: Context) -> PlanetBox {
+        let box = PlanetBox()
         PlanetStage.shared.attach(to: box, isNew: true)
         return box
     }
 
-    func updateUIView(_ box: UIView, context: Context) {
+    func updateUIView(_ box: PlanetBox, context: Context) {
         PlanetStage.shared.attach(to: box, isNew: false)
     }
 }

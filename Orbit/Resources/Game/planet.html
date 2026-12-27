@@ -1126,6 +1126,8 @@ window.OrbitPlanet = (() => {
 
   // ---- probes: pick a glowing spot, watch it land, and that place changes for good
   let spots = [], aim = null, near = 0, flight = null, last2 = null;
+  /** The iPhone app draws the spots itself and hands over the finger that turns the planet: touches are its own there. `told` is where it last heard they are. */
+  let own = false, told = '';
   const cancel = () => { spots = []; $('spots').replaceChildren(); };
   const options = (everywhere) => {
     const list = mine(), r = luck([hash(key())[0], list.reduce((a, f) => a + f.n, 0) * 7 + Math.floor(everywhere ? 0 : yaw * 5) + 1]), mix = (l) => l.map((x) => [r(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), has = (k) => list.find((f) => f.k === k), out = [], sky = mix(Object.keys(KINDS).filter((k) => KINDS[k].sky && (has(k)?.n ?? 0) < 3)), seen = (d) => { if (everywhere) return true; const v = planet.project(d).v; return v[2] > 0.48 && v[1] > -0.55 && v[1] < 0.72; }, yours = (k) => 'Your ' + KINDS[k].short.toLowerCase(), hidden = !awake();
@@ -1145,7 +1147,13 @@ window.OrbitPlanet = (() => {
     if (!out.length && old.length) out.push(again(old[0])); if (!out.length && sky.length) out.push(heaven(sky[0], 0.6)); return out;
   };
   const spotAt = (d, sky) => { const q = planet.project(d, sky ? (young() ? 1.2 : 0.28) : 0.015), W = world.clientWidth, H = world.clientHeight; return [Math.max(66, Math.min(W - 66, q.x * W)), Math.max(30, Math.min(H - 76, q.y * H)), q.z]; };
-  const place = () => { for (const s of spots) { const [x, y, z] = spotAt(s.d, s.sky); s.el.style.visibility = s.sky || z > 0.14 ? '' : 'hidden'; s.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } };
+  /** Puts the spots where they are on the screen now, and says whether any can be seen. */
+  const place = () => {
+    const at = spots.map((s) => { const [x, y, z] = spotAt(s.d, s.sky); return s.sky || z > 0.14 ? [+x.toFixed(1), +y.toFixed(1)] : null; });
+    if (!own) spots.forEach((s, i) => { s.el.style.visibility = at[i] ? '' : 'hidden'; if (at[i]) s.el.style.transform = `translate(${at[i][0]}px,${at[i][1]}px)`; });
+    else if (spots.length && told !== JSON.stringify(at)) { told = JSON.stringify(at); tell({ type: 'places', at }); }
+    return at.some(Boolean);
+  };
   // Turn the planet so a spot sits at the front, seen a little from the side.
   const facing = (d, tilt) => { let best = -9, a = 0, b = 0; for (let i = 0; i < 120; i++) for (let j = -14; j <= 16; j++) { const R = turn(j / 10, tilt, i / 120 * 2 * Math.PI), v = [0, 1, 2].map((k) => R[k] * d[0] + R[3 + k] * d[1] + R[6 + k] * d[2]), q = v[2] * 0.5 - Math.abs(v[1] - 0.60) * 1.2 - Math.abs(v[0]) - Math.abs(j) * 0.006; if (q > best) { best = q; a = i / 120 * 2 * Math.PI; b = j / 10; } } return [a, b]; };
   const look = (d, secs, zoom = 0.44, high = 0.05, room = 0) => { const [a, b] = facing(d, genes.tilt); aim = { d, a, b, zoom, high, room, left: secs }; push = 0; dirty = true; if (still()) { yaw = a - time * genes.spin; pitch = b; near = 1; } };
@@ -1165,7 +1173,7 @@ window.OrbitPlanet = (() => {
     if (still()) { if (!s.sky) look(s.d, 9, K.up ? 0.44 : 0.36, K.up, K.wide[(s.up?.n || 0)] + 0.05); arrive(s); tell({ type: 'free' }); return; }
     if (s.sky) aim = { d: s.d, free: true, zoom: 1.12, left: 4.5 }; else look(s.d, 8, K.up ? 0.44 : 0.36, K.up, K.wide[Math.min(2, s.up?.n || 0)] + 0.05); flight = { d: s.d, t: -0.35, sky: s.sky, spot: s, probe: s.probe }; dirty = true;
   };
-  /** A tap goes by the finger itself. On an iPhone, `click` sometimes never comes when the page is moving: Safari's engine then takes the tap for a hover. */
+  /** A tap goes by the finger itself, so it counts even when the page is busy moving the planet. */
   const press = (b, go) => {
     let at = null;
     b.onpointerdown = (e) => { at = e.button ? null : [e.clientX, e.clientY]; };
@@ -1178,8 +1186,8 @@ window.OrbitPlanet = (() => {
     if (!planet || !genes || flight || waits || !planet.last) return tell({ type: 'spots', labels: [] }); if (spots.length) return tell({ type: 'spots', labels: spots.map((s) => s.label) }); aim = null;
     const go = () => {
       spots = options(false); if (!spots.length) spots = options(true).slice(0, 1); tell({ type: 'spots', labels: spots.map((s) => s.label) });
-      $('spots').replaceChildren(...spots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.className = 'spot'; b.id = 's' + i; t.textContent = s.label; b.append(document.createElement('i'), t); press(b, () => launch(s)); s.el = b; return b; }));
-      place(); dirty = true; if (spots.length && !spots.some((s) => s.el.style.visibility !== 'hidden')) look(spots[0].d, 4, 0.9);
+      if (!own) $('spots').replaceChildren(...spots.map((s, i) => { const b = document.createElement('button'), t = document.createElement('span'); b.type = 'button'; b.className = 'spot'; b.id = 's' + i; t.textContent = s.label; b.append(document.createElement('i'), t); press(b, () => launch(s)); s.el = b; return b; }));
+      told = ''; dirty = true; if (!place() && spots.length) look(spots[0].d, 4, 0.9);
     };
     if (near > 0.05) { near = 0; setTimeout(go, 60); } else go();
   };
@@ -1197,7 +1205,8 @@ window.OrbitPlanet = (() => {
   const paint = (o) => { try { if (!small) { small = new Planet(paper, { detail: 192, mesh: 72, lush: 0.75 }); small.snap = true; } const g = dna(o.word), what = JSON.stringify([o.word, o.grown, o.finds]); small.quiet = o.quiet ? 1 : 0; if (small.what !== what) { small.what = what; small.finds = take(o.finds || []); small.settle(g); small.grow(g, o.grown); } const f = o.look && small.finds.find((x) => x.k === o.look); let drawn = small.canvas; if (f && !KINDS[f.k].sky) drawn = closeUp(small, g, f); else small.draw(3, 0, 0.12); tell({ type: 'picture', id: o.id, data: drawn.toDataURL('image/png') }); } catch (e) { console.warn(e); tell({ type: 'picture', id: o.id, data: '' }); } };
 
   world.onpointerdown = (e) => { if (flight) return; aim = null; hold = { x: e.clientX, y: e.clientY }; push = 0; world.setPointerCapture(e.pointerId); };
-  world.onpointermove = (e) => { if (!hold) return; const x = (e.clientX - hold.x) / world.clientHeight * 3.2, y = (e.clientY - hold.y) / world.clientHeight * 2; hold = { x: e.clientX, y: e.clientY }; yaw += x; push = push * 0.6 + x * 60 * 0.4; if (e.pointerType === 'mouse') pitch = Math.max(-1.1, Math.min(1.1, pitch + y)); dirty = true; };
+  const turnBy = (dx) => { const x = dx / world.clientHeight * 3.2; yaw += x; push = push * 0.6 + x * 60 * 0.4; dirty = true; };
+  world.onpointermove = (e) => { if (!hold) return; const y = (e.clientY - hold.y) / world.clientHeight * 2; turnBy(e.clientX - hold.x); hold = { x: e.clientX, y: e.clientY }; if (e.pointerType === 'mouse') pitch = Math.max(-1.1, Math.min(1.1, pitch + y)); dirty = true; };
   world.onpointerup = world.onpointercancel = () => { hold = null; };
   world.onkeydown = (e) => { const k = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (k) { push = k * 1.6; if (still()) { yaw += k * 0.3; push = 0; } dirty = true; e.preventDefault(); } };
   world.addEventListener('webglcontextlost', (e) => { e.preventDefault(); planet = null; world.begun = null; }); world.addEventListener('webglcontextrestored', () => { drawn = false; build(); });
@@ -1209,6 +1218,10 @@ window.OrbitPlanet = (() => {
     /** Flies to something that was found. */
     look: (k) => { const f = mine().find((x) => x.k === k), K = f && KINDS[f.k]; if (!K || flight) return; cancel(); if (K.sky) { aim = null; dirty = true; } else look(f.d, 6, K.up ? 0.44 : 0.36, K.up, K.wide[f.n - 1] + 0.05); },
     back: () => { aim = null; },
+    /** For an app that takes the touches itself: it draws the spots (`places` says where), and passes on how far a finger turns the planet. */
+    native: () => { own = true; },
+    grab: (on) => { if (on && !flight) { aim = null; push = 0; hold = {}; } else hold = null; },
+    turn: (dx) => { if (hold && !flight) turnBy(dx); },
     pause: (on) => { live = !on; last = performance.now(); since = last; frames = 0; dirty = true; },
     picture: (o) => { pictures.push(o); if (pictures.length === 1) setTimeout(picture, 0); },
     get easier() { return easier; }, get broken() { return broken; }, get flying() { return !!flight; }, spots: () => spots, tap: (i) => spots[i] && launch(spots[i]),
