@@ -254,8 +254,10 @@ enum Demo {
         }
         d.status = all
         // Which news is still waiting depends on the screen.
-        for entry in rules.runAndWait(GameInput(d, date: now), records: d.game, generation: 1000)?.view.news ?? [] {
-            let keep = name == "news-level" ? entry.type == "level" : name == "planet-reveal" ? entry.type == "stage" && entry.n == 4 : false
+        let news = rules.runAndWait(GameInput(d, date: now), records: d.game, generation: 1000)?.view.news ?? []
+        let newest = news.last { $0.type == "level" }?.key
+        for entry in news {
+            let keep = name == "news-level" ? entry.key == newest : name == "planet-reveal" ? entry.type == "stage" && entry.n == 4 : false
             if !keep { d.game["seen/\(entry.key)"] = .bool(true) }
         }
         if name == "news-moon" {
