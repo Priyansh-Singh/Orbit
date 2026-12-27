@@ -293,11 +293,13 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
 
 /// The place where the planet shows. Moving a finger sideways turns it, and up or down scrolls the page as always.
 final class PlanetBox: UIView, UIGestureRecognizerDelegate {
+    private let pan = UIPanGestureRecognizer()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
         isAccessibilityElement = false
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(turned))
+        pan.addTarget(self, action: #selector(turned))
         pan.maximumNumberOfTouches = 1
         pan.delegate = self
         addGestureRecognizer(pan)
@@ -306,12 +308,13 @@ final class PlanetBox: UIView, UIGestureRecognizerDelegate {
     required init?(coder: NSCoder) { fatalError("made in code only") }
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        guard let pan = gesture as? UIPanGestureRecognizer else { return super.gestureRecognizerShouldBegin(gesture) }
+        // The page around it asks here too, before it scrolls.
+        guard gesture === pan else { return super.gestureRecognizerShouldBegin(gesture) }
         let speed = pan.velocity(in: self)
         return abs(speed.x) > abs(speed.y)
     }
 
-    @objc private func turned(_ pan: UIPanGestureRecognizer) {
+    @objc private func turned() {
         switch pan.state {
         case .began:
             PlanetStage.shared.grab(true)
