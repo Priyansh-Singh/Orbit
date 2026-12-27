@@ -16,6 +16,7 @@ Everything stays on the phone unless you turn on sync or Gemini. There are no ac
 - **Tags:** add them to any task or to-do, then show only one from the ••• menu.
 - **Calendars and Reminders:** Settings › Calendars and reminders shows the calendars on your iPhone (iCloud, Google, Outlook…) in your plan, and copies over what's in Apple Reminders. Tap an event to turn it into a task or hide it.
 - **To-do lists:** High / Medium / Low / To-do sections, fast entry (keep typing and pressing return), suggestions for each list, and "Add to today's plan". Tap an item to give it a length, steps and notes.
+- **Points and planets:** every task is worth 1 to 10 points for what it takes out of you, and a day's bar says when it was a good day. A long goal is a planet that grows as the goal gets done, its big steps are moons, and good days send probes that bring something back for good. With [Claude](#claude-the-game-master) as the game master, prices, the bar and how far you are fit you. The rules are in [docs/game.md](docs/game.md).
 - **Focus:** a time-timer dial you drag to set (1–60 min). While it runs, the ring fills up around the task's emoji, and you can add a minute, pause, or turn the end alert off. It keeps running across tabs, notifies you when time is up, and has optional generated brown, pink or white noise that keeps playing in the background.
   Steps can have their own minutes, and then the timer goes through them one by one. A task can also start its timer by itself at its time.
 - **Widgets:** Up next, Today (tick things off on the Home Screen) and Streak, for the Home Screen and the Lock Screen. A running focus timer shows on the Lock Screen with buttons to pause, add a minute or end it.
@@ -36,6 +37,13 @@ Set it up in Settings › Planning help, or from the brain dump page: make a key
 - Orbit asks `gemini-3.8-flash` first, then `gemini-3.6-flash` and `gemini-3.5-flash-lite` if that one is busy or its free requests are used up. If none can answer, or you're offline, the built-in rules make the plan and Orbit says so.
 
 The instructions and limits are in `Orbit/Model/Gemini.swift`, and in `src/model/gemini.ts` in the Windows app. Keep the two in step.
+
+## Claude, the game master
+
+The points work without any AI: over 200 kinds of task have a price in the app, and the bar follows what you really manage. Claude makes them fit you. It doesn't run inside Orbit. It works on the sync repository, with a skill in your own Claude account that reads the day, writes prices, tomorrow's bar and how far your goals are, and leaves a short check-in with up to three ideas that you accept with a tap.
+
+- **Ask Claude** in Orbit opens Claude with the question already typed. The points show up in Orbit after the next sync.
+- A scheduled task in Claude can do the check-in every night, with the phone and the PC off.
 
 ## Sync
 

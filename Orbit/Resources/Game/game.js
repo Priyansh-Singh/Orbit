@@ -2559,6 +2559,12 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 		if (parts.length) say("  Started, not finished:", ...parts.map((e) => `  ${line(e)}, about ${Math.round(e.s * 100)}% of the work${steps(input.tasks.find((x) => x.id === e.id))}`));
 		const open = input.tasks.filter((x) => on(x, today) && !status[x.id] && !parts.some((e) => e.id === x.id));
 		if (open.length) say("  Not done:", ...some(open.map((x) => `    ${x.title}, ${x.minutes} min${x.repeatDays.length ? ", repeats" : ""}${moved(x.id) ? `, put off ${moved(x.id)} times` : ""}${typeof book.all("block").get(`${today}|${x.id}`) === "string" ? `, in the way: ${book.all("block").get(`${today}|${x.id}`)}` : ""}${forGoal(x.id)}${steps(x)}  [${shortId(x.id)}]`), 20, "not done"));
+		const ways = [...book.all("block")].map(([k, v]) => ({
+			day: k.split("|")[0],
+			id: k.split("|")[1],
+			v
+		})).filter((w) => typeof w.v === "string" && w.day < today && daysBetween(w.day, today) <= 7);
+		if (ways.length) say(`  In the way lately: ${ways.sort((a, b) => a.day < b.day ? 1 : -1).slice(0, 5).map((w) => `${thing(w.id)?.title ?? "something"} (${dayName(w.day)}): ${w.v}`).join("; ")}`);
 		const skipped = input.tasks.filter((x) => on(x, today) && status[x.id] === "skipped").map((x) => x.title);
 		if (skipped.length) say(`  Skipped on purpose: ${skipped.join(", ")}`);
 		const mood = input.moods[today];

@@ -296,7 +296,9 @@ struct BottomNote: View {
     private func text(_ paid: GameView.Paid, _ day: String, _ today: GameView.Score) -> String {
         if paid.big == true { return "A big day" }
         guard day == today.day else { return "Points added" }
-        return today.points >= today.bar ? "A good day ✨" : "\(today.points) of \(today.bar)"
+        if today.points >= today.bar { return "A good day ✨" }
+        // The first thing of the day pays two more.
+        return "\(today.count == 1 ? "+2 for starting · " : "")\(today.points) of \(today.bar)"
     }
 
     private func felt(_ title: String, _ harder: Bool, _ just: AppStore.JustPaid) -> some View {

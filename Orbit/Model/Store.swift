@@ -256,6 +256,7 @@ final class AppStore: ObservableObject {
             if let emoji = add["emoji"]?.text, !emoji.isEmpty { task.emoji = emoji }
             task.timeOfDay = start.map { TimeOfDay.from(minute: $0) } ?? add["tod"]?.text.flatMap { TimeOfDay(rawValue: $0) } ?? .anytime
             task.startMinute = start
+            task.notes = add["notes"]?.text ?? ""
             if case .array(let steps)? = add["steps"] { task.subtasks = steps.compactMap { $0.text }.prefix(12).map { Subtask(title: $0) } }
             gameGeneration += 1
             mutate { d in
@@ -284,6 +285,8 @@ final class AppStore: ObservableObject {
                 } else if let tod = change["tod"]?.text.flatMap({ TimeOfDay(rawValue: $0) }) {
                     next.startMinute = nil
                     next.timeOfDay = tod
+                } else if change["start"] == .null {
+                    next.startMinute = nil
                 }
                 next.order = nil
                 if task.isRepeating {

@@ -452,11 +452,16 @@ struct FindsPanel: View {
         let asleep = planet.secret && name?.isSky != true
         return Button { onLook(find) } label: {
             HStack(spacing: 14) {
-                Text(asleep ? "z" : "\(find.n)")
-                    .font(AppFont.display(17))
-                    .foregroundColor(asleep ? Theme.tertiaryText : Theme.text)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(asleep ? Theme.menuPill : Theme.chipSelected))
+                ZStack {
+                    Circle().fill(asleep ? Theme.menuPill : Theme.chipSelected)
+                    if asleep {
+                        Text("z").font(AppFont.display(17)).foregroundColor(Theme.tertiaryText)
+                    } else {
+                        PlanetPicture(planet: planet, size: 44, find: find)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(asleep ? "Something is asleep here" : find.title)
                         .font(.ui(16, .semibold))

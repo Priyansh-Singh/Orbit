@@ -921,10 +921,10 @@ do {
 
     me.data.status[today] = [run.id.uuidString: .done]
     let first = me.run(on: noon, ticked: true)
-    check(first?.today.score.points == 7 && first?.paid(for: run.id, on: today)?.p == 7, "game: exercise pays 5, and 2 more for the first thing of the day")
+    check(first?.today.score.points == 7 && first?.paid(for: run.id, on: today)?.p == 5, "game: exercise pays 5, and the first thing of the day 2 more")
     check(me.data.game["earn/\(today)|\(run.id.uuidString)"] != nil, "game: what was earned is a record of its own")
     let harder = me.run(.felt(day: today, id: run.id, harder: true), on: noon)
-    check(harder?.paid(for: run.id, on: today).map { $0.p == 8 && $0.felt == 1 } ?? false, "game: harder than that pays a point more")
+    check(harder?.paid(for: run.id, on: today).map { $0.p == 6 && $0.felt == 1 } ?? false, "game: harder than that pays a point more")
     let mine = me.run(.price(id: odd.id, points: 6, why: "Fiddly", big: false, by: "you"), on: noon)
     check(mine?.price(of: odd.id).map { $0.p == 6 && $0.by == "you" && $0.why == "Fiddly" } ?? false && mine?.unpriced.isEmpty == true, "game: your own price counts")
     let part = me.run(.part(day: today, id: odd.id, share: 0.5, said: "Found the manual"), on: noon)
@@ -943,9 +943,11 @@ do {
     me.data.game["goal/M"] = .object(["title": .string("Pass physics"), "emoji": .string("⚛️"), "kind": .string("moon"), "measure": .string("finish"), "made": .string(today), "of": .string("D"), "share": .int(40)])
     me.data.game["goal/B"] = .object(["title": .string("Read 12 books"), "emoji": .string("📖"), "kind": .string("moon"), "measure": .string("count"), "target": .int(12), "unit": .string("books"), "made": .string(today)])
     let study = me.add("Study physics", 45, on: noon)
-    let linked = me.run(.link(task: study.id, goal: "M"), .tally(goal: "B", day: today), .far(goal: "M", done: 50, day: today), on: noon)
+    let dust = me.run(.link(task: study.id, goal: "M"), .tally(goal: "B", day: today), on: noon)?.planets.first
+    check(dust?.goal.title == "Finish my degree" && dust?.stage == 1 && dust?.stages.count == 8 && dust?.secret == true && dust?.moons == ["M"], "game: a long goal is a planet, and starts as dust")
+    let linked = me.run(.far(goal: "M", done: 50, day: today), on: noon)
     let planet = linked?.planets.first
-    check(planet?.goal.title == "Finish my degree" && planet?.stage == 1 && planet?.stages.count == 8 && planet?.secret == true && planet?.moons == ["M"], "game: a long goal is a planet, and starts as dust")
+    check(planet?.stage == 4 && planet?.secret == false && planet?.kind.hasSuffix(" world") == true, "game: past ten percent it shows what it is")
     check(linked?.goal("M").map { $0.progress == 50 && $0.of == "D" && $0.share == 40 && $0.tasks == [study.id.uuidString] && $0.judged?.by == "you" } ?? false, "game: its big step knows its task and how far it is")
     check(planet?.goal.progress == 20, "game: half of 40 percent is 20 percent of the planet")
     check(linked?.goal("B").map { $0.count == 1 && $0.target == 12 && $0.unit == "books" } ?? false, "game: books are counted")

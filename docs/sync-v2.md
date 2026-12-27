@@ -63,6 +63,7 @@ Apps ignore any other file in the folder, and any file whose `format` is newer t
 | `count/completed/<device id>` | number | this device's share of the "tasks completed" total |
 | `count/focus/<day>/<device id>` | number | this device's share of focus minutes on that day |
 | `count/best/<device id>` | number | the best streak this device has seen |
+| `price/…`, `earn/…`, `goal/…` and 20 more | see [game.md](game.md) | points, goals and planets. Apps from before the game leave these alone |
 
 `<day>` is a local calendar date, `YYYY-MM-DD`. Ids are UUIDs as the apps make them, upper case.
 

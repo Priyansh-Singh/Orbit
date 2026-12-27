@@ -92,13 +92,28 @@ final class PlanetStage: NSObject, ObservableObject {
         run("OrbitPlanet.pause(\(on))")
     }
 
-    /// Draws a small still picture of a planet, once.
-    func picture(_ planet: Sight) {
-        let key = planet.key
+    /// Draws a small still picture of a planet, or a close one of something that was found on it. Each is drawn only once.
+    func picture(_ planet: Sight, of find: GameFind? = nil) {
+        let key = planet.key(of: find)
         guard pictures[key] == nil, drawing[key] == nil else { return }
-        let text = PlanetStage.json(["id": .string(key), "word": .string(planet.word), "grown": .double(planet.grown), "finds": planet.findsJSON, "quiet": .bool(planet.quiet), "size": .int(240)])
+        if let kept = PlanetStage.album(key).flatMap({ try? Data(contentsOf: $0) }).flatMap({ UIImage(data: $0) }) {
+            pictures[key] = kept
+            return
+        }
+        var fields: [String: JSONValue] = ["id": .string(key), "word": .string(planet.word), "grown": .double(planet.grown), "finds": planet.findsJSON, "quiet": .bool(planet.quiet), "size": .int(240)]
+        if let find = find { fields["look"] = .string(find.k) }
+        let text = PlanetStage.json(fields)
         drawing[key] = text
         if isReady { run("OrbitPlanet.picture(\(text))") }
+    }
+
+    /// Where a picture is kept, so it doesn't have to be drawn again the next time. iOS clears this when it needs the room.
+    private static func album(_ key: String) -> URL? {
+        guard !Demo.isActive, let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let folder = caches.appendingPathComponent("planets-1", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = Data(key.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "-")
+        return folder.appendingPathComponent(String(name.suffix(200)) + ".png")
     }
 
     // MARK: The page
@@ -174,7 +189,10 @@ final class PlanetStage: NSObject, ObservableObject {
         /// The cloud of dust that's there before the first goal.
         static let dust = Sight(word: "orbit#first")
 
-        var key: String { "\(word)|\(Int(grown.rounded()))|\(finds.reduce(0) { $0 + $1.n })\(quiet ? "|q" : "")" }
+        func key(of find: GameFind? = nil) -> String {
+            if let find = find { return "\(word)|\(Int(grown / 10))|\(find.k)\(find.n)" }
+            return "\(word)|\(Int(grown.rounded()))|\(finds.reduce(0) { $0 + $1.n })\(quiet ? "|q" : "")"
+        }
 
         fileprivate var findsJSON: JSONValue {
             (try? JSONEncoder().encode(finds)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } ?? .array([])
@@ -217,6 +235,7 @@ extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
             drawing[id] = nil
             if let text = body["data"] as? String, let comma = text.firstIndex(of: ","), let data = Data(base64Encoded: String(text[text.index(after: comma)...])) {
                 pictures[id] = UIImage(data: data)
+                if let place = PlanetStage.album(id) { try? data.write(to: place) }
             }
         default:
             break
@@ -252,12 +271,14 @@ struct PlanetWindow: UIViewRepresentable {
 struct PlanetPicture: View {
     let planet: GamePlanet
     let size: CGFloat
+    /// Something that was found, seen from close by.
+    var find: GameFind? = nil
     @ObservedObject private var stage = PlanetStage.shared
 
     var body: some View {
-        let look = PlanetStage.Sight(planet)
+        let sight = PlanetStage.Sight(planet)
         Group {
-            if let picture = stage.pictures[look.key] {
+            if let picture = stage.pictures[sight.key(of: find)] {
                 Image(uiImage: picture).resizable().transition(.opacity)
             } else {
                 Color.clear
@@ -267,8 +288,8 @@ struct PlanetPicture: View {
         .saturation(planet.quiet || planet.goal.isAsleep ? 0.35 : 1)
         .opacity(planet.goal.isAsleep ? 0.75 : 1)
         .animation(.easeOut(duration: 0.3), value: stage.pictures.count)
-        .onAppear { stage.picture(look) }
-        .onChange(of: look) { stage.picture($0) }
+        .onAppear { stage.picture(sight, of: find) }
+        .onChange(of: sight) { stage.picture($0, of: find) }
         .accessibilityHidden(true)
     }
 }
