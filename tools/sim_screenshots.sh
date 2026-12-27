@@ -59,10 +59,17 @@ for s in $SCREENS; do
   look=${s%%:*}; screen=${s##*:}; extra=()
   if [ "$look" = light ]; then extra=(-demoTheme light); elif [ "$look" != "$screen" ]; then extra=(-demoFont "$look"); fi
   s=${s/:/-}
-  xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" ${extra[@]+"${extra[@]}"} > "$OUT/logs/$s.txt" 2>&1 &
-  LP=$!
-  # The planet is drawn in 3D, which takes a moment longer here.
-  case "$screen" in planet*|news*) sleep 11 ;; *) sleep 5 ;; esac
+  # A busy Mac sometimes doesn't start the app at all. Then it's worth another try.
+  for try in 1 2 3; do
+    xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" ${extra[@]+"${extra[@]}"} > "$OUT/logs/$s.txt" 2>&1 &
+    LP=$!
+    # The planet is drawn in 3D, which takes a moment longer here.
+    case "$screen" in planet*|news*) sleep 11 ;; *) sleep 5 ;; esac
+    [ -s "$OUT/logs/$s.txt" ] && break
+    echo "$s didn't start (try $try)"
+    kill "$LP" 2>/dev/null
+    sim terminate "$UDID" "$BID" >/dev/null 2>&1
+  done
   sim io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
   kill "$LP" 2>/dev/null
   echo "captured $s ($(grep -a -c 'cycle detected' "$OUT/logs/$s.txt") layout cycles)"
