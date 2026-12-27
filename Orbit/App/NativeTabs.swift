@@ -35,15 +35,19 @@ struct NativeTabs: UIViewControllerRepresentable {
         }
 
         func tabBarController(_ controller: UITabBarController, didSelectTab tab: UITab, previousTab: UITab?) {
-            guard let picked = MainTab(rawValue: tab.identifier) else { return }
+            guard let button = MainTab(rawValue: tab.identifier) else { return }
             (controller as? TabsController)?.paint()
-            guard picked != nav.tab else {
-                // Tapping the tab you're on goes back to its first page.
-                if nav.settings == picked { nav.settings = nil }
+            let here = nav.tab.button == button
+            // Tapping the tab you're on goes back to its first page.
+            if here && nav.settings == nav.tab {
+                nav.settings = nil
                 return
             }
+            // Back to the side of the Planet tab that was open. Tapping it again shows the planet.
+            let picked: MainTab = button == .planet && nav.showsProgress && !here ? .progress : button
+            guard picked != nav.tab else { return }
             Haptics.selection()
-            nav.tab = picked
+            withAnimation(here ? .easeInOut(duration: 0.25) : nil) { nav.tab = picked }
         }
     }
 }
@@ -60,7 +64,7 @@ final class TabsController: UITabBarController {
         planner.image = TabGlyph.planner()
         planner.accessibilityLabel = "Brain dump"
         planner.automaticallyActivatesSearch = false
-        tabs = MainTab.allCases.map { tab in
+        tabs = MainTab.allCases.filter { $0.button == $0 }.map { tab in
             let item = UITab(title: "", image: TabGlyph.image(tab, selected: false, style: traitCollection.userInterfaceStyle), identifier: tab.rawValue) { _ in
                 let page = UIHostingController(rootView: screen(tab))
                 page.view.backgroundColor = UIColor(Theme.background)
@@ -79,7 +83,7 @@ final class TabsController: UITabBarController {
     }
 
     func show(_ tab: MainTab) {
-        guard selectedTab?.identifier != tab.rawValue, let item = self.tab(forIdentifier: tab.rawValue) else { return }
+        guard selectedTab?.identifier != tab.button.rawValue, let item = self.tab(forIdentifier: tab.button.rawValue) else { return }
         selectedTab = item
         paint()
     }
@@ -98,6 +102,9 @@ final class TabsController: UITabBarController {
 }
 
 extension MainTab {
+    /// The button in the system's bar that leads here.
+    var button: MainTab { self == .progress ? .planet : self }
+
     /// What VoiceOver says for the icon.
     var spoken: String {
         switch self {

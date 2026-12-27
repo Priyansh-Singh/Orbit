@@ -10,7 +10,16 @@ enum MainTab: String, CaseIterable, Hashable {
 final class Navigator: ObservableObject {
     static let shared = Navigator()
 
-    @Published var tab: MainTab = Demo.mainTab
+    @Published var tab: MainTab = Demo.mainTab {
+        didSet {
+            guard tab.button == .planet else { return }
+            if showsProgress != (tab == .progress) { showsProgress = tab == .progress }
+            // Turning over closes the other side's Settings page.
+            if let open = settings, open != tab, open.button == .planet { settings = nil }
+        }
+    }
+    /// The system's bar has room for four tabs and the brain dump, so there Progress is the other side of the Planet tab.
+    @Published private(set) var showsProgress = Demo.mainTab == .progress
     @Published var selectedDate = Date()
     @Published var showPlanner = Demo.name.hasPrefix("planner")
     /// The tab with Settings open on top of it.

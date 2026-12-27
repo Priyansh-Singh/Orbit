@@ -151,7 +151,7 @@ struct NewsPage: View {
                 ProbeGlyph(size: 46).foregroundColor(Theme.hint)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("You earned \(probes > 1 ? "\(probes) probes" : "a probe")").font(AppFont.display(21)).foregroundColor(Theme.text)
-                    Text(target != nil ? "What it brings stays on your planet for good." : probes > 1 ? "They need a planet to fly to. A long goal makes one." : "It needs a planet to fly to. A long goal makes one.")
+                    Text(target != nil ? "What \(probes > 1 ? "they bring" : "it brings") stays on your planet for good." : probes > 1 ? "They need a planet to fly to. A long goal makes one." : "It needs a planet to fly to. A long goal makes one.")
                         .font(.ui(14.5))
                         .foregroundColor(Theme.softText)
                         .fixedSize(horizontal: false, vertical: true)

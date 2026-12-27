@@ -86,6 +86,18 @@ enum Arrange {
 /// What was planned for the last two weeks and never got done, skipped or moved.
 /// Routines don't count: they come back by themselves.
 enum Leftovers {
+    /// What can get in the way of a task. Claude reads the answer at night.
+    static let inTheWay = ["Forgot", "Too big", "No energy", "Distracted", "Something came up"]
+
+    /// The one leftover to ask about: from the newest day that has any, whatever was put off most. One question a day at most.
+    static func askWhy(_ items: [Item], game: [String: JSONValue]) -> Item? {
+        guard let newest = items.first?.key, !game.keys.contains(where: { $0.hasPrefix("block/\(newest)|") }) else { return nil }
+        func moved(_ item: Item) -> Int { game["moved/\(item.task.id.uuidString)"]?.intValue ?? 0 }
+        let day = items.filter { $0.key == newest }
+        let most = day.map { moved($0) }.max() ?? 0
+        return day.first { moved($0) == most }
+    }
+
     static let lookBackDays = 14
 
     struct Item: Identifiable, Equatable {

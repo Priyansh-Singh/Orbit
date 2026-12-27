@@ -280,7 +280,11 @@ struct TabScreen: View {
         case .focus:
             FocusView()
         case .planet:
-            PlanetView(onFocus: time, onRunSteps: timeSteps)
+            if #available(iOS 26.0, *), NativeBar.isOn {
+                PlanetTab(onFocus: time, onRunSteps: timeSteps)
+            } else {
+                PlanetView(onFocus: time, onRunSteps: timeSteps)
+            }
         case .progress:
             JourneyView()
         }
@@ -381,6 +385,8 @@ struct BottomBar: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(t.spoken)
+        .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 }
 

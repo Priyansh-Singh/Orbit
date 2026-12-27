@@ -167,7 +167,10 @@ enum Demo {
         d.settings.font = UserDefaults.standard.string(forKey: "demoFont") ?? "orbit"
         if name == "day-routine" { d.settings.openRoutines = "morning" }
         if name == "day-flat" { d.settings.groupRoutines = false }
-        if hasGame { addGame(to: &d, now: now) }
+        if hasGame { addGame(to: &d, now: now) } else {
+            // The first good day would cover the screen with its news.
+            for level in 1...4 { d.game["seen/level/\(level)"] = .bool(true) }
+        }
         return d
     }
 

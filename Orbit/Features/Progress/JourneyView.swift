@@ -14,15 +14,8 @@ struct JourneyView: View {
     @State private var nameText = ""
 
     var body: some View {
-        if #available(iOS 26.0, *), NativeBar.isOn {
-            NavigationStack {
-                page
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { buttons }
-            }
-        } else {
-            page
-        }
+        // With the system's bar, PlanetTab is the page around this one.
+        if #available(iOS 26.0, *), NativeBar.isOn { page.toolbar { buttons } } else { page }
     }
 
     private var page: some View {

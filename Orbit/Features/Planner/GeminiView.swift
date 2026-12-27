@@ -120,7 +120,7 @@ struct GeminiView: View {
                     Text("What Google gets")
                         .font(.ui(14.5, .semibold))
                         .foregroundColor(Theme.text)
-                    Text("Orbit sends only what you ask about: the brain dump or photo to plan, with the names of your tags; the name, length and steps of a task you break down; the name of a goal it drafts; and what you wrote about a task you did part of. If you let it guess points, it also gets the name and length of each new task, and Claude's short guide to your prices. It never sends the rest of your planner.")
+                    Text("Orbit sends only what you ask about: a brain dump or photo with the names of your tags, a task to break down, a goal to draft, or what you got done of a task. If you let it guess points, it also gets each new task's name and length, and Claude's short guide to your prices. It never sends the rest of your planner.")
                     Text("On the free tier, Google can use what you send to improve its products, and people there may read it. Leave out anything private.")
                 }
                 .font(.ui(13.5))

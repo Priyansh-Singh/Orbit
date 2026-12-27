@@ -728,7 +728,7 @@ struct LevelSheet: View {
             }
             .padding(.top, -14)
             Text("Level \(level?.n ?? 0)").font(AppFont.display(28)).foregroundColor(Theme.text).padding(.top, 16)
-            Text("\(GoalText.goodDays(level?.left ?? 0)) until the next probe\(probes > 0 ? ". \(GoalText.count(probes, "probe")) ready to go" : "")")
+            Text("\(GoalText.goodDays(level?.left ?? 0)) until the next probe.\(probes > 0 ? " \(GoalText.count(probes, "probe")) ready to go." : "")")
                 .font(.ui(15.5))
                 .foregroundColor(Theme.softText)
                 .multilineTextAlignment(.center)

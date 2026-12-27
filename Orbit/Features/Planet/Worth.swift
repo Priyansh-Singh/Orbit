@@ -11,6 +11,7 @@ struct WorthCard: View {
     @State private var parting = false
 
     private var day: String { Day.key(date) }
+    private var canPart: Bool { status == nil && day <= Day.key(Date()) }
 
     var body: some View {
         if let game = store.game, let price = game.price(of: task.id), status != .skipped {
@@ -24,9 +25,11 @@ struct WorthCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 }
-                MenuDivider().padding(.vertical, 13)
-                GoalLine(title: task.title, goal: store.goal(of: task.id)?.id, onPick: { store.setGoal($0, for: task.id) }, onNew: onNewGoal)
-                if status == nil && day <= Day.key(Date()) { part(paid).padding(.top, 6) }
+                MenuDivider().padding(.top, 13).padding(.bottom, 5)
+                GoalLine(title: task.title, goal: store.goal(of: task.id)?.id, onPick: { store.setGoal($0, for: task.id) }, onNew: onNewGoal,
+                         onPart: canPart && paid?.part == nil ? { parting = true } : nil)
+                    .padding(.bottom, -8)
+                if canPart, let paid = paid, let share = paid.part { partDone(paid, share) }
             }
             .sheet(isPresented: $parting) {
                 PartSheet(task: task, day: day).environmentObject(store)
@@ -115,20 +118,17 @@ struct WorthCard: View {
         .accessibilityLabel(label)
     }
 
-    private func part(_ paid: GameView.Paid?) -> some View {
+    /// Some of it was done, and paid for.
+    private func partDone(_ paid: GameView.Paid, _ share: Double) -> some View {
         HStack(spacing: 14) {
-            if let paid = paid, let share = paid.part {
-                Text("+\(paid.p) so far, for about \(Int((share * 100).rounded()))%")
-                    .font(.ui(14))
-                    .foregroundColor(Theme.softText)
-                Spacer(minLength: 0)
-                LinkButton(title: "Change") { parting = true }
-                LinkButton(title: "Take back") { store.play(.unpart(day: day, id: task.id)) }
-            } else {
-                LinkButton(title: "I did part of it", icon: "circle.lefthalf.filled") { parting = true }
-                Spacer(minLength: 0)
-            }
+            Text("+\(paid.p) so far, for about \(Int((share * 100).rounded()))%")
+                .font(.ui(14))
+                .foregroundColor(Theme.softText)
+            Spacer(minLength: 0)
+            LinkButton(title: "Change") { parting = true }
+            LinkButton(title: "Take back") { store.play(.unpart(day: day, id: task.id)) }
         }
+        .padding(.top, 8)
         .padding(.bottom, -8)
     }
 }
@@ -140,15 +140,28 @@ struct GoalLine: View {
     let goal: String?
     var onPick: (String?) -> Void
     var onNew: () -> Void
+    /// "I did part of it", where that makes sense.
+    var onPart: (() -> Void)? = nil
     @State private var likely: String?
 
     var body: some View {
-        let game = store.game
+        let maybe = goal == nil ? store.game?.goal(likely) : nil
+        VStack(alignment: .leading, spacing: 0) {
+            line(maybe)
+            if maybe != nil, let onPart = onPart { LinkButton(title: "I did part of it", action: onPart) }
+        }
+        .task(id: title) {
+            guard goal == nil else { return }
+            likely = await store.look(at: title, minutes: 15).goal
+        }
+    }
+
+    private func line(_ maybe: GameGoal?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "flag").font(.system(size: 13.5, weight: .medium)).foregroundColor(Theme.softText).frame(width: 19)
             GoalMenu(goal: goal, onPick: onPick, onNew: onNew) {
                 HStack(spacing: 5) {
-                    Text(game?.goal(goal)?.name ?? "Not for a goal").font(.ui(15.5)).lineLimit(1)
+                    Text(store.game?.goal(goal)?.name ?? "Not for a goal").font(.ui(15.5)).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9.5, weight: .semibold)).foregroundColor(Theme.tertiaryText)
                 }
                 .foregroundColor(goal == nil ? Theme.softText : Theme.text)
@@ -156,7 +169,8 @@ struct GoalLine: View {
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
-            if goal == nil, let found = game?.goal(likely) {
+            if maybe == nil, let onPart = onPart { LinkButton(title: "I did part of it", action: onPart).fixedSize() }
+            if let found = maybe {
                 Button {
                     Haptics.success()
                     onPick(found.id)
@@ -174,10 +188,6 @@ struct GoalLine: View {
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("It's for \(found.title)")
             }
-        }
-        .task(id: title) {
-            guard goal == nil else { return }
-            likely = await store.look(at: title, minutes: 15).goal
         }
     }
 }

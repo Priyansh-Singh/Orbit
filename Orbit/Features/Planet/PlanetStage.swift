@@ -43,7 +43,7 @@ final class PlanetStage: NSObject, ObservableObject {
 
     /// Shows a planet. `from` makes it grow to its age in front of you.
     func show(_ planet: Sight, dark: Bool, from: Double? = nil) {
-        let still = UIAccessibility.isReduceMotionEnabled || Demo.isActive
+        let still = UIAccessibility.isReduceMotionEnabled || (Demo.isActive && Demo.name != "planet-live")
         var fields: [String: JSONValue] = ["word": .string(planet.word), "grown": .double(planet.grown), "finds": planet.findsJSON, "quiet": .bool(planet.quiet), "dark": .bool(dark), "still": .bool(still)]
         let plain = PlanetStage.json(fields)
         guard plain != showing else { return }
@@ -85,6 +85,18 @@ final class PlanetStage: NSObject, ObservableObject {
     /// For the screenshots: picks a spot like a finger would.
     func tapSpot(_ index: Int) { run("OrbitPlanet.tap(\(index))") }
 
+    /// The page that shows the planet now. While one fades out, the next can already be there.
+    private var owner: UUID?
+
+    func take(_ page: UUID) {
+        owner = page
+        pause(false)
+    }
+
+    func leave(_ page: UUID) {
+        if owner == page { pause(true) }
+    }
+
     /// It rests while it can't be seen.
     func pause(_ on: Bool) {
         guard on != isPaused else { return }
@@ -118,10 +130,10 @@ final class PlanetStage: NSObject, ObservableObject {
 
     // MARK: The page
 
-    /// Puts the page into a view. It moves along when another one asks for it.
-    fileprivate func attach(to box: UIView) {
+    /// Puts the page into a view. It moves along to a new one, and an old one only gets it back when nobody has it.
+    fileprivate func attach(to box: UIView, isNew: Bool) {
         let page = web ?? make()
-        guard page.superview !== box else { return }
+        guard page.superview !== box, isNew || page.superview == nil else { return }
         page.removeFromSuperview()
         page.frame = box.bounds
         page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -258,12 +270,12 @@ struct PlanetWindow: UIViewRepresentable {
         let box = UIView()
         box.backgroundColor = .clear
         box.isAccessibilityElement = false
-        PlanetStage.shared.attach(to: box)
+        PlanetStage.shared.attach(to: box, isNew: true)
         return box
     }
 
     func updateUIView(_ box: UIView, context: Context) {
-        PlanetStage.shared.attach(to: box)
+        PlanetStage.shared.attach(to: box, isNew: false)
     }
 }
 

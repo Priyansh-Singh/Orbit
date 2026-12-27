@@ -62,7 +62,7 @@ struct LeftoversSheet: View {
     static func things(_ n: Int) -> String { n == 1 ? "1 thing" : "\(n) things" }
 
     var body: some View {
-        let items = store.leftovers
+        let items = store.leftovers, why = Leftovers.askWhy(items, game: store.data.game)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(items.isEmpty ? "All sorted ✨" : "Left from earlier")
@@ -92,7 +92,7 @@ struct LeftoversSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 11) {
                     ForEach(items) { item in
-                        row(item)
+                        row(item, ask: item.id == why?.id)
                             .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.94).combined(with: .opacity)))
                     }
                 }
@@ -126,7 +126,7 @@ struct LeftoversSheet: View {
 
     private func day(of item: Leftovers.Item) -> Date { Day.date(fromKey: item.key) ?? Date() }
 
-    private func row(_ item: Leftovers.Item) -> some View {
+    private func row(_ item: Leftovers.Item, ask: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 EmojiBadge(emoji: item.task.emoji, color: Color.task(item.task.color), size: 38)
@@ -150,9 +150,29 @@ struct LeftoversSheet: View {
                 }
                 icon("xmark", "Let \(item.task.title) go") { store.toggleSkip(item.task, on: day(of: item)) }
             }
+            if ask { reasons(item).transition(.opacity) }
         }
         .padding(15)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.menuCard))
+    }
+
+    /// The real reason helps Claude more than the missed task does. It's asked about one thing a day at most.
+    private func reasons(_ item: Leftovers.Item) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What got in the way?")
+                .font(.ui(13.5))
+                .foregroundColor(Theme.secondaryText)
+            FlowLayout(spacing: 7, lineSpacing: 7) {
+                ForEach(Leftovers.inTheWay, id: \.self) { why in
+                    Button {
+                        Haptics.selection()
+                        withAnimation(.easeInOut(duration: 0.25)) { store.play(.block(day: item.key, id: item.task.id, why: why.lowercased())) }
+                    } label: { SelectCapsule(title: why, selected: false) }
+                    .buttonStyle(PressableStyle())
+                }
+            }
+        }
+        .padding(.top, 2)
     }
 
     private func choice(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {

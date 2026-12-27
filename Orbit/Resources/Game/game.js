@@ -2447,6 +2447,8 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 		return "";
 	}
 	/** Which goal a new task probably belongs to: the one a task like it belonged to before, or one that shares its words. */
+	/** Words that many goals share, so they say less about which one it is. */
+	var PLAIN = new Set(words("read write finish learn make study work start pass build plan prepare complete improve practice book more good better week month year days time with from into this that"));
 	function suggestGoal(input, title) {
 		const book = new Book(input);
 		const on = new Map([...book.all("goal")].filter(([id, g]) => rec(g) && !book.has("end", id) && rec(g).kind !== "comet").map(([id, g]) => [id, rec(g)]));
@@ -2459,7 +2461,7 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 		let best;
 		let top = 0;
 		for (const [id, g] of on) {
-			const shared = words(text(g.title)).filter((w) => w.length > 3 && mine.has(w)).length + (g.kind === "moon" ? .5 : 0);
+			const shared = words(text(g.title)).reduce((n, w) => w.length > 3 && mine.has(w) ? n + (PLAIN.has(w) ? .6 : 1) : n, 0) + (g.kind === "moon" ? .5 : 0);
 			if (shared >= 1 && shared > top) {
 				top = shared;
 				best = id;
@@ -2605,6 +2607,7 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 			if (m && m.mood <= 1) low.push(plusDays(today, -i));
 			else if (m) break;
 		}
+		if (input.fresh) flags.push("His devices don’t have points yet: the newest Orbit isn’t installed, or hasn’t synced. Don’t mention points, planets or the bar in the card.");
 		if (low.length >= 3) flags.push(`His mood has been low for ${low.length} check-ins in a row. Use kind "care": no coaching, kind words, and suggest talking to someone he trusts or a professional.`);
 		else if (low[0] === today) flags.push("His mood is low today. Keep tomorrow light.");
 		if (rough >= 3) flags.push(`${rough} rough days in a row. Use kind "gentle": a low bar, and one small thing for tomorrow.`);
@@ -2735,9 +2738,20 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 		data.game = data.game ?? kept;
 		return suggestGoal(data, title) ?? "";
 	}
+	/** The records as the app would have them now, for a repository whose devices haven't caught up yet. */
+	function upToDate(input) {
+		const data = JSON.parse(input);
+		data.game = { ...data.game ?? kept };
+		apply(data.game, settle(data));
+		return data;
+	}
 	/** Everything the game master needs to know about today, as text. */
 	function sheet(input) {
-		return nightSheet(JSON.parse(input));
+		const game = JSON.parse(input).game ?? kept;
+		return nightSheet({
+			...upToDate(input),
+			fresh: !Object.keys(game).some((k) => k.startsWith("game/start/"))
+		});
 	}
 	/** The whole price list, his own prices included: id -> name, points, minutes, why. */
 	function kinds(input) {
@@ -2759,7 +2773,7 @@ examday|A day with several exams|420|8|!|One exam after another|two exam;exams a
 	/** The words a price belongs to: the same for "Study physics" and "studying Physics!". */
 	var same = (title) => sameAs(title);
 	/** The bar the app would pick for a day, and the lowest and highest one it allows. */
-	var bars = (input, day) => JSON.stringify(barsFor(JSON.parse(input), day));
+	var bars = (input, day) => JSON.stringify(barsFor(upToDate(input), day));
 	/** A word for a new planet, so it's unlike any other. */
 	var word = (title, game = "") => freshWord(game ? JSON.parse(game) : kept, title);
 	var finds = JSON.stringify(FINDS);

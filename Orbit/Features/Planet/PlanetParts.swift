@@ -227,17 +227,40 @@ struct MoonIcon: View {
     var size: CGFloat = 30
     var asleep = false
 
+    /// Where its craters are and how big, for a moon of size 1.
+    fileprivate static let craters: [(x: CGFloat, y: CGFloat, r: CGFloat)] = [(0.34, 0.31, 0.1), (0.62, 0.22, 0.05), (0.7, 0.5, 0.125), (0.43, 0.6, 0.065), (0.55, 0.81, 0.08), (0.21, 0.55, 0.045)]
+
     var body: some View {
         ZStack {
             Circle().fill(Color(dark: 0x2A2A2E, light: 0xE8E3F2))
             MoonShape(progress: progress / 100).fill(Color(dark: 0xF0D9A8, light: 0xF3CF8F))
-            Circle().stroke(Theme.text.opacity(0.14), lineWidth: 1)
+            // Up close there's more to see.
+            if size > 60 { surface.clipShape(MoonShape(progress: progress / 100)) }
+            Circle().stroke(Theme.text.opacity(size > 60 ? 0.06 : 0.14), lineWidth: 1)
         }
         .frame(width: size, height: size)
         .saturation(asleep ? 0.2 : 1)
         .opacity(asleep ? 0.7 : 1)
         .animation(.easeInOut(duration: 0.6), value: progress)
         .accessibilityHidden(true)
+    }
+}
+
+extension MoonIcon {
+    private var surface: some View {
+        ZStack {
+            ForEach(MoonIcon.craters.indices, id: \.self) { i in
+                let crater = MoonIcon.craters[i]
+                Circle()
+                    .fill(Color(dark: 0xC9A768, light: 0xDDA95B).opacity(0.42))
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: size / 90).offset(y: size / 110).clipShape(Circle()))
+                    .frame(width: crater.r * 2 * size, height: crater.r * 2 * size)
+                    .position(x: crater.x * size, y: crater.y * size)
+            }
+            RadialGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0)], center: UnitPoint(x: 0.68, y: 0.26), startRadius: 0, endRadius: size * 0.55)
+            RadialGradient(colors: [Color.clear, Color(dark: 0x9A6E3C, light: 0xC98A48).opacity(0.38)], center: UnitPoint(x: 0.62, y: 0.34), startRadius: size * 0.38, endRadius: size * 0.78)
+        }
+        .frame(width: size, height: size)
     }
 }
 

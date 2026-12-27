@@ -12,6 +12,7 @@ struct PlanetView: View {
 
     @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var stage = PlanetStage.shared
+    @State private var id = UUID()
     @State private var shown = false
     @State private var probe: String?
     @State private var editor: GoalRequest?
@@ -27,15 +28,8 @@ struct PlanetView: View {
     private static let grownAt: [Double] = [0, 0, 12, 25, 38, 52, 65, 79, 94]
 
     var body: some View {
-        if #available(iOS 26.0, *), NativeBar.isOn {
-            NavigationStack {
-                page
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { buttons }
-            }
-        } else {
-            page
-        }
+        // With the system's bar, PlanetTab is the page around this one.
+        if #available(iOS 26.0, *), NativeBar.isOn { page.toolbar { buttons } } else { page }
     }
 
     // MARK: What's in the sky
@@ -76,7 +70,7 @@ struct PlanetView: View {
         .modifier(SettingsDoor(tab: .planet))
         .onAppear {
             shown = true
-            stage.pause(false)
+            stage.take(id)
             stage.onPicked = { find in picked(find) }
             stage.onNoRoom = {
                 probe = nil
@@ -88,7 +82,7 @@ struct PlanetView: View {
         }
         .onDisappear {
             shown = false
-            stage.pause(true)
+            stage.leave(id)
         }
         .onChange(of: store.game) { _ in show() }
         .onChange(of: nav.planetId) { _ in
@@ -98,6 +92,10 @@ struct PlanetView: View {
         .onChange(of: scheme) { _ in show() }
         .onChange(of: stage.isDrawn) { _ in launchIfAsked() }
         .onChange(of: nav.launching) { _ in launchIfAsked() }
+        .onChange(of: stage.spots) { spots in
+            guard Demo.name == "planet-found", !spots.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { stage.tapSpot(0) }
+        }
         .onReceive(nav.$newGoal) { if shown { openRequest($0) } }
         .sheet(item: $editor) { request in
             GoalEditor(request: request).environmentObject(store)
@@ -185,7 +183,7 @@ struct PlanetView: View {
         .accessibilityLabel("Show \(planet.goal.title)")
     }
 
-    /// What's going on with a probe.
+    /// What a probe just found.
     @ViewBuilder private var hint: some View {
         if let found = stage.landed {
             HStack(spacing: 12) {
@@ -205,21 +203,7 @@ struct PlanetView: View {
             .padding(.vertical, 8)
             .background(Capsule().fill(Theme.elevated).shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 5))
             .transition(.scale(scale: 0.92).combined(with: .opacity))
-        } else if let craft = stage.flying {
-            bubble("\(craft) is on its way")
-        } else if probe != nil && !stage.spots.isEmpty {
-            bubble("Pick a spot. What's there is a surprise.")
         }
-    }
-
-    private func bubble(_ text: String) -> some View {
-        Text(text)
-            .font(.ui(14, .medium))
-            .foregroundColor(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(height: 38)
-            .background(Capsule().fill(Theme.elevated).shadow(color: Color.black.opacity(0.12), radius: 12, x: 0, y: 4))
-            .transition(.opacity)
     }
 
     private func title(_ game: GameView, _ planet: GamePlanet) -> some View {
@@ -240,6 +224,8 @@ struct PlanetView: View {
     }
 
     private func line(for planet: GamePlanet) -> String {
+        if probe != nil && !stage.spots.isEmpty { return "Pick a spot. What's there is a surprise." }
+        if let craft = stage.flying, stage.landed == nil { return "\(craft) is on its way" }
         var parts = [planet.secret ? "A secret world" : "\(planet.name), \(planet.kind)"]
         if planet.goal.isAsleep { parts.append(planet.goal.ended.map { "asleep since \(GoalText.day($0))" } ?? "asleep") } else { parts.append("stage \(planet.stage) of 8") }
         if planet.quiet { parts.append("quiet") }
@@ -587,13 +573,67 @@ struct PlanetView: View {
             case "planet-step": card = store.game?.moons.first { $0.isOn }.map { GoalTarget(id: $0.id) }
             case "planet-rest": resting = true
             case "planet-level": showLevel = true
-            case "planet-probe": launch()
-            case "planet-found":
-                launch()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { stage.tapSpot(0) }
+            case "planet-probe", "planet-found": nav.launching = true
             default: break
             }
         }
+    }
+}
+
+/// The Planet tab with the system's bar, which has room for four tabs and the brain dump: the planet is on one side,
+/// streaks and milestones on the other.
+@available(iOS 26.0, *)
+struct PlanetTab: View {
+    var onFocus: (PlanTask, Bool) -> Void
+    var onRunSteps: (PlanTask, [Subtask]) -> Void
+    @ObservedObject private var nav = Navigator.shared
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                if nav.showsProgress {
+                    JourneyView().transition(.opacity)
+                } else {
+                    PlanetView(onFocus: onFocus, onRunSteps: onRunSteps).transition(.opacity)
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .principal) { SkySwitch() } }
+        }
+    }
+}
+
+/// Turns the Planet tab over.
+struct SkySwitch: View {
+    @ObservedObject private var nav = Navigator.shared
+    @Namespace private var selection
+
+    var body: some View {
+        HStack(spacing: 0) {
+            side(.planet) { PlanetGlyph(selected: !nav.showsProgress).scaleEffect(0.88) }
+            side(.progress) { StatsGlyph(selected: nav.showsProgress).scaleEffect(0.84) }
+        }
+        .padding(4)
+        .liquidGlass(in: Capsule())
+    }
+
+    private func side<Glyph: View>(_ tab: MainTab, @ViewBuilder _ glyph: () -> Glyph) -> some View {
+        let on = nav.showsProgress == (tab == .progress)
+        return Button {
+            guard !on else { return }
+            Haptics.selection()
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { nav.tab = tab }
+        } label: {
+            glyph()
+                .frame(width: 46, height: 36)
+                .background {
+                    if on { Capsule().fill(Theme.chipSelected).matchedGeometryEffect(id: "side", in: selection) }
+                }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.spoken)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

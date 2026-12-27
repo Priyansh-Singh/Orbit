@@ -59,7 +59,7 @@ struct TaskDetailSheet: View {
     private func height(for task: PlanTask) -> CGFloat {
         let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
         let extras: CGFloat = (task.autoStart == true ? 28 : 0) + ((task.tags ?? []).isEmpty ? 0 : 44)
-        let worth: CGFloat = store.game?.price(of: task.id) == nil ? 0 : 178
+        let worth: CGFloat = store.game?.price(of: task.id) == nil ? 0 : 156
         return min(740, 604 + steps + extras + worth + (gemini.isOn ? 44 : 0))
     }
 
@@ -104,12 +104,43 @@ struct TaskDetailSheet: View {
                     }
                     .padding(.top, 12)
                 }
-                Color.clear.frame(height: 30)
+                Color.clear.frame(height: 14)
             }
             .padding(.horizontal, 18)
             .padding(.top, 18)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) { doneBar(task, status: status) }
+    }
+
+    /// Always in reach, however long the card is.
+    private func doneBar(_ task: PlanTask, status: TaskStatus?) -> some View {
+        Button {
+            if store.toggleDone(task, on: date) {
+                Haptics.success()
+                onCelebrate()
+                dismiss()
+            } else {
+                Haptics.light()
+            }
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: status == .done ? "arrow.uturn.backward" : "checkmark").font(.system(size: 15, weight: .bold))
+                Text(status == .done ? "Not done yet" : "Done").font(.ui(16, .semibold))
+            }
+            .foregroundColor(Theme.onInverse)
+            .frame(maxWidth: .infinity)
+            .frame(height: 50)
+            .background(Capsule().fill(Theme.inverse))
+        }
+        .buttonStyle(PressableStyle())
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .background(
+            LinearGradient(stops: [Gradient.Stop(color: Theme.sheet.opacity(0), location: 0), Gradient.Stop(color: Theme.sheet, location: 0.3)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        )
     }
 
     private func topBar(_ task: PlanTask) -> some View {
@@ -232,25 +263,6 @@ struct TaskDetailSheet: View {
                 }
                 .buttonStyle(PressableStyle())
             }
-            Button {
-                if store.toggleDone(task, on: date) {
-                    Haptics.success()
-                    onCelebrate()
-                    dismiss()
-                } else {
-                    Haptics.light()
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: status == .done ? "arrow.uturn.backward" : "checkmark").font(.system(size: 15, weight: .bold))
-                    Text(status == .done ? "Not done yet" : "Done").font(.ui(16, .semibold))
-                }
-                .foregroundColor(Theme.onInverse)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(Capsule().fill(Theme.inverse))
-            }
-            .buttonStyle(PressableStyle())
         }
     }
 

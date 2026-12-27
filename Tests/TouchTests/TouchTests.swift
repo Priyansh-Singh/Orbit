@@ -24,12 +24,13 @@ final class TouchTests: XCTestCase {
 
     private var onProgress: XCUIElement { app.staticTexts["Mood and Daily Reflection"] }
     private var onLists: XCUIElement { app.buttons["New list"] }
+    private var onPlanet: XCUIElement { app.buttons["New goal"] }
 
     func testTabs() {
         for theme in ["light", "dark"] {
             start("day", theme)
             if theme == "light" { print("BAR", app.tabBars.firstMatch.debugDescription) }
-            for name in ["To-do lists", "Focus", "Progress", "Plan"] {
+            for name in ["To-do lists", "Focus", "Planet", "Plan"] {
                 let button = app.tabBars.buttons[name]
                 XCTAssert(button.exists, "VoiceOver can't find \(name)")
                 button.tap()
@@ -41,12 +42,59 @@ final class TouchTests: XCTestCase {
             XCTAssert(onLists.waitForExistence(timeout: 5))
             sleep(1)
             let from = app.tabBars.buttons["To-do lists"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            let to = app.tabBars.buttons["Progress"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let to = app.tabBars.buttons["Planet"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             from.press(forDuration: 0.5, thenDragTo: to, withVelocity: 120, thenHoldForDuration: 1)
-            XCTAssert(onProgress.waitForExistence(timeout: 5), "dragging along the bar didn't change the tab")
+            XCTAssert(onPlanet.waitForExistence(timeout: 5), "dragging along the bar didn't change the tab")
             sleep(1)
             look("\(theme)-dragged")
+            // Progress is the other side of the same tab.
+            app.navigationBars.buttons["Progress"].tap()
+            XCTAssert(onProgress.waitForExistence(timeout: 5), "the switch didn't show Progress")
+            sleep(1)
+            look("\(theme)-progress")
+            app.tabBars.buttons["Focus"].tap()
+            app.tabBars.buttons["Planet"].tap()
+            XCTAssert(onProgress.waitForExistence(timeout: 5), "it forgot which side was open")
+            app.tabBars.buttons["Planet"].tap()
+            XCTAssert(onPlanet.waitForExistence(timeout: 5), "tapping again didn't go back to the planet")
         }
+    }
+
+    /// Sends a probe with real touches, and films it.
+    func testProbe() {
+        start("planet-live", "light")
+        let launch = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Launch a probe'")).firstMatch
+        XCTAssert(launch.waitForExistence(timeout: 20), "no probe to launch")
+        sleep(6)
+        look("planet")
+        // Turn it a little, then scroll the page from the same place.
+        let ball = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.32))
+        ball.press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.32)))
+        sleep(2)
+        look("planet-turned")
+        let before = launch.frame.minY
+        ball.press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.12)))
+        sleep(1)
+        XCTAssert(launch.frame.minY < before - 40, "the page didn't scroll from on top of the planet")
+        look("planet-scrolled")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)))
+        sleep(1)
+        launch.tap()
+        let spot = app.webViews.buttons.firstMatch
+        XCTAssert(spot.waitForExistence(timeout: 15), "nowhere to land")
+        sleep(2)
+        look("probe-spots")
+        spot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        for i in 1...5 {
+            sleep(1)
+            look("probe-\(i)")
+        }
+        let nice = app.buttons["Nice"]
+        XCTAssert(nice.waitForExistence(timeout: 20), "the probe never landed")
+        look("probe-landed")
+        nice.tap()
+        sleep(3)
+        look("probe-after")
     }
 
     func testBrainDumpButton() {

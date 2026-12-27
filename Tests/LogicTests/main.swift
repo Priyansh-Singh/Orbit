@@ -866,6 +866,12 @@ do {
     let today = Leftovers.carried(late, to: "2026-12-22", now: now)
     check(today.date == "2026-12-22" && today.startMinute == nil && today.timeOfDay == .anytime && today.order == nil, "leftovers: a time that's gone by is dropped")
     check(Leftovers.carried(late, to: "2026-12-23", now: now).startMinute == 600, "leftovers: tomorrow it's kept")
+    let bank = on("call the bank", "2026-12-21")
+    data.tasks.append(bank)
+    data.game["moved/\(bank.id.uuidString)"] = .int(2)
+    check(Leftovers.askWhy(Leftovers.find(data, now: now), game: data.game)?.task.id == bank.id, "leftovers: it asks about what was put off most")
+    data.game["block/2026-12-21|\(bank.id.uuidString)"] = .string("no energy")
+    check(Leftovers.askWhy(Leftovers.find(data, now: now), game: data.game) == nil, "leftovers: and only once a day")
 }
 
 do {

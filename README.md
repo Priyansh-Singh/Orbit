@@ -22,7 +22,7 @@ Everything stays on the phone unless you turn on sync or Gemini. There are no ac
 - **Widgets:** Up next, Today (tick things off on the Home Screen) and Streak, for the Home Screen and the Lock Screen. A running focus timer shows on the Lock Screen with buttons to pause, add a minute or end it.
 - **Siri and Shortcuts:** "Add a task in Orbit", "What's next in Orbit?", "I'm done in Orbit", "Start a focus timer in Orbit" and "Brain dump in Orbit".
 - **Look and sound:** dark or light, Lexend or OpenDyslexic letters, a sound when you finish something, nine app icons, any colour and any emoji.
-- **Progress:** gentle streaks (one missed day is forgiven), 8 animated milestones (Spark → Full Orbit) that tint the screen as you reach them, completed count, a weekly bar chart, and a daily mood and reflection log.
+- **Progress:** gentle streaks (one missed day is forgiven), 8 animated milestones (Spark → Full Orbit) that tint the screen as you reach them, completed count, a weekly bar chart, and a daily mood and reflection log. On iOS 26 it's the other side of the Planet tab: the switch on top turns it over.
 - **Brain dump:** type, tap **Speak**, or take a photo of a list, a letter or a whiteboard. Without Gemini the photo is read on your iPhone. Plain-language times like "gym at 6pm", "tomorrow", "tonight", "asap", "for 30 min" and "no rush" are understood. Then add the result to your day or to your To-do list.
 - **Gemini (optional):** with your own free Google key, Google's Gemini plans the brain dump instead, with times, lengths, tags and timed steps, and **Break it down for me** on a task suggests tiny steps (details below).
 - **Reminders:** local notifications before timed tasks (lead time is set in Settings).
