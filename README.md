@@ -31,7 +31,7 @@ Everything stays on the phone unless you turn on sync or Gemini. There are no ac
 
 Set it up in Settings › Planning help, or from the brain dump page: make a key at [Google AI Studio](https://aistudio.google.com/apikey) (free, no card) and paste it in Orbit. The key is kept in the iPhone's Keychain and isn't synced, so paste it on each device.
 
-- Orbit sends only the brain dump or photo you ask it to plan, with the names of your tags, or the name, length and steps of a task you break down. It never sends the rest of your planner.
+- Orbit sends only what you ask about: the brain dump or photo to plan, with the names of your tags; the name, length and steps of a task you break down; the name of a goal it drafts; and what you wrote about a task you did part of. If you let it guess points for new tasks, it also gets their names and lengths, and Claude's short guide to your prices. It never sends the rest of your planner.
 - On Google's free tier, what you send can be used to improve its products, and people there may read it. Leave out anything private.
 - Orbit asks `gemini-3.8-flash` first, then `gemini-3.6-flash` and `gemini-3.5-flash-lite` if that one is busy or its free requests are used up. If none can answer, or you're offline, the built-in rules make the plan and Orbit says so.
 

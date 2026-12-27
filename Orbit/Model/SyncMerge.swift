@@ -46,6 +46,7 @@ enum SyncMerge {
             out.totalCompleted = max(local.totalCompleted, remote.totalCompleted)
         }
         out.focusMinutes = mergeCounters(base: base?.focusMinutes, local: local.focusMinutes, remote: remote.focusMinutes)
+        out.game = mergeDictionary(base: base?.game ?? [:], local: local.game, remote: remote.game)
         return out
     }
 

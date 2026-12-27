@@ -104,6 +104,7 @@ extension MainTab {
         case .lists: return "To-do lists"
         case .day: return "Plan"
         case .focus: return "Focus"
+        case .planet: return "Planet"
         case .progress: return "Progress"
         }
     }
@@ -126,6 +127,7 @@ enum TabGlyph {
             case .focus:
                 ring(context, from: 0, to: 1, color(Theme.pillStrong))
                 ring(context, from: 0, to: 0.62, ink)
+            case .planet: PlanetGlyph.draw(in: context, side: side, ink: ink.cgColor, filled: selected)
             }
         }
         picture.accessibilityLabel = tab.spoken

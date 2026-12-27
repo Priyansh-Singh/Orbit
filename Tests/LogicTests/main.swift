@@ -1,7 +1,8 @@
 import Foundation
 
 // Plain logic tests, compiled on the Mac CI runner together with the Model files:
-// swiftc Orbit/Model/{Models,Catalog,Arrange,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
+// swiftc Orbit/Model/{Models,Catalog,Arrange,BrainDumpParser,SyncMerge,SyncV2,SyncStorage,Gemini,GameView,GameRules}.swift Orbit/App/{FakeGitHub,FakeGemini}.swift Tests/LogicTests/main.swift
+// They run from the top of the repository, where the game's rules are read from.
 
 var passes = 0
 var failures = 0
@@ -877,6 +878,144 @@ do {
     let lists = [TodoItem(title: "i", emoji: "📝", tags: ["Work", "home"])]
     var data = AppData(); data.tasks = [plain]; data.lists[0].items = lists
     check(Tags.all(in: data) == ["work", "home"], "tags: the most used first, whatever their capitals")
+}
+
+// MARK: The game (docs/game.md). The rules have their own tests in the Windows app; here it's whether this app speaks with them.
+
+/// Someone playing: does things and keeps the records, like the store does.
+final class Player {
+    var data = AppData()
+    var generation = 0
+    let rules = GameRules(source: { try? String(contentsOfFile: "Orbit/Resources/Game/game.js", encoding: .utf8) })
+    var view: GameView?
+
+    @discardableResult
+    func run(_ actions: GameAction..., on date: Date = Date(), ticked: Bool = false) -> GameView? {
+        generation += 1
+        guard let answer = rules.runAndWait(GameInput(data, date: date, ticked: ticked), records: data.game, generation: generation, actions: actions) else { return nil }
+        for (key, value) in answer.changes { data.game[key] = value == .null ? nil : value }
+        view = answer.view
+        return answer.view
+    }
+
+    func add(_ title: String, _ minutes: Int, on date: Date, done: Bool = false) -> PlanTask {
+        let key = Day.key(date)
+        let task = PlanTask(title: title, emoji: "✨", color: 0, minutes: minutes, timeOfDay: .anytime, date: key, startDate: key)
+        data.tasks.append(task)
+        if done { data.status[key, default: [:]][task.id.uuidString] = .done }
+        return task
+    }
+}
+
+do {
+    let noon = Day.date(Date(), minute: 12 * 60), today = Day.key(noon)
+    let me = Player()
+    me.data.onboarded = true
+    let run = me.add("Exercise", 30, on: noon), odd = me.add("Recalibrate the telescope", 40, on: noon), court = me.add("Moot court", 480, on: Day.add(2, to: noon))
+    let start = me.run(on: noon)
+    check(start != nil, "game: the rules load and answer (\(me.rules.problem ?? "no problem"))")
+    check(start?.price(of: run.id).map { $0.p == 5 && $0.by == "list" && !$0.rough && !$0.why.isEmpty } ?? false, "game: exercise has its price from the list")
+    check(start?.price(of: odd.id).map { $0.rough && $0.by == "guess" } ?? false && start?.unpriced == [odd.id.uuidString], "game: something nobody knows gets a rough price, and waits for Claude")
+    check(start?.price(of: court.id)?.big == true, "game: moot court fills its day")
+    check(start?.today.score.day == today && start?.today.score.points == 0 && (start?.today.score.bar ?? 0) > 0, "game: today starts at nothing, with a bar")
+
+    me.data.status[today] = [run.id.uuidString: .done]
+    let first = me.run(on: noon, ticked: true)
+    check(first?.today.score.points == 7 && first?.paid(for: run.id, on: today)?.p == 7, "game: exercise pays 5, and 2 more for the first thing of the day")
+    check(me.data.game["earn/\(today)|\(run.id.uuidString)"] != nil, "game: what was earned is a record of its own")
+    let harder = me.run(.felt(day: today, id: run.id, harder: true), on: noon)
+    check(harder?.paid(for: run.id, on: today).map { $0.p == 8 && $0.felt == 1 } ?? false, "game: harder than that pays a point more")
+    let mine = me.run(.price(id: odd.id, points: 6, why: "Fiddly", big: false, by: "you"), on: noon)
+    check(mine?.price(of: odd.id).map { $0.p == 6 && $0.by == "you" && $0.why == "Fiddly" } ?? false && mine?.unpriced.isEmpty == true, "game: your own price counts")
+    let part = me.run(.part(day: today, id: odd.id, share: 0.5, said: "Found the manual"), on: noon)
+    check(part?.paid(for: odd.id, on: today).map { $0.part == 0.5 && $0.p == 3 } ?? false, "game: half of it pays half")
+    check(me.run(.unpart(day: today, id: odd.id), on: noon)?.paid(for: odd.id, on: today) == nil, "game: and it can be taken back")
+    let before = me.view?.today.score.bar ?? 0
+    let less = me.run(.cut(day: today), on: noon)
+    check(less?.today.cut == true && (less?.today.score.bar ?? 99) < before, "game: too much today makes the bar smaller")
+    let more = me.run(.more(day: today), on: noon)
+    check(more?.today.more == true, "game: give me more is remembered")
+
+    // A goal with a step, a count and something for this week.
+    let word = me.rules.word(for: "Finish my degree")
+    check(word.hasPrefix("Finish my degree#") && word.count > 18, "game: a new planet gets a word of its own")
+    me.data.game["goal/D"] = .object(["title": .string("Finish my degree"), "emoji": .string("🎓"), "kind": .string("planet"), "measure": .string("finish"), "made": .string(today), "word": .string(word)])
+    me.data.game["goal/M"] = .object(["title": .string("Pass physics"), "emoji": .string("⚛️"), "kind": .string("moon"), "measure": .string("finish"), "made": .string(today), "of": .string("D"), "share": .int(40)])
+    me.data.game["goal/B"] = .object(["title": .string("Read 12 books"), "emoji": .string("📖"), "kind": .string("moon"), "measure": .string("count"), "target": .int(12), "unit": .string("books"), "made": .string(today)])
+    let study = me.add("Study physics", 45, on: noon)
+    let linked = me.run(.link(task: study.id, goal: "M"), .tally(goal: "B", day: today), .far(goal: "M", done: 50, day: today), on: noon)
+    let planet = linked?.planets.first
+    check(planet?.goal.title == "Finish my degree" && planet?.stage == 1 && planet?.stages.count == 8 && planet?.secret == true && planet?.moons == ["M"], "game: a long goal is a planet, and starts as dust")
+    check(linked?.goal("M").map { $0.progress == 50 && $0.of == "D" && $0.share == 40 && $0.tasks == [study.id.uuidString] && $0.judged?.by == "you" } ?? false, "game: its big step knows its task and how far it is")
+    check(planet?.goal.progress == 20, "game: half of 40 percent is 20 percent of the planet")
+    check(linked?.goal("B").map { $0.count == 1 && $0.target == 12 && $0.unit == "books" } ?? false, "game: books are counted")
+    check(linked?.openGoals.map { $0.id } == ["D", "M", "B"], "game: the goals a task can be for")
+
+    // A probe, once a good day has earned one.
+    me.data.status[today]?[study.id.uuidString] = .done
+    let level = me.run(on: noon, ticked: true)
+    check((level?.level.n ?? 0) >= 1 && level?.probes.isEmpty == false && level?.news.contains { $0.type == "level" } == true, "game: a good first day sends a probe, and that's news")
+    if let probe = level?.probes.first {
+        let find: JSONValue = .object(["k": .string("tree"), "d": .array([.double(0.1), .double(0.2), .double(0.97)]), "s": .int(3735928559), "a": .int(0), "p": .string("flat"), "z": .int(2)])
+        let sent = me.run(.send(probe: probe, goal: "D", find: find, day: today, at: 1), .seen(level?.news.map { $0.key } ?? []), on: noon)
+        let found = sent?.planets.first?.finds.first
+        check(found?.k == "tree" && found?.n == 1 && found?.s == 3735928559 && found?.d == [0.1, 0.2, 0.97] && sent?.probes.contains(probe) == false && sent?.news.isEmpty == true, "game: what a probe finds is on the planet")
+    }
+    check(me.rules.finds.count > 60 && me.rules.finds["tree"]?.sizes.count == 3 && me.rules.finds["aurora"]?.isSky == true && me.rules.finds["tree"]?.isSky == false, "game: everything that can be found has its names")
+
+    // A break, and a day without anything.
+    let rest = me.run(.rest(from: Day.key(Day.add(1, to: noon)), to: Day.key(Day.add(3, to: noon))), on: noon)
+    let away = GameRecords.breaks(me.data.game)
+    check(rest?.rest == nil && away(Day.key(Day.add(2, to: noon))) && !away(Day.key(Day.add(4, to: noon))) && !away(today), "game: a break has its days")
+    let active: Set<String> = [Day.key(Day.add(0, to: noon)), Day.key(Day.add(-3, to: noon)), Day.key(Day.add(-4, to: noon))]
+    let quiet: Set<String> = [Day.key(Day.add(-1, to: noon)), Day.key(Day.add(-2, to: noon))]
+    check(Streaks.current(active: active, today: noon, gentle: false) == 1 && Streaks.current(active: active, today: noon, gentle: false, resting: { quiet.contains($0) }) == 3, "streaks: days on a break neither count nor break one")
+
+    // What it all looks like when it travels.
+    let flat = SyncV2.flatten(me.data)
+    check(me.data.game.allSatisfy { flat[$0.key] == $0.value }, "game: its records travel by themselves")
+    check(GameRecords.isKey("earn/x") && GameRecords.isKey("time/x") && !GameRecords.isKey("task/x") && !GameRecords.isKey("earn"), "game: it knows its own records")
+    var base = AppData(); base.game = ["earn/a": .int(1), "goal/x": .string("old")]
+    var here = base; here.game["earn/b"] = .int(2); here.game["earn/a"] = nil
+    var there = base; there.game["earn/c"] = .int(3); there.game["goal/x"] = .string("new")
+    check(SyncMerge.merge(base: base, local: here, remote: there).game == ["earn/b": .int(2), "earn/c": .int(3), "goal/x": .string("new")], "game: both devices' records are kept")
+
+    let clock = Date()
+    for i in 0..<20 { _ = me.rules.runAndWait(GameInput(me.data, date: noon), records: me.data.game, generation: 5000, actions: i == 0 ? [] : [.cut(day: today)]) }
+    print("     (the rules take \(Int(Date().timeIntervalSince(clock) * 50)) ms a time here)")
+}
+
+do {
+    var start = AppData()
+    start.tasks = [task("Shared")]
+    var (a, b) = pair(start)
+    a.data.game["earn/2026-12-14|x"] = .object(["p": .int(5), "n": .int(1)])
+    a.data.game["goal/g"] = .object(["title": .string("Learn the piano"), "kind": .string("planet")])
+    a.sync(seeing: [b.file], at: second(10))
+    b.sync(seeing: [a.file], at: second(11))
+    check(b.data.game == a.data.game && b.data.game.count == 2, "sync v2: the game reaches the other device")
+    b.data.game["earn/2026-12-14|x"] = nil
+    b.sync(seeing: [a.file], at: second(20))
+    a.sync(seeing: [b.file], at: second(21))
+    check(a.data.game["earn/2026-12-14|x"] == nil && a.data.game["goal/g"] != nil, "sync v2: and so does taking something back")
+}
+
+do {
+    let gemini = GeminiClient(key: FakeGemini.key, session: FakeGemini.session())
+    FakeGemini.reset()
+    FakeGemini.says = #"{"prices":[{"i":1,"points":4.4,"why":" Takes   patience ","whole":false},{"i":2,"points":12,"why":"x","whole":false},{"i":1,"points":9,"why":"again","whole":false},{"i":3,"points":6,"why":"All day","whole":true},{"i":7,"points":3,"why":"","whole":false}]}"#
+    let prices = (try? settle { try await gemini.prices(for: [(title: "Fix the bike", minutes: 40), (title: "B", minutes: 5), (title: "Tournament", minutes: 480)], guide: "Stillness is hard for him: 5") }.get()) ?? []
+    check(prices == [GeminiClient.RoughPrice(index: 0, points: 4, why: "Takes patience", whole: false), GeminiClient.RoughPrice(index: 2, points: 6, why: "All day", whole: true)], "Gemini: rough prices, one for each task it was asked about")
+    let asked = String(data: (try? JSONSerialization.data(withJSONObject: FakeGemini.asked.last?.body ?? [:])) ?? Data(), encoding: .utf8) ?? ""
+    check(asked.contains("1. Fix the bike (40 minutes)") && asked.contains("Stillness is hard for him: 5"), "Gemini: it gets the names, the lengths and Claude's guide")
+    FakeGemini.says = #"{"steps":[{"title":"Pick a topic","share":10},{"title":"Read ten papers","share":30},{"title":"","share":5},{"title":"Write it","share":80}],"first":"Open the list of topics","emoji":"🎓"}"#
+    let map = try? settle { try await gemini.goalSteps(for: "Write my thesis", due: "2027-06-01") }.get()
+    check(map?.steps.map { $0.title } == ["Pick a topic", "Read ten papers", "Write it"] && map?.steps.reduce(0) { $0 + $1.share } == 100 && map?.emoji == "🎓" && map?.first == "Open the list of topics", "Gemini: a goal's big steps add up to all of it")
+    FakeGemini.says = #"{"share":140}"#
+    check((try? settle { try await gemini.share(of: "Report", minutes: 60, said: "all of it") }.get()) == 0.95, "Gemini: part of something is never all of it")
+    FakeGemini.says = #"{"nothing":1}"#
+    check(trouble(settle { try await gemini.share(of: "Report", minutes: 60, said: "hm") }) == .badReply, "Gemini: no share is no answer")
+    FakeGemini.reset()
 }
 
 print("\(passes) passed, \(failures) failed")

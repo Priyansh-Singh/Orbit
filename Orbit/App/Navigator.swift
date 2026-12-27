@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum MainTab: String, CaseIterable, Hashable {
-    case lists, day, focus, progress
+    case lists, day, focus, planet, progress
 }
 
 /// Where you are in the app. It lives outside the views, because the system's tab bar gives every tab a view tree of its own.
@@ -15,6 +15,23 @@ final class Navigator: ObservableObject {
     @Published var showPlanner = Demo.name.hasPrefix("planner")
     /// The tab with Settings open on top of it.
     @Published var settings: MainTab?
+    /// The planet in front on the Planet tab.
+    @Published var planetId: String?
+    /// A probe is about to leave: the Planet tab shows where it can land as soon as the planet is drawn.
+    @Published var launching = false
+    /// A goal to start on the Planet tab, as soon as it's open.
+    @Published var newGoal: GoalRequest?
+    /// A short line above the tab bar, like "Added to today". It goes away by itself.
+    @Published var message: String?
+
+    func say(_ text: String) { message = text }
+
+    /// Goes to the Planet tab with a new goal's page open.
+    func start(_ goal: GoalRequest) {
+        settings = nil
+        newGoal = goal
+        go(.planet)
+    }
 
     func go(_ tab: MainTab) {
         withAnimation(.easeInOut(duration: 0.25)) { self.tab = tab }

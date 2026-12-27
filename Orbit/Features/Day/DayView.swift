@@ -21,6 +21,7 @@ struct DayView: View {
 
     @State private var mode: PlanMode = Demo.planMode
     @ObservedObject private var phone = PhoneCalendars.shared
+    @ObservedObject private var gemini = Gemini.shared
     @State private var collapsed: Set<TimeOfDay> = []
     @State private var editor: EditorContext?
     @State private var quickAdd: QuickAddContext?
@@ -72,6 +73,8 @@ struct DayView: View {
                                 .padding(.top, 13)
                                 .padding(.horizontal, -8)
                             progressRow.padding(.top, 10)
+                            askClaude
+                            checkIn
                             leftovers
                             tips.padding(.top, 12)
                             sections.padding(.top, 28)
@@ -213,6 +216,20 @@ struct DayView: View {
     @ViewBuilder private var menu: some View {
         Button { onPlanner() } label: { Label("Brain dump", systemImage: "sparkles") }
         Button { showMood = true } label: { Label("Daily reflection", systemImage: "face.smiling") }
+        if let today = store.game?.today, !today.score.resting {
+            if !today.score.isGood && !today.cut {
+                Button {
+                    store.play(.cut(day: today.score.day))
+                    nav.say("Today's bar is a third lower. The Planet tab has one small thing to start with.")
+                } label: { Label("Too much today", systemImage: "arrow.down.right.circle") }
+            }
+            if !today.more {
+                Button {
+                    store.play(.more(day: today.score.day))
+                    nav.say("There's a challenge for you on the Planet tab")
+                } label: { Label("Give me more", systemImage: "arrow.up.right.circle") }
+            }
+        }
         Button {
             store.updateSettings { $0.showCompleted.toggle() }
         } label: {
@@ -356,7 +373,7 @@ struct DayView: View {
             HStack(spacing: 12) {
                 if p.total > 0 {
                     ProgressCapsule(fraction: Double(p.done + p.skipped) / Double(max(1, p.total)), height: 5)
-                        .frame(maxWidth: 110)
+                        .frame(maxWidth: Day.isToday(selectedDate) ? 72 : 110)
                     Text(progressText(p.done, p.skipped, p.total))
                         .font(.ui(12.5, .medium))
                         .foregroundColor(Theme.secondaryText)
@@ -377,8 +394,88 @@ struct DayView: View {
                             .frame(height: 28)
                             .liquidGlass(in: Capsule())
                     }
+                } else if let score = store.game?.today.score {
+                    pointsButton(score)
                 }
             }
+        }
+    }
+
+    /// How close today is to a good day.
+    private func pointsButton(_ score: GameView.Score) -> some View {
+        Button {
+            Haptics.selection()
+            nav.go(.planet)
+        } label: {
+            HStack(spacing: 7) {
+                GoalRing(fraction: score.big ? 1 : Double(score.points) / Double(max(1, score.bar)), size: 20, width: 3.5)
+                Text(score.big ? "Big day" : score.isGood ? "\(score.points) ✨" : "\(score.points) of \(score.bar)")
+                    .font(.ui(12.5, .semibold))
+                    .foregroundColor(Theme.text)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            }
+            .frame(height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(score.points) of \(score.bar) points today")
+        .accessibilityHint("Opens your planet")
+    }
+
+    /// New tasks only have a guess for a price until Claude has looked at them. Gemini could make a better guess right away:
+    /// it asks once, because that sends their names to Google.
+    @ViewBuilder private var askClaude: some View {
+        let n = store.game?.unpriced.count ?? 0
+        if n > 0 && gemini.isOn && store.settings.geminiPoints.isEmpty && Day.isToday(selectedDate) {
+            Panel(spacing: 8) {
+                Text("Points for new tasks").font(.ui(15.5, .semibold)).foregroundColor(Theme.text)
+                PanelText("Gemini can guess them right away, until Claude has looked. Google then gets the name and length of each new task, and Claude's short guide to your prices.")
+                HStack(spacing: 9) {
+                    PanelButton(title: "Let it guess", strong: true) { decidePoints("yes") }
+                    PanelButton(title: "No thanks") { decidePoints("no") }
+                }
+                .padding(.top, 4)
+            }
+            .padding(.top, 14)
+            .transition(.opacity)
+        }
+        if n > 0 && cloud.isOn && Day.isToday(selectedDate) {
+            Button {
+                Haptics.light()
+                ClaudeLink.ask(ClaudeLink.prices, cloud: cloud) { nav.say($0) }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
+                    Text("Ask Claude for points").font(.ui(13.5, .semibold))
+                    Text("\(n)")
+                        .font(.ui(12, .bold))
+                        .monospacedDigit()
+                        .foregroundColor(Theme.pillText)
+                        .frame(minWidth: 20, minHeight: 20)
+                        .background(Circle().fill(Theme.chipSelected))
+                }
+                .foregroundColor(Theme.hint)
+                .frame(height: 36)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .padding(.top, 6)
+            .accessibilityLabel("Ask Claude for the points of \(n) new tasks")
+        }
+    }
+
+    private func decidePoints(_ answer: String) {
+        withAnimation(.easeInOut(duration: 0.25)) { store.updateSettings { $0.geminiPoints = answer } }
+        RoughPricing.shared.look(store)
+    }
+
+    /// Last night's card from Claude, until it's been read.
+    @ViewBuilder private var checkIn: some View {
+        if Day.isToday(selectedDate), let note = store.game?.checkIn, note.kind != "plain", !store.hasSeen("note/\(note.day)") {
+            CheckInCard(note: note, onDay: true)
+                .padding(.top, 14)
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
         }
     }
 
@@ -666,12 +763,19 @@ struct DayView: View {
                  status: store.status(of: task, on: selectedDate),
                  upNext: upNext,
                  quiet: quiet,
+                 points: points(for: task, quiet: quiet),
                  onTap: { detail = DetailContext(taskId: task.id, date: selectedDate) },
                  onCheck: { check(task) },
                  onSkip: {
                      Haptics.medium()
                      skip(task)
                  })
+    }
+
+    /// Nothing for what was skipped.
+    private func points(for task: PlanTask, quiet: Bool) -> PointsLabel? {
+        let status = store.status(of: task, on: selectedDate)
+        return status == .skipped ? nil : PointsLabel(task.id, day: status == .done ? Day.key(selectedDate) : nil, in: store.game, quiet: quiet)
     }
 
     @ViewBuilder private func contextMenu(for task: PlanTask) -> some View {
@@ -742,6 +846,12 @@ struct DayView: View {
                 }
             case "leftovers":
                 reviewing = true
+            case "detail-game", "part-game":
+                if let t = store.data.tasks.last(where: { $0.title == "Write the results section" }) { detail = DetailContext(taskId: t.id, date: selectedDate) }
+            case "quick-game":
+                var draft = EntryDraft(day: selectedDate)
+                draft.title = "Read a paper for my thesis"
+                quickAdd = QuickAddContext(draft: draft)
             case "day-tags":
                 tagFilter = "money"
             case "detail-tags":

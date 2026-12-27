@@ -294,6 +294,8 @@ struct TaskCard: View {
     var upNext: Bool = false
     /// It's under Done: grey and flat, so what's left stands out.
     var quiet: Bool = false
+    /// What it's worth, or what it paid.
+    var points: PointsLabel? = nil
     var onTap: () -> Void = {}
     var onCheck: () -> Void
     var onSkip: () -> Void
@@ -319,7 +321,10 @@ struct TaskCard: View {
             }
             .padding(.vertical, 6)
             Spacer(minLength: 6)
-            checkArea
+            HStack(spacing: 0) {
+                points
+                checkArea
+            }
         }
         .padding(.leading, 11.5)
         .padding(.trailing, 2)

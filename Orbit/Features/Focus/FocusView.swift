@@ -316,8 +316,8 @@ struct FocusView: View {
 
     private func stopEarly() {
         Haptics.medium()
-        let minutes = focus.stop()
-        store.addFocus(minutes: minutes)
+        let task = focus.taskId
+        store.addFocus(minutes: focus.stop(), task: task)
     }
 }
 

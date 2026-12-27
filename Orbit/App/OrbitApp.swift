@@ -16,9 +16,9 @@ struct OrbitApp: App {
         Look.shared.apply(AppStore.live.settings)
         // Set here and not in a view: iOS also starts the app without one, for a button on the Lock Screen.
         let store = AppStore.live, focus = FocusTimer.live
-        focus.onFinished = { store.addFocus(minutes: $0) }
+        focus.onFinished = { store.addFocus(minutes: $0, task: focus.taskId) }
         focus.onStepDone = { step, task, minutes in
-            store.addFocus(minutes: minutes)
+            store.addFocus(minutes: minutes, task: task)
             guard let task = store.task(withId: task), let sub = task.subtasks.first(where: { $0.id == step }),
                   !store.isSubtaskDone(sub, of: task, on: Date()) else { return }
             store.toggleSubtask(sub, of: task, on: Date())
@@ -29,7 +29,9 @@ struct OrbitApp: App {
             case "pause": focus.pause()
             case "resume": focus.resume()
             case "minute": focus.addMinute()
-            case "stop": store.addFocus(minutes: focus.stop())
+            case "stop":
+                let task = focus.taskId
+                store.addFocus(minutes: focus.stop(), task: task)
             default: break
             }
             store.saveNow()
@@ -64,8 +66,11 @@ struct OrbitApp: App {
                 store.refreshNotificationStatus()
                 store.rescheduleNotifications()
                 store.checkMilestones()
+                // It may be another day by now.
+                store.refreshGame()
                 cloud.sync()
             case .background:
+                store.settleGame()
                 store.saveNow()
                 WidgetBridge.publish(store)
                 cloud.flush()
@@ -120,6 +125,9 @@ struct MainView: View {
     @EnvironmentObject var cloud: SyncEngine
     @ObservedObject private var nav = Navigator.shared
     @State private var toast: Milestone?
+    @State private var newsOpen = false
+
+    private var hasNews: Bool { store.game.map { NewsPage.hasNews($0, on: nav.tab) } ?? false }
 
     var body: some View {
         let _ = Demo.isActive ? print("TAB main body, tab: \(nav.tab)") : ()
@@ -139,11 +147,26 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(edges: .bottom)
             }
+            BottomNote()
+                .padding(.bottom, NativeBar.isOn ? 62 : 58)
+                .zIndex(5)
+            if newsOpen, let game = store.game, NewsPage.hasNews(game, on: nav.tab) {
+                NewsPage(game: game)
+                    .transition(.opacity)
+                    .zIndex(8)
+            }
             toastView
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .zIndex(10)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        .task(id: hasNews) {
+            // The tick and its confetti first, then the news.
+            if hasNews { try? await Task.sleep(nanoseconds: 900_000_000) }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.3)) { newsOpen = hasNews }
+        }
+        .onChange(of: store.game?.unpriced) { _ in RoughPricing.shared.look(store) }
         .fullScreenCover(isPresented: $nav.showPlanner) {
             PlannerView(onAdded: { nav.goToDay(Date()) })
             .environmentObject(store)
@@ -176,6 +199,7 @@ struct MainView: View {
             Haptics.success()
             nav.go(.focus)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: DispatchQueue.main)) { _ in store.refreshGame() }
     }
 
     /// Opens what a widget, the Lock Screen or Siri asked for. The day view opens a task or the add bar itself.
@@ -250,26 +274,39 @@ struct TabScreen: View {
         case .day:
             DayView(selectedDate: $nav.selectedDate,
                     onPlanner: { nav.showPlanner = true },
-                    onFocus: { task, start in
-                        let busy = focus.phase == .running || focus.phase == .paused
-                        // Starting another task ends the one that's running, and its minutes count.
-                        if start && busy && focus.taskId != task.id { store.addFocus(minutes: focus.stop()) }
-                        focus.attach(task)
-                        if start && focus.phase == .paused { focus.resume() }
-                        if start && focus.phase != .running { focus.start() }
-                        nav.go(.focus)
-                    },
-                    onRunSteps: { task, steps in
-                        if focus.phase == .running || focus.phase == .paused { store.addFocus(minutes: focus.stop()) }
-                        focus.startSteps(task, steps: steps)
-                        nav.go(.focus)
-                    },
+                    onFocus: time,
+                    onRunSteps: timeSteps,
                     onGoToTab: { nav.go($0) })
         case .focus:
             FocusView()
+        case .planet:
+            PlanetView(onFocus: time, onRunSteps: timeSteps)
         case .progress:
             JourneyView()
         }
+    }
+
+    /// Points the timer at a task, and starts it if asked to.
+    private func time(_ task: PlanTask, start: Bool) {
+        let busy = focus.phase == .running || focus.phase == .paused
+        // Starting another task ends the one that's running, and its minutes count.
+        if start && busy && focus.taskId != task.id {
+            let before = focus.taskId
+            store.addFocus(minutes: focus.stop(), task: before)
+        }
+        focus.attach(task)
+        if start && focus.phase == .paused { focus.resume() }
+        if start && focus.phase != .running { focus.start() }
+        nav.go(.focus)
+    }
+
+    private func timeSteps(_ task: PlanTask, _ steps: [Subtask]) {
+        if focus.phase == .running || focus.phase == .paused {
+            let before = focus.taskId
+            store.addFocus(minutes: focus.stop(), task: before)
+        }
+        focus.startSteps(task, steps: steps)
+        nav.go(.focus)
     }
 }
 
@@ -307,6 +344,7 @@ struct BottomBar: View {
                 item(.lists) { TodoGlyph(selected: tab == .lists) }
                 item(.day) { CalendarGlyph(day: Calendar.current.component(.day, from: Date()), selected: tab == .day) }
                 item(.focus) { FocusGlyph(selected: tab == .focus) }
+                item(.planet) { PlanetGlyph(selected: tab == .planet) }
                 item(.progress) { StatsGlyph(selected: tab == .progress) }
             }
             .padding(4.5)
@@ -392,6 +430,54 @@ struct FocusGlyph: View {
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 25, height: 25)
+    }
+}
+
+/// A planet with a ring around it, tilted a little.
+struct PlanetGlyph: View {
+    let selected: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let ink = UIColor(selected ? Theme.ink : Theme.secondaryText).resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .light ? .light : .dark))
+        Canvas { context, size in
+            context.withCGContext { PlanetGlyph.draw(in: $0, side: size.width, ink: ink.cgColor, filled: selected) }
+        }
+        .frame(width: 28, height: 28)
+    }
+
+    /// Drawn on a square of any size, for this bar and for the system's.
+    static func draw(in context: CGContext, side: CGFloat, ink: CGColor, filled: Bool) {
+        let s = side / 28, middle = CGPoint(x: side / 2, y: side / 2)
+        let ball = CGRect(x: middle.x - 7.6 * s, y: middle.y - 7.6 * s, width: 15.2 * s, height: 15.2 * s)
+        // The ring, from where it comes out behind the ball on the right, round the front, to where it goes back in on the left.
+        let ring = CGMutablePath(), tilt = CGAffineTransform(translationX: middle.x, y: middle.y).rotated(by: -0.42).scaledBy(x: 1, y: 0.34)
+        ring.addArc(center: .zero, radius: 13 * s, startAngle: -0.62, endAngle: .pi + 0.62, clockwise: false, transform: tilt)
+        context.saveGState()
+        context.setLineCap(.round)
+        context.setStrokeColor(ink)
+        context.setFillColor(ink)
+        if filled {
+            context.fillEllipse(in: ball)
+            // A gap between the ball and its ring, so both can be told apart.
+            context.setBlendMode(.clear)
+            context.addPath(ring)
+            context.setLineWidth(5.6 * s)
+            context.strokePath()
+            context.setBlendMode(.normal)
+        } else {
+            context.setLineWidth(2.2 * s)
+            context.strokeEllipse(in: ball.insetBy(dx: 1.1 * s, dy: 1.1 * s))
+            context.setBlendMode(.clear)
+            context.addPath(ring)
+            context.setLineWidth(5 * s)
+            context.strokePath()
+            context.setBlendMode(.normal)
+        }
+        context.addPath(ring)
+        context.setLineWidth(2.2 * s)
+        context.strokePath()
+        context.restoreGState()
     }
 }
 

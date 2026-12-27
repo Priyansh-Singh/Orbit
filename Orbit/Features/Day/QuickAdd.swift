@@ -18,6 +18,9 @@ struct QuickAddBar: View {
     @State private var draft: EntryDraft
     /// True from Speak until the words are used. The last words can arrive a moment after Stop.
     @State private var hearing = false
+    /// What it would be worth, and the goal it's probably for.
+    @State private var worth: GameView.Price?
+    @State private var likely: String?
     @FocusState private var focused: Bool
 
     private let blank: EntryDraft
@@ -38,6 +41,7 @@ struct QuickAddBar: View {
                 .submitLabel(.done)
                 .onSubmit(add)
                 .frame(height: 36)
+            if let goal = store.game?.goal(chosen ?? likely) { goalChip(goal, on: chosen != nil).padding(.top, 9) }
             Spacer(minLength: 14)
             HStack(spacing: 7) {
                 if draft.place == .day {
@@ -57,6 +61,11 @@ struct QuickAddBar: View {
                 }
                 .buttonStyle(PressableStyle())
                 .accessibilityLabel("More options")
+                if let worth = worth, !draft.cleanTitle.isEmpty {
+                    PointsLabel(worth)
+                        .padding(.leading, 3)
+                        .transition(.opacity)
+                }
                 Spacer(minLength: 2)
                 endButton
                     .layoutPriority(1)
@@ -66,7 +75,7 @@ struct QuickAddBar: View {
         .padding(.top, 24)
         .padding(.bottom, 20)
         .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(136)])
+        .presentationDetents([.height(store.game?.goal(chosen ?? likely) == nil ? 136 : 180)])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Theme.bar)
         .presentationCornerRadius(GlassSupport.isLiquid ? nil : 32)
@@ -76,6 +85,15 @@ struct QuickAddBar: View {
         .onDisappear { speech.stop() }
         .onChange(of: draft.title) { value in
             if !draft.emojiTouched { draft.emoji = EmojiGuesser.emoji(for: value, fallback: draft.place == .day ? "✨" : "📝") }
+        }
+        .task(id: "\(draft.title) \(draft.taskMinutes)") {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            let found = await store.look(at: draft.cleanTitle, minutes: draft.taskMinutes)
+            withAnimation(.easeInOut(duration: 0.2)) {
+                worth = found.price
+                likely = draft.goal == .unsaid ? found.goal : nil
+            }
         }
         .onChange(of: speech.transcript) { value in
             if hearing && !value.isEmpty { draft.title = value }
@@ -96,6 +114,32 @@ struct QuickAddBar: View {
     }
 
     // MARK: Chips
+
+    private var chosen: String? {
+        if case .goal(let id) = draft.goal { return id }
+        return nil
+    }
+
+    /// The goal it's for. Tapping says yes or no, and the keyboard stays.
+    private func goalChip(_ goal: GameGoal, on: Bool) -> some View {
+        Button {
+            Haptics.selection()
+            withAnimation(.easeInOut(duration: 0.2)) { draft.goal = on ? .unsaid : .goal(goal.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: on ? "checkmark" : "flag").font(.system(size: 10.5, weight: .bold))
+                Text(on ? goal.name : "For \(goal.name)?").font(.ui(13, .semibold)).lineLimit(1)
+            }
+            .foregroundColor(Theme.text)
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+            .background(Capsule().fill(on ? Theme.chipSelected : Color.clear))
+            .overlay(Capsule().strokeBorder(Theme.hint.opacity(on ? 0 : 1), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
 
     private func chip(_ text: String, icon: String? = nil) -> some View {
         HStack(spacing: 5) {

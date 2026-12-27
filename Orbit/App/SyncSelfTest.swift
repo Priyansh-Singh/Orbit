@@ -119,6 +119,16 @@ enum SyncSelfTest {
             check(store.focusMinutes(on: today) == expectedFocus, "\(name) focus minutes add up once")
         }
         check(storeA.data.settings.haptics && !storeB.data.settings.haptics, "settings stay per device")
+        // Points are worked out a moment after the data changes, so both get a few rounds to agree on them.
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            await syncAndWait(a)
+            await syncAndWait(b)
+            if SyncMerge.shared(storeA.data) == SyncMerge.shared(storeB.data) { break }
+        }
+        let paid = "earn/\(Day.key(today))|\(breakfast.id.uuidString)"
+        check(storeA.data.game[paid] != nil && storeB.data.game[paid] == storeA.data.game[paid], "points for Breakfast reach both devices")
+        check(storeB.game?.today.score.points ?? 0 > 0 && storeB.game?.today.score == storeA.game?.today.score, "both count the same points today")
         check(SyncMerge.shared(storeA.data) == SyncMerge.shared(storeB.data), "both devices end up identical")
         check(a.state == .idle && b.state == .idle, "no sync errors")
 

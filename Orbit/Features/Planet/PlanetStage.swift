@@ -1,0 +1,274 @@
+import SwiftUI
+import WebKit
+
+/// The living planet. It's a page (Resources/Game/planet.html, made in the Windows app's repository) in a web view: Orbit says
+/// what to show, the page draws it, lets you turn it, and lets you pick where a probe lands. What a probe finds comes back here.
+/// There's one page for the whole app, because it takes a moment to start.
+@MainActor
+final class PlanetStage: NSObject, ObservableObject {
+    static let shared = PlanetStage()
+
+    struct Landed: Equatable {
+        let name: String
+        let grew: Bool
+        let asleep: Bool
+    }
+
+    /// The planet is there to look at.
+    @Published private(set) var isDrawn = false
+    /// This iPhone can't draw it.
+    @Published private(set) var isBroken = false
+    /// What a probe could land on right now. Empty when nobody is choosing.
+    @Published private(set) var spots: [String] = []
+    @Published private(set) var isChoosing = false
+    /// The kind of probe that's on its way.
+    @Published private(set) var flying: String?
+    @Published var landed: Landed?
+    @Published private(set) var pictures: [String: UIImage] = [:]
+
+    /// A spot was picked: the find, to be saved right away.
+    var onPicked: ((JSONValue) -> Void)?
+    var onNoRoom: (() -> Void)?
+
+    private var web: WKWebView?
+    private var isReady = false
+    private var isPaused = false
+    /// What's on the page now, and what's asked for.
+    private var showing = ""
+    private var word = ""
+    private var wanted: String?
+    private var drawing: [String: String] = [:]
+
+    // MARK: What the app asks for
+
+    /// Shows a planet. `from` makes it grow to its age in front of you.
+    func show(_ planet: Sight, dark: Bool, from: Double? = nil) {
+        let still = UIAccessibility.isReduceMotionEnabled || Demo.isActive
+        var fields: [String: JSONValue] = ["word": .string(planet.word), "grown": .double(planet.grown), "finds": planet.findsJSON, "quiet": .bool(planet.quiet), "dark": .bool(dark), "still": .bool(still)]
+        let plain = PlanetStage.json(fields)
+        guard plain != showing else { return }
+        showing = plain
+        if let from = from { fields["from"] = .double(from) }
+        if planet.word != word {
+            word = planet.word
+            isDrawn = false
+            stop()
+            landed = nil
+        }
+        let text = PlanetStage.json(fields)
+        wanted = text
+        if isReady { run("OrbitPlanet.show(\(text))") }
+    }
+
+    /// Lights up the places a probe can go to.
+    func choose() {
+        guard isReady, flying == nil else { return }
+        landed = nil
+        isChoosing = true
+        run("OrbitPlanet.probe()")
+    }
+
+    func stop() {
+        guard isChoosing else { return }
+        isChoosing = false
+        spots = []
+        run("OrbitPlanet.cancel()")
+    }
+
+    /// Flies to something that was found.
+    func look(at kind: String) {
+        run("OrbitPlanet.look(\(PlanetStage.json(["k": .string(kind)])).k)")
+    }
+
+    func back() { run("OrbitPlanet.back()") }
+
+    /// For the screenshots: picks a spot like a finger would.
+    func tapSpot(_ index: Int) { run("OrbitPlanet.tap(\(index))") }
+
+    /// It rests while it can't be seen.
+    func pause(_ on: Bool) {
+        guard on != isPaused else { return }
+        isPaused = on
+        run("OrbitPlanet.pause(\(on))")
+    }
+
+    /// Draws a small still picture of a planet, once.
+    func picture(_ planet: Sight) {
+        let key = planet.key
+        guard pictures[key] == nil, drawing[key] == nil else { return }
+        let text = PlanetStage.json(["id": .string(key), "word": .string(planet.word), "grown": .double(planet.grown), "finds": planet.findsJSON, "quiet": .bool(planet.quiet), "size": .int(240)])
+        drawing[key] = text
+        if isReady { run("OrbitPlanet.picture(\(text))") }
+    }
+
+    // MARK: The page
+
+    /// Puts the page into a view. It moves along when another one asks for it.
+    fileprivate func attach(to box: UIView) {
+        let page = web ?? make()
+        guard page.superview !== box else { return }
+        page.removeFromSuperview()
+        page.frame = box.bounds
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        box.addSubview(page)
+    }
+
+    private func make() -> WKWebView {
+        let setup = WKWebViewConfiguration()
+        setup.userContentController.add(self, name: "orbit")
+        setup.suppressesIncrementalRendering = true
+        let page = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 340), configuration: setup)
+        page.isOpaque = false
+        page.backgroundColor = .clear
+        page.scrollView.backgroundColor = .clear
+        page.scrollView.isScrollEnabled = false
+        page.scrollView.contentInsetAdjustmentBehavior = .never
+        page.navigationDelegate = self
+        page.allowsLinkPreview = false
+        web = page
+        load()
+        return page
+    }
+
+    private func load() {
+        guard let url = Bundle.main.url(forResource: "planet", withExtension: "html") else {
+            isBroken = true
+            return
+        }
+        isReady = false
+        web?.loadFileURL(url, allowingReadAccessTo: url)
+    }
+
+    private func run(_ script: String) {
+        guard isReady else { return }
+        web?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private static func json(_ value: [String: JSONValue]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    /// What a planet looks like: the same things always draw the same one.
+    struct Sight: Equatable {
+        let word: String
+        let grown: Double
+        let finds: [GameFind]
+        let quiet: Bool
+
+        init(_ planet: GamePlanet) {
+            word = planet.word
+            grown = planet.grown
+            finds = planet.finds
+            quiet = planet.quiet
+        }
+
+        private init(word: String) {
+            self.word = word
+            grown = 0
+            finds = []
+            quiet = false
+        }
+
+        /// The cloud of dust that's there before the first goal.
+        static let dust = Sight(word: "orbit#first")
+
+        var key: String { "\(word)|\(Int(grown.rounded()))|\(finds.reduce(0) { $0 + $1.n })\(quiet ? "|q" : "")" }
+
+        fileprivate var findsJSON: JSONValue {
+            (try? JSONEncoder().encode(finds)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } ?? .array([])
+        }
+    }
+}
+
+extension PlanetStage: WKScriptMessageHandler, WKNavigationDelegate {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        switch type {
+        case "ready":
+            isReady = true
+            if let text = wanted { run("OrbitPlanet.show(\(text))") }
+            if isPaused { run("OrbitPlanet.pause(true)") }
+            for text in drawing.values { run("OrbitPlanet.picture(\(text))") }
+        case "failed":
+            isBroken = true
+        case "drawn":
+            isDrawn = true
+        case "spots":
+            spots = body["labels"] as? [String] ?? []
+            if spots.isEmpty {
+                isChoosing = false
+                onNoRoom?()
+            }
+        case "picked":
+            isChoosing = false
+            spots = []
+            flying = body["craft"] as? String ?? "Your probe"
+            guard let find = body["find"], let data = try? JSONSerialization.data(withJSONObject: find),
+                  let value = try? JSONDecoder().decode(JSONValue.self, from: data) else { return }
+            onPicked?(value)
+        case "landed":
+            landed = Landed(name: body["name"] as? String ?? "Something new", grew: body["grew"] as? Bool ?? false, asleep: body["asleep"] as? Bool ?? false)
+        case "free":
+            flying = nil
+        case "picture":
+            guard let id = body["id"] as? String else { return }
+            drawing[id] = nil
+            if let text = body["data"] as? String, let comma = text.firstIndex(of: ","), let data = Data(base64Encoded: String(text[text.index(after: comma)...])) {
+                pictures[id] = UIImage(data: data)
+            }
+        default:
+            break
+        }
+    }
+
+    /// iOS closes the page of an app that's been away for long. Then it starts again.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isDrawn = false
+        isChoosing = false
+        spots = []
+        flying = nil
+        load()
+    }
+}
+
+/// The place where the planet shows.
+struct PlanetWindow: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let box = UIView()
+        box.backgroundColor = .clear
+        box.isAccessibilityElement = false
+        PlanetStage.shared.attach(to: box)
+        return box
+    }
+
+    func updateUIView(_ box: UIView, context: Context) {
+        PlanetStage.shared.attach(to: box)
+    }
+}
+
+/// A planet as a small still picture.
+struct PlanetPicture: View {
+    let planet: GamePlanet
+    let size: CGFloat
+    @ObservedObject private var stage = PlanetStage.shared
+
+    var body: some View {
+        let look = PlanetStage.Sight(planet)
+        Group {
+            if let picture = stage.pictures[look.key] {
+                Image(uiImage: picture).resizable().transition(.opacity)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: size, height: size)
+        .saturation(planet.quiet || planet.goal.isAsleep ? 0.35 : 1)
+        .opacity(planet.goal.isAsleep ? 0.75 : 1)
+        .animation(.easeOut(duration: 0.3), value: stage.pictures.count)
+        .onAppear { stage.picture(look) }
+        .onChange(of: look) { stage.picture($0) }
+        .accessibilityHidden(true)
+    }
+}

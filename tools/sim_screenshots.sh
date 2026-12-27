@@ -44,7 +44,7 @@ echo "$UDID" > /tmp/orbit_sim_udid
 echo "$BID" > /tmp/orbit_sim_bid
 
 mkdir -p "$OUT/logs"
-SCREENS="${SCREENS:-day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner-photo planner-photo-gemini week month cal-day cal-week cal-month cal-settings cal-reminders widgets detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:lists light:focus light:focus-running day-done light:day-done lists-done light:lists-done light:progress light:progress-0 light:progress-6 light:progress-8 light:progress-scroll light:focus-paused light:settings light:day-routine light:mood light:planner light:planner-results light:cal-day light:cal-week light:cal-month light:widgets lexend:day dyslexic:day dyslexic:detail}"
+SCREENS="${SCREENS:-planet light:planet planet-scroll light:planet-scroll planet-more light:planet-more light:planet-first planet-reveal light:planet-reveal light:planet-probe light:planet-found light:planet-goal planet-edit light:planet-step light:planet-rest light:planet-level news-level light:news-level light:news-moon day-game light:day-game light:detail-game detail-game light:part-game light:quick-game light:lists day-left leftovers day-tags detail-tags editor-tags focus-steps onb-welcome onb-morning onb-afternoon onb-celebrate onb-notify onb-lists onb-tutorial onb-streak day day-scroll day-routine day-flat day-toast tab-switch detail detail-routine reschedule editor editor-new quick-add lists lists-add lists-item focus focus-running focus-paused focus-plain progress progress-scroll progress-0 progress-1 progress-3 progress-4 progress-5 progress-6 progress-7 progress-8 planner planner-results planner-gemini planner-gemini-thinking planner-gemini-results planner-gemini-busy planner-photo planner-photo-gemini week month cal-day cal-week cal-month cal-settings cal-reminders widgets detail-gemini editor-gemini mood settings settings-off settings-gemini settings-gemini-setup github-sync light:day light:day-left light:detail light:editor light:quick-add light:focus light:focus-running day-done light:day-done lists-done light:lists-done light:progress light:progress-0 light:progress-6 light:progress-8 light:progress-scroll light:focus-paused light:settings light:day-routine light:mood light:planner light:planner-results light:cal-day light:cal-week light:cal-month light:widgets lexend:day dyslexic:day dyslexic:detail}"
 # The first start in a new simulator takes longer than the pictures wait for.
 sim launch "$UDID" "$BID" -demoScreen day >/dev/null 2>&1
 sleep 20
@@ -61,7 +61,8 @@ for s in $SCREENS; do
   s=${s/:/-}
   xcrun simctl launch --console-pty "$UDID" "$BID" -demoScreen "$screen" ${extra[@]+"${extra[@]}"} > "$OUT/logs/$s.txt" 2>&1 &
   LP=$!
-  sleep 5
+  # The planet is drawn in 3D, which takes a moment longer here.
+  case "$screen" in planet*|news*) sleep 11 ;; *) sleep 5 ;; esac
   sim io "$UDID" screenshot --type=png "$OUT/$s.png" >/dev/null 2>&1
   kill "$LP" 2>/dev/null
   echo "captured $s ($(grep -a -c 'cycle detected' "$OUT/logs/$s.txt") layout cycles)"

@@ -17,9 +17,12 @@ enum Demo {
         switch name {
         case "lists", "lists-add", "lists-item", "lists-done": return .lists
         case "focus", "focus-running", "focus-paused", "focus-plain", "focus-steps": return .focus
-        default: return name.hasPrefix("progress") ? .progress : .day
+        default: return name.hasPrefix("progress") ? .progress : name.hasPrefix("planet") ? .planet : .day
         }
     }
+
+    /// The screens that need someone with a few weeks of points, goals and planets behind them.
+    static var hasGame: Bool { name.hasPrefix("planet") && name != "planet-first" || name.hasPrefix("news") || name.hasSuffix("-game") }
 
     /// A handwritten list, for the photo screens.
     static func photo() -> UIImage {
@@ -164,6 +167,105 @@ enum Demo {
         d.settings.font = UserDefaults.standard.string(forKey: "demoFont") ?? "orbit"
         if name == "day-routine" { d.settings.openRoutines = "morning" }
         if name == "day-flat" { d.settings.groupRoutines = false }
+        if hasGame { addGame(to: &d, now: now) }
         return d
+    }
+
+    /// Five weeks of a made-up student: a degree with three big steps, a short film, a count of books and three evenings of study.
+    private static func addGame(to d: inout AppData, now: Date) {
+        let days = 36
+        func key(_ offset: Int) -> String { Day.key(Day.add(offset, to: now)) }
+        func goal(_ id: String, _ title: String, _ emoji: String, _ kind: String, _ more: [String: JSONValue]) {
+            var fields = more
+            fields["title"] = .string(title)
+            fields["emoji"] = .string(emoji)
+            fields["kind"] = .string(kind)
+            d.game["goal/\(id)"] = .object(fields)
+        }
+        let start = key(-days)
+        goal("degree", "Finish my degree", "🎓", "planet", ["measure": .string("finish"), "made": .string(start), "due": .string(key(120)), "word": .string("Finish my degree#d2")])
+        goal("physics", "Pass physics", "⚛️", "moon", ["measure": .string("finish"), "made": .string(start), "of": .string("degree"), "share": .int(30), "due": .string(key(21))])
+        goal("report", "Hand in the lab report", "🧪", "moon", ["measure": .string("finish"), "made": .string(start), "of": .string("degree"), "share": .int(25), "due": .string(key(12))])
+        goal("thesis", "Write my thesis", "📚", "moon", ["measure": .string("finish"), "made": .string(start), "of": .string("degree"), "share": .int(45), "due": .string(key(118))])
+        goal("film", "Write a short film", "🎬", "planet", ["measure": .string("finish"), "made": .string(key(-9)), "word": .string("Write a short film#7")])
+        goal("evenings", "Study three evenings", "🌙", "comet", ["made": .string(key(0)), "target": .int(3)])
+        goal("books", "Read 12 books", "📖", "moon", ["measure": .string("count"), "target": .int(12), "unit": .string("books"), "made": .string(key(-30))])
+        for i in 0..<4 { d.game["tally/books/\(i)"] = .string(key(-28 + i * 7)) }
+
+        let kinds: [(String, String, Int, String?)] = [("Study physics", "⚛️", 45, "physics"), ("Problem set", "✏️", 60, "physics"), ("Write the lab report", "🧪", 60, "report"), ("Exercise", "🏃", 30, nil),
+                                                      ("Call the bank", "🏦", 10, nil), ("Cook dinner", "🍲", 40, nil), ("Read a research paper", "📄", 45, "thesis"), ("Write a scene", "🎬", 45, "film")]
+        var seed = 7
+        func random() -> Double {
+            seed = seed * 48271 % 2147483647
+            return Double(seed) / 2147483647
+        }
+        func add(_ kind: (String, String, Int, String?), on day: String, tod: TimeOfDay = .anytime) -> PlanTask {
+            let task = PlanTask(title: kind.0, emoji: kind.1, color: kind.0.count % 10, minutes: kind.2, timeOfDay: tod, date: day, startDate: day)
+            d.tasks.append(task)
+            if let goal = kind.3 { d.game["link/\(task.id.uuidString)"] = .string(goal) }
+            return task
+        }
+        for offset in -days ..< 0 {
+            let day = key(offset), many = offset > -6 && offset < -3 ? 1 : 2 + (random() < 0.4 ? 1 : 0)
+            var done = d.status[day] ?? [:]
+            for _ in 0..<many {
+                let task = add(kinds[Int(random() * Double(offset > -9 ? 8 : 7))], on: day)
+                if random() < 0.82 { done[task.id.uuidString] = .done }
+            }
+            d.status[day] = done
+        }
+        let today = key(0)
+        let physics = add(("Study physics", "⚛️", 45, "physics"), on: today, tod: .morning)
+        let results = add(("Write the results section", "🧪", 60, "report"), on: today)
+        let bank = add(("Call the bank", "🏦", 10, nil), on: today, tod: .afternoon)
+        _ = add(("Recalibrate the telescope", "🔭", 40, nil), on: today)
+        d.status[today, default: [:]][physics.id.uuidString] = .done
+        func far(_ id: String, _ done: Int, _ why: String, _ more: [String: JSONValue] = [:]) {
+            var fields = more
+            fields["done"] = .int(done)
+            fields["by"] = .string("claude")
+            fields["why"] = .string(why)
+            fields["day"] = .string(key(-1))
+            d.game["far/\(id)"] = .object(fields)
+        }
+        far("physics", 80, "You solved the last two problem sets without help", ["left": .int(6), "from": .string(key(9)), "to": .string(key(16))])
+        far("report", 60, "The intro and method are written, the results are the big part left", ["left": .int(7)])
+        far("thesis", 8, "Four papers read, nothing written yet")
+        far("film", 4, "Two scenes so far")
+        d.game["note/\(key(-1))"] = .object(["kind": .string("usual"),
+                                             "text": .string("Five of seven done, and the lab report got its first 40 minutes. The bank call slipped for the third day. Tomorrow, when you've finished breakfast, make that call before anything else."),
+                                             "ideas": .array([
+                                                .object(["id": .string("a"), "say": .string("Call the bank at 9:30, right after breakfast"), "change": .object(["task": .string(bank.id.uuidString), "day": .string(today), "start": .int(570)])]),
+                                                .object(["id": .string("b"), "say": .string("Ten minutes on your thesis tonight"), "add": .object(["title": .string("Open the thesis and write one line"), "day": .string(today), "minutes": .int(10), "tod": .string("evening"), "goal": .string("thesis")])]),
+                                             ])])
+        d.game["bar/\(today)"] = .object(["p": .int(14), "why": .string("Two steady days, so a normal one"),
+                                          "small": .object(["say": .string("Open the results section and write one line"), "task": .string(results.id.uuidString)]),
+                                          "challenge": .object(["say": .string("Finish the results section before 4"), "p": .int(3), "task": .string(results.id.uuidString)])])
+        // Live through the days one by one, so levels and stages have the dates they'd really have.
+        let rules = GameRules(), all = d.status
+        for offset in -days ... 0 {
+            let date = Day.add(offset, to: now)
+            d.status = all.filter { $0.key <= key(offset) }
+            guard let answer = rules.runAndWait(GameInput(d, date: date), records: d.game, generation: offset + days) else { continue }
+            for (id, value) in answer.changes { d.game[id] = value == .null ? nil : value }
+        }
+        d.status = all
+        // Which news is still waiting depends on the screen.
+        for entry in rules.runAndWait(GameInput(d, date: now), records: d.game, generation: 1000)?.view.news ?? [] {
+            let keep = name == "news-level" ? entry.type == "level" : name == "planet-reveal" ? entry.type == "stage" && entry.n == 4 : false
+            if !keep { d.game["seen/\(entry.key)"] = .bool(true) }
+        }
+        if name == "news-moon" {
+            d.game["end/physics"] = .object(["how": .string("done"), "day": .string(today)])
+        }
+        if name == "planet" || name == "planet-more" || name == "planet-scroll" {
+            // A few things that probes brought.
+            let brought: [(kind: String, place: String, spot: [Double])] = [("tree", "flat", [0.35, 0.62, 0.7]), ("whales", "sea", [-0.3, -0.25, 0.92]), ("aurora", "sky", [0, 1, 0])]
+            for (i, find) in brought.enumerated() {
+                let record: [String: JSONValue] = ["k": .string(find.kind), "d": .array(find.spot.map { JSONValue.double($0) }), "s": .int(11 + i), "a": .int(0), "p": .string(find.place),
+                                                   "g": .string("degree"), "day": .string(key(-20 + i * 6)), "at": .int(i + 1), "from": .string("Problem set")]
+                d.game["probe/L\(i + 1)"] = .object(record)
+            }
+        }
     }
 }

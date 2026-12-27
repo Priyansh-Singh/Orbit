@@ -24,6 +24,7 @@ struct SettingsView: View {
 
     @State private var name = ""
     @State private var confirmReset = false
+    @State private var confirmClearGame = false
     @State private var folderStep: FolderStep?
     @State private var checkToken = UUID()
     @State private var confirmStopSync = false
@@ -166,6 +167,12 @@ struct SettingsView: View {
                             }
                             divider
                             Button {
+                                confirmClearGame = true
+                            } label: {
+                                rowLabel("Clear points and planets", icon: "circle.dashed", color: Theme.danger)
+                            }
+                            divider
+                            Button {
                                 confirmReset = true
                             } label: {
                                 rowLabel("Reset everything", icon: "trash", color: Theme.danger)
@@ -217,6 +224,14 @@ struct SettingsView: View {
         } message: {
             Text(cloud.isOn ? "This can't be undone. Sync turns off first, so the copy in \(cloud.folderName ?? "your sync folder") stays." : "This can't be undone.")
         }
+        .confirmationDialog("Clear points and planets?", isPresented: $confirmClearGame, titleVisibility: .visible) {
+            Button("Clear points, goals and planets", role: .destructive) {
+                store.clearGame()
+                Haptics.medium()
+            }
+        } message: {
+            Text("Points, levels, goals, planets and what Claude wrote about them go away, on every device that syncs. Your tasks and lists stay.")
+        }
         .confirmationDialog("Turn off sync?", isPresented: $confirmStopSync, titleVisibility: .visible) {
             Button("Turn off sync", role: .destructive) { cloud.disconnect() }
         } message: {
@@ -244,7 +259,7 @@ struct SettingsView: View {
                         Text(gemini.isOn ? "Gemini is on" : "Plan with Gemini")
                             .font(.ui(15.5, .medium))
                             .foregroundColor(Theme.text)
-                        Text(gemini.isOn ? "It plans your brain dumps and breaks tasks down. Only those are sent to Google." : "Google's AI plans your brain dumps and breaks tasks into tiny steps, with your own free key.")
+                        Text(gemini.isOn ? "It plans your brain dumps, drafts goals and breaks tasks down. Only what you ask it about is sent to Google." : "Google's AI plans your brain dumps and breaks tasks into tiny steps, with your own free key.")
                             .font(.ui(13))
                             .foregroundColor(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
@@ -260,6 +275,18 @@ struct SettingsView: View {
                     rowLabel(gemini.isOn ? "Change the key" : "Set up Gemini", icon: "key", color: gemini.isOn ? Theme.text : Theme.hint)
                 }
                 if gemini.isOn {
+                    divider
+                    toggleRow("Guess points for new tasks", isOn: Binding(
+                        get: { store.settings.geminiPoints == "yes" },
+                        set: { on in store.updateSettings { $0.geminiPoints = on ? "yes" : "no" } }
+                    ))
+                    Text("Sends Google the name and length of each new task that isn't on the price list, without asking each time. Claude checks the guesses later.")
+                        .font(.ui(13))
+                        .foregroundColor(Theme.tertiaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
                     divider
                     Button {
                         Haptics.light()

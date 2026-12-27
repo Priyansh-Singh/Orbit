@@ -59,7 +59,8 @@ struct TaskDetailSheet: View {
     private func height(for task: PlanTask) -> CGFloat {
         let steps: CGFloat = task.subtasks.isEmpty ? 0 : 128 + CGFloat(task.subtasks.count) * 44
         let extras: CGFloat = (task.autoStart == true ? 28 : 0) + ((task.tags ?? []).isEmpty ? 0 : 44)
-        return min(740, 604 + steps + extras + (gemini.isOn ? 44 : 0))
+        let worth: CGFloat = store.game?.price(of: task.id) == nil ? 0 : 178
+        return min(740, 604 + steps + extras + worth + (gemini.isOn ? 44 : 0))
     }
 
     private func content(_ task: PlanTask) -> some View {
@@ -78,6 +79,11 @@ struct TaskDetailSheet: View {
                     .padding(.top, 18)
                 infoCard(task)
                     .padding(.top, 22)
+                WorthCard(task: task, date: date, status: status) {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Navigator.shared.start(GoalRequest()) }
+                }
+                .padding(.top, 12)
                 actions(task, status: status)
                     .padding(.top, 12)
                 if task.subtasks.isEmpty {
@@ -446,6 +452,13 @@ struct EntryDraft {
     var tags: [String] = []
     /// Starts the focus timer by itself at the start time.
     var autoStart = false
+    /// The goal it's for. Until someone says so here, what's there stays as it is.
+    var goal: GoalChoice = .unsaid
+
+    enum GoalChoice: Equatable {
+        case unsaid
+        case goal(String?)
+    }
 
     init(day: Date, timeOfDay: TimeOfDay = .anytime) {
         self.day = day
@@ -547,23 +560,36 @@ struct EntryDraft {
 }
 
 extension AppStore {
+    /// Saves the draft where it belongs now. Moved from a list to a day or back, its price and its goal go along.
     func save(_ draft: EntryDraft) {
+        let id: UUID
         switch (draft.source, draft.place) {
         case (.new, .day):
-            add(draft.task())
+            let task = draft.task()
+            add(task)
+            id = task.id
         case (.new, .list(let list)):
-            addItem(draft.item(), to: list)
-        case (.task, .day):
+            let item = draft.item()
+            addItem(item, to: list)
+            id = item.id
+        case (.task(let old), .day):
             update(draft.task())
+            id = old.id
         case (.task(let old), .list(let list)):
-            addItem(draft.item(), to: list)
+            let item = draft.item()
+            addItem(item, to: list, like: old.id)
             delete(old, onlyOn: nil)
-        case (.item(_, let from), .list(let list)):
+            id = item.id
+        case (.item(let old, let from), .list(let list)):
             updateItem(draft.item(), from: from, to: list)
+            id = old.id
         case (.item(let old, let from), .day):
-            add(draft.task())
+            let task = draft.task()
+            add(task, like: old.id)
             deleteItem(old.id, in: from)
+            id = task.id
         }
+        if case .goal(let goal) = draft.goal { setGoal(goal, for: id) }
     }
 }
 
@@ -592,6 +618,8 @@ struct TaskEditor: View {
     @State private var newStep = ""
     @State private var newTag = ""
     @State private var confirmDelete = false
+    /// The goal Orbit thinks it's for.
+    @State private var likely: String?
     @FocusState private var titleFocused: Bool
 
     enum RepeatMode: String, CaseIterable, Identifiable {
@@ -778,6 +806,56 @@ struct TaskEditor: View {
                 MenuDivider()
                 durationRow
             }
+            if !(store.game?.openGoals ?? []).isEmpty {
+                MenuDivider()
+                goalRow
+            }
+        }
+    }
+
+    /// What was picked here, or the goal it already has.
+    private var goal: String? {
+        if case .goal(let id) = draft.goal { return id }
+        switch original.source {
+        case .new: return nil
+        case .task(let task): return store.goal(of: task.id)?.id
+        case .item(let item, _): return store.goal(of: item.id)?.id
+        }
+    }
+
+    private var goalRow: some View {
+        let now = store.game?.goal(goal), maybe = goal == nil && draft.goal == .unsaid ? store.game?.goal(likely) : nil
+        return VStack(alignment: .leading, spacing: 0) {
+            MenuRowLabel(title: "Goal") {
+                GoalMenu(goal: goal, onPick: { draft.goal = .goal($0) }, onNew: nil) {
+                    ValuePill(icon: "flag", text: now?.title ?? "None")
+                }
+                .accessibilityLabel("Goal, \(now?.title ?? "none")")
+            }
+            if let maybe = maybe {
+                Button {
+                    Haptics.success()
+                    withAnimation(.easeInOut(duration: 0.2)) { draft.goal = .goal(maybe.id) }
+                } label: {
+                    Text("For \(maybe.name)?")
+                        .font(.ui(14, .semibold))
+                        .foregroundColor(Theme.text)
+                        .lineLimit(1)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Capsule().strokeBorder(Theme.hint, style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .task(id: draft.title) {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            likely = await store.look(at: draft.cleanTitle, minutes: draft.taskMinutes).goal
         }
     }
 

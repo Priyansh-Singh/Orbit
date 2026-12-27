@@ -286,6 +286,7 @@ enum SyncV2 {
         for days in data.unlockedMilestones {
             out["milestone/\(days)"] = .bool(true)
         }
+        for (key, value) in data.game { out[key] = value }
         return out
     }
 
@@ -337,7 +338,7 @@ enum SyncV2 {
             case "milestone":
                 if let days = Int(rest) { milestones.append(days) }
             default:
-                break
+                if GameRecords.isKey(key) { out.game[key] = value }
             }
         }
 

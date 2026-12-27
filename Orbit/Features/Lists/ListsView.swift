@@ -285,14 +285,17 @@ struct ListsView: View {
             }
             .padding(.vertical, 6)
             Spacer(minLength: 6)
-            Button {
-                if withAnimation(Settling.motion, { store.toggleItem(item.id, in: list.id) }) { Haptics.success() } else { Haptics.light() }
-            } label: {
-                CheckCircle(status: item.done ? .done : nil, quiet: quiet)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            HStack(spacing: 0) {
+                PointsLabel(item.id, day: item.done ? item.doneAt.map { Day.key($0) } : nil, in: store.game, quiet: quiet)
+                Button {
+                    if withAnimation(Settling.motion, { store.toggleItem(item.id, in: list.id) }) { Haptics.success() } else { Haptics.light() }
+                } label: {
+                    CheckCircle(status: item.done ? .done : nil, quiet: quiet)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.leading, 11.5)
         .padding(.trailing, 2)

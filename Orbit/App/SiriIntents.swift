@@ -91,7 +91,10 @@ struct StartFocusIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let focus = FocusTimer.live
         // Whatever was running ends here, and its minutes count.
-        if focus.phase == .running || focus.phase == .paused { AppStore.live.addFocus(minutes: focus.stop()) }
+        if focus.phase == .running || focus.phase == .paused {
+            let before = focus.taskId
+            AppStore.live.addFocus(minutes: focus.stop(), task: before)
+        }
         focus.detach()
         focus.reset()
         focus.minutes = min(60, max(1, minutes))

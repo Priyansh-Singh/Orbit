@@ -15,7 +15,7 @@ TOUCH = "--touch-tests" in sys.argv
 TESTS = "Tests/TouchTests"
 FOLDERS = ["Orbit", "OrbitWidgets", "Shared"] + ([TESTS] if TOUCH else [])
 SKIP_DIRS = {"Icons"}
-RESOURCES = (".xcassets", ".ttf", ".otf")
+RESOURCES = (".xcassets", ".ttf", ".otf", ".html", ".js")
 # Files of the app that the widgets carry a copy of.
 WIDGET_EXTRAS = ["Orbit/Resources/Fonts/OrbitSerifDisplay-Regular.ttf"]
 
@@ -29,7 +29,7 @@ def q(s):
 
 
 def file_type(name):
-    for end, kind in [(".swift", "sourcecode.swift"), (".xcassets", "folder.assetcatalog"), (".plist", "text.plist.xml"), (".txt", "text")]:
+    for end, kind in [(".swift", "sourcecode.swift"), (".xcassets", "folder.assetcatalog"), (".plist", "text.plist.xml"), (".txt", "text"), (".html", "text.html"), (".js", "sourcecode.javascript")]:
         if name.endswith(end):
             return kind
     return "file"

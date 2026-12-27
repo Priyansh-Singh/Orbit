@@ -491,8 +491,10 @@ struct AppSettings: Codable, Hashable {
     var font: String = "orbit"
     /// DoneSound, played when something is finished.
     var doneSound: String = "chime"
+    /// Whether Gemini may guess points for new tasks, which sends it their names: "yes", "no", or nothing until you've said.
+    var geminiPoints: String = ""
 
-    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines, leftoversLater, theme, font, doneSound }
+    enum CodingKeys: String, CodingKey { case notifications, leadMinutes, gentleStreaks, haptics, showCompleted, groupRoutines, openRoutines, leftoversLater, theme, font, doneSound, geminiPoints }
 }
 
 extension AppSettings {
@@ -509,6 +511,7 @@ extension AppSettings {
         theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "dark"
         font = try c.decodeIfPresent(String.self, forKey: .font) ?? "orbit"
         doneSound = try c.decodeIfPresent(String.self, forKey: .doneSound) ?? "chime"
+        geminiPoints = try c.decodeIfPresent(String.self, forKey: .geminiPoints) ?? ""
     }
 }
 
@@ -529,9 +532,11 @@ struct AppData: Codable, Equatable {
     var focusMinutes: [String: Int] = [:]
     var dismissedTips: [String] = []
     var settings: AppSettings = AppSettings()
+    /// The game's records by their sync key, like "earn/<day>|<task>": points, goals, probes (docs/game.md, GameRules).
+    var game: [String: JSONValue] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case userName, onboarded, tasks, status, subtaskDone, lists, moods, activeDays, totalCompleted, bestStreak, unlockedMilestones, focusMinutes, dismissedTips, settings
+        case userName, onboarded, tasks, status, subtaskDone, lists, moods, activeDays, totalCompleted, bestStreak, unlockedMilestones, focusMinutes, dismissedTips, settings, game
     }
 }
 
@@ -553,6 +558,7 @@ extension AppData {
         focusMinutes = try c.decodeIfPresent([String: Int].self, forKey: .focusMinutes) ?? [:]
         dismissedTips = try c.decodeIfPresent([String].self, forKey: .dismissedTips) ?? []
         settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+        game = try c.decodeIfPresent([String: JSONValue].self, forKey: .game) ?? [:]
     }
 }
 
@@ -595,10 +601,10 @@ struct Milestone: Identifiable, Hashable {
 
 enum Streaks {
     /// Counts active days ending today (or yesterday, since today isn't over yet).
-    /// Gentle mode forgives a single missed day between active days.
-    static func current(active: Set<String>, today: Date, gentle: Bool, calendar: Calendar = .current) -> Int {
+    /// Gentle mode forgives a single missed day between active days, and days on a break don't count either way.
+    static func current(active: Set<String>, today: Date, gentle: Bool, calendar: Calendar = .current, resting: (String) -> Bool = { _ in false }) -> Int {
         var day = calendar.startOfDay(for: today)
-        if !active.contains(Day.key(day, calendar: calendar)) {
+        if !active.contains(Day.key(day, calendar: calendar)) && !resting(Day.key(day, calendar: calendar)) {
             day = calendar.date(byAdding: .day, value: -1, to: day) ?? day
         }
         var count = 0
@@ -609,7 +615,7 @@ enum Streaks {
             if active.contains(Day.key(day, calendar: calendar)) {
                 count += 1
                 misses = 0
-            } else {
+            } else if !resting(Day.key(day, calendar: calendar)) {
                 misses += 1
                 if !gentle || misses > 1 { break }
             }
